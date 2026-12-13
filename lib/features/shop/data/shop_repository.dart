@@ -2,11 +2,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/app_config.dart';
 
 class ShopProduct {
-  const ShopProduct({required this.id, required this.title, required this.description, required this.currency, required this.price, required this.stockQuantity, this.coverImageUrl, this.categoryNameZh, this.categoryNameEn});
+  const ShopProduct({required this.id, required this.title, required this.description, required this.currency, required this.price, required this.stockQuantity, this.coverImageUrl, this.categoryNameZh, this.categoryNameEn, this.imageUrls = const []});
   final String id, title, description, currency;
   final num price;
   final int stockQuantity;
   final String? coverImageUrl, categoryNameZh, categoryNameEn;
+  final List<String> imageUrls;
 
   factory ShopProduct.fromMap(Map<String, dynamic> row) {
     final category = row['category'] as Map<String, dynamic>?;
@@ -18,6 +19,7 @@ class ShopProduct {
       price: row['price'] as num? ?? 0,
       stockQuantity: row['stock_quantity'] as int? ?? 0,
       coverImageUrl: row['cover_image_url'] as String?,
+      imageUrls: (row['image_urls'] as List<dynamic>? ?? const []).whereType<String>().toList(growable: false),
       categoryNameZh: category?['name_zh'] as String?,
       categoryNameEn: category?['name_en'] as String?,
     );
@@ -41,7 +43,7 @@ class ShopRepository {
 
   Future<List<ShopProduct>> fetchProducts({String? categoryId}) async {
     if (!AppConfig.supabaseConfigured) return [];
-    var query = _client.from('products').select('id,title,description,currency,price,stock_quantity,cover_image_url,category:product_categories(name_zh,name_en)').eq('status', 'active');
+    var query = _client.from('products').select('id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en)').eq('status', 'active');
     if (categoryId != null) query = query.eq('category_id', categoryId);
     final rows = await query.order('created_at', ascending: false).limit(40);
     return rows.map(ShopProduct.fromMap).toList(growable: false);
@@ -50,7 +52,7 @@ class ShopRepository {
   Future<ShopProduct?> fetchProduct(String productId) async {
     if (!AppConfig.supabaseConfigured) return null;
     final row = await _client.from('products')
-        .select('id,title,description,currency,price,stock_quantity,cover_image_url,category:product_categories(name_zh,name_en)')
+        .select('id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en)')
         .eq('id', productId).eq('status', 'active').maybeSingle();
     return row == null ? null : ShopProduct.fromMap(row);
   }
@@ -58,7 +60,7 @@ class ShopRepository {
   Future<List<ShopProduct>> searchProducts(String queryText) async {
     if (!AppConfig.supabaseConfigured || queryText.trim().isEmpty) return [];
     final rows = await _client.from('products')
-        .select('id,title,description,currency,price,stock_quantity,cover_image_url,category:product_categories(name_zh,name_en)')
+        .select('id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en)')
         .eq('status', 'active').ilike('title', '%${queryText.trim()}%')
         .order('created_at', ascending: false).limit(30);
     return rows.map(ShopProduct.fromMap).toList(growable: false);
@@ -86,7 +88,7 @@ class ShopRepository {
   Future<List<ShopCartItem>> fetchCart() async {
     final user = _client.auth.currentUser;
     if (user == null || !AppConfig.supabaseConfigured) return [];
-    final rows = await _client.from('cart_items').select('id,quantity,products!inner(id,title,description,currency,price,stock_quantity,cover_image_url,category:product_categories(name_zh,name_en))').eq('user_id', user.id).order('updated_at', ascending: false);
+    final rows = await _client.from('cart_items').select('id,quantity,products!inner(id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en))').eq('user_id', user.id).order('updated_at', ascending: false);
     return rows.map((row) => ShopCartItem.fromMap(row)).toList(growable: false);
   }
 
