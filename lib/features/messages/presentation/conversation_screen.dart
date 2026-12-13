@@ -73,7 +73,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _composer.dispose();
     _scroll.dispose();
     final channel = _channel;
-    if (channel != null && AuthService.instance.isConfigured) unawaited(Supabase.instance.client.removeChannel(channel));
+    if (channel != null && AuthService.instance.isConfigured) unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
     super.dispose();
   }
 
