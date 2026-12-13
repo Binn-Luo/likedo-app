@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../shorts/data/shorts_comment.dart';
 import 'feed_post.dart';
 
 enum FeedChannel {
@@ -99,6 +100,135 @@ class FeedRepository {
       );
       return FeedPost.fromMap(row, resolvedMediaUrl: mediaUrl);
     }));
+  }
+
+  Future<bool> hasLiked(String postId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    final row = await client
+        .from('post_likes')
+        .select('post_id')
+        .eq('post_id', postId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+    return row != null;
+  }
+
+  Future<bool> hasBookmarked(String postId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    final row = await client
+        .from('bookmarks')
+        .select('post_id')
+        .eq('post_id', postId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+    return row != null;
+  }
+
+  Future<bool> toggleLike(String postId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    final existing = await client
+        .from('post_likes')
+        .select('post_id')
+        .eq('post_id', postId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+    if (existing != null) {
+      await client
+          .from('post_likes')
+          .delete()
+          .eq('post_id', postId)
+          .eq('user_id', user.id);
+      return false;
+    }
+
+    await client.from('post_likes').insert({
+      'post_id': postId,
+      'user_id': user.id,
+    });
+    return true;
+  }
+
+  Future<bool> toggleBookmark(String postId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    final existing = await client
+        .from('bookmarks')
+        .select('post_id')
+        .eq('post_id', postId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+    if (existing != null) {
+      await client
+          .from('bookmarks')
+          .delete()
+          .eq('post_id', postId)
+          .eq('user_id', user.id);
+      return false;
+    }
+
+    await client.from('bookmarks').insert({
+      'post_id': postId,
+      'user_id': user.id,
+    });
+    return true;
+  }
+
+  Future<List<ShortsComment>> fetchShortsComments(String postId) async {
+    if (!AppConfig.supabaseConfigured) return [];
+
+    final rows = await Supabase.instance.client
+        .from('comments')
+        .select('''
+          id,
+          post_id,
+          user_id,
+          content,
+          created_at,
+          author:profiles!comments_user_id_fkey(
+            username,
+            display_name,
+            avatar_url
+          )
+        ''')
+        .eq('post_id', postId)
+        .order('created_at', ascending: true);
+
+    return rows.map(ShortsComment.fromMap).toList(growable: false);
+  }
+
+  Future<void> addShortsComment(String postId, String content) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    final trimmed = content.trim();
+    if (trimmed.isEmpty || trimmed.length > 3000) {
+      throw ArgumentError('Comment must contain 1 to 3000 characters.');
+    }
+
+    await client.from('comments').insert({
+      'post_id': postId,
+      'user_id': user.id,
+      'content': trimmed,
+    });
+  }
+
+  SupabaseClient _requireClient() {
+    if (!AppConfig.supabaseConfigured) {
+      throw StateError('Supabase has not been configured.');
+    }
+    return Supabase.instance.client;
+  }
+
+  User _requireUser(SupabaseClient client) {
+    final user = client.auth.currentUser;
+    if (user == null) {
+      throw StateError('Sign in is required for this action.');
+    }
+    return user;
   }
 
   Future<String?> _resolveMediaUrl(
