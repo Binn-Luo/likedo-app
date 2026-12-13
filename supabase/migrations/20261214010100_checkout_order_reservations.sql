@@ -222,6 +222,11 @@ begin
     raise exception 'INVALID_IDEMPOTENCY_KEY' using errcode = '22023';
   end if;
 
+  -- Serialize retries with the same customer-scoped idempotency key.
+  perform pg_advisory_xact_lock(
+    hashtextextended(p_customer_id::text || ':' || trim(p_idempotency_key), 0)
+  );
+
   perform public.release_expired_checkout_reservations();
 
   select to_jsonb(a) - 'user_id'
