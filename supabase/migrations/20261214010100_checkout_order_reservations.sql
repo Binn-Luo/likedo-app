@@ -448,6 +448,11 @@ comment on column public.orders.reservation_expires_at is
   'Inventory hold expiry for unpaid checkout orders.';
 
 
+create index if not exists cart_items_product_fk_idx on public.cart_items(product_id);
+create index if not exists cart_items_variant_fk_idx on public.cart_items(variant_id);
+create index if not exists order_items_product_fk_idx on public.order_items(product_id);
+create index if not exists order_items_variant_fk_idx on public.order_items(variant_id);
+
 -- Expire abandoned unpaid inventory reservations automatically.
 create extension if not exists pg_cron with schema pg_catalog;
 do $$
