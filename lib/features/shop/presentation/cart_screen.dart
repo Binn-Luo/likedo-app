@@ -3,6 +3,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/shop_repository.dart';
+import 'addresses_screen.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
@@ -42,7 +43,9 @@ class _CartScreenState extends State<CartScreen> {
           ifAbsent: () => item.product.price * item.quantity);
     }
     return Scaffold(
-      appBar: AppBar(title: Text(s.isZh ? '购物车' : 'Shopping cart')),
+      appBar: AppBar(title: Text(s.isZh ? '购物车' : 'Shopping cart'), actions: [
+        TextButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AddressesScreen())), icon: const Icon(Icons.location_on_outlined), label: Text(s.isZh ? '地址' : 'Addresses')),
+      ]),
       body: !_loading && !AuthService.instance.isSignedIn
         ? Center(child: FilledButton(onPressed: () => requireSignIn(context, reason: 'view_cart'), child: Text(s.login)))
         : _loading ? const Center(child: CircularProgressIndicator())
