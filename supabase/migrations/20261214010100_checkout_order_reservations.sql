@@ -71,6 +71,12 @@ create policy "customers and sellers read their shipments"
 revoke all on public.order_shipments from anon, authenticated;
 grant select on public.order_shipments to authenticated;
 
+-- Removing a SKU also removes cart rows for that SKU; it must never silently become a base-product purchase.
+alter table public.cart_items drop constraint if exists cart_items_variant_id_fkey;
+alter table public.cart_items
+  add constraint cart_items_variant_id_fkey
+  foreign key (variant_id) references public.product_variants(id) on delete cascade;
+
 -- Fix the variant-to-product comparison in both cart write policies.
 drop policy if exists "users add own purchasable cart items" on public.cart_items;
 create policy "users add own purchasable cart items"
