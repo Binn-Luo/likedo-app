@@ -1,0 +1,52 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:likedo/features/home/data/feed_post.dart';
+
+void main() {
+  group('FeedPost.fromMap', () {
+    test('maps a post and its joined public author profile', () {
+      final post = FeedPost.fromMap({
+        'id': 'post-1',
+        'author_id': 'user-1',
+        'content_type': 'image_text',
+        'title': 'A public post',
+        'description': 'A short description',
+        'like_count': 12,
+        'comment_count': 3,
+        'created_at': '2026-12-12T10:00:00.000Z',
+        'author': {
+          'username': 'creator',
+          'display_name': 'Creator',
+          'avatar_url': 'https://example.com/avatar.png',
+        },
+      }, resolvedMediaUrl: 'https://example.com/media.png');
+
+      expect(post.id, 'post-1');
+      expect(post.authorId, 'user-1');
+      expect(post.contentType, 'image_text');
+      expect(post.authorName, 'Creator');
+      expect(post.username, 'creator');
+      expect(post.likeCount, 12);
+      expect(post.commentCount, 3);
+      expect(post.mediaUrl, 'https://example.com/media.png');
+      expect(post.createdAt.toUtc(), DateTime.utc(2026, 12, 12, 10));
+    });
+
+    test('uses safe defaults when optional author fields are absent', () {
+      final post = FeedPost.fromMap({
+        'id': 'post-2',
+        'author_id': 'user-2',
+        'created_at': 'not-a-date',
+      });
+
+      expect(post.contentType, 'text');
+      expect(post.title, isEmpty);
+      expect(post.authorName, 'LikeDo');
+      expect(post.username, isEmpty);
+      expect(post.avatarUrl, isNull);
+      expect(post.mediaUrl, isNull);
+      expect(post.likeCount, 0);
+      expect(post.commentCount, 0);
+      expect(post.createdAt, DateTime.fromMillisecondsSinceEpoch(0));
+    });
+  });
+}
