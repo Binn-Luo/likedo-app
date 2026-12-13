@@ -11,6 +11,7 @@ void main() {
         'currency': 'USD',
         'price': 19.5,
         'stock_quantity': 8,
+      'image_urls': ['https://cdn.example.com/second.webp'],
         'cover_image_url': 'https://example.com/mug.jpg',
         'category': {'name_zh': '家居生活', 'name_en': 'Home & Living'},
       });
