@@ -10,6 +10,7 @@ import '../features/shop/presentation/shop_screen.dart';
 import '../features/shop/presentation/cart_screen.dart';
 import '../features/shop/presentation/orders_screen.dart';
 import '../features/shop/presentation/product_detail_screen.dart';
+import '../features/shop/presentation/addresses_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import 'main_shell.dart';
 
@@ -74,6 +75,11 @@ final appRouter = GoRouter(
           ],
         ),
       ],
+    ),
+    GoRoute(
+      path: '/addresses',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const AddressesScreen(),
     ),
     GoRoute(
       path: '/orders',
