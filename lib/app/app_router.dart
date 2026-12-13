@@ -1,0 +1,80 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../features/home/presentation/home_screen.dart';
+import '../features/shorts/presentation/shorts_screen.dart';
+import '../features/create/presentation/create_screen.dart';
+import '../features/messages/presentation/messages_screen.dart';
+import '../features/profile/presentation/profile_screen.dart';
+import '../features/settings/presentation/settings_screen.dart';
+import 'main_shell.dart';
+
+final _rootNavigatorKey = GlobalKey<NavigatorState>();
+final _homeNavigatorKey = GlobalKey<NavigatorState>();
+final _shortsNavigatorKey = GlobalKey<NavigatorState>();
+final _createNavigatorKey = GlobalKey<NavigatorState>();
+final _messagesNavigatorKey = GlobalKey<NavigatorState>();
+final _profileNavigatorKey = GlobalKey<NavigatorState>();
+
+final appRouter = GoRouter(
+  navigatorKey: _rootNavigatorKey,
+  initialLocation: '/home',
+  routes: [
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) =>
+          MainShell(navigationShell: navigationShell),
+      branches: [
+        StatefulShellBranch(
+          navigatorKey: _homeNavigatorKey,
+          routes: [
+            GoRoute(
+              path: '/home',
+              builder: (context, state) => const HomeScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          navigatorKey: _shortsNavigatorKey,
+          routes: [
+            GoRoute(
+              path: '/shorts',
+              builder: (context, state) => const ShortsScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          navigatorKey: _createNavigatorKey,
+          routes: [
+            GoRoute(
+              path: '/create',
+              builder: (context, state) => const CreateScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          navigatorKey: _messagesNavigatorKey,
+          routes: [
+            GoRoute(
+              path: '/messages',
+              builder: (context, state) => const MessagesScreen(),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          navigatorKey: _profileNavigatorKey,
+          routes: [
+            GoRoute(
+              path: '/profile',
+              builder: (context, state) => const ProfileScreen(),
+            ),
+          ],
+        ),
+      ],
+    ),
+    GoRoute(
+      path: '/settings',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const SettingsScreen(),
+    ),
+  ],
+);
