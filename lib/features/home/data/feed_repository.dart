@@ -49,6 +49,7 @@ class FeedRepository {
         break;
       case FeedChannel.live:
         query = query.eq('content_type', 'live');
+        break;
       case FeedChannel.following:
         final user = client.auth.currentUser;
         if (user == null) return [];
