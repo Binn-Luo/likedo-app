@@ -203,3 +203,14 @@
 - 默认地址 RPC 的 `prosecdef=false`，即 SECURITY INVOKER；仅授予 authenticated 执行。
 - 商家商品管理基于既有 products RLS：SELECT 仅销售中目录或本人商品；INSERT / UPDATE 校验 seller_id 属于当前 auth.uid()。
 - 当前仍未完成真实支付服务商配置、税务 / 运费报价和设备端验收；不生成虚假扣款记录。
+
+
+### 商品图片上传（PR #8）
+
+- Supabase Storage 新建公开读取的 `product-media` bucket，单张限制 10 MiB，仅允许 JPEG / PNG / WebP。
+- 上传、更新和删除策略要求对象路径第一段为当前登录用户 UID，商家不能覆盖或删除其他账号的图片。
+- Flutter 商家商品编辑器可从相册多选图片；上传到 `{user_id}/{product_id}/{uuid}.{extension}`，成功后写入 products.image_urls，并在没有封面时自动使用第一张上传图片。
+- 上传使用随机对象名，避免覆盖其他文件；批量上传失败时尝试清理本批次已上传对象。
+- iOS 增加照片图库用途说明；image_picker 依赖原本已存在，不新增包。
+- Storage bucket 与三条所有权策略已查询确认存在。尚未进行真实 iOS 设备相册与网络上传验收。
+- Supabase Flutter 依赖继续锁定 v2 兼容线；2026-11 发布的 v3 是重大版本升级，当前未贸然升级。
