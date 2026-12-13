@@ -94,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
 
-    if (_loadingMore || (_loading && !reset) || (!_hasMore && !reset)) {
+    if ((!reset && _loadingMore) || (_loading && !reset) || (!_hasMore && !reset)) {
       return;
     }
 
@@ -154,6 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _hasMore = true;
       _error = null;
       _loading = true;
+      _loadingMore = false;
     });
     _requestToken++;
     if (_scrollController.hasClients) {
@@ -508,7 +509,7 @@ class _FeedPostCard extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: AspectRatio(
-                  aspectRatio: isTextOnly ? 4 / 3 : 16 / 9,
+                  aspectRatio: (isTextOnly || post.contentType == 'image_text') ? 4 / 3 : 16 / 9,
                   child: Image.network(
                     post.mediaUrl!,
                     fit: BoxFit.cover,
