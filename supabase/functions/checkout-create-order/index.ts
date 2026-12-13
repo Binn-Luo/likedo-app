@@ -77,7 +77,7 @@ Deno.serve(async (req: Request) => {
     const message = error.message ?? "";
     const known = [
       "ADDRESS_REQUIRED", "ADDRESS_NOT_FOUND", "INVALID_IDEMPOTENCY_KEY",
-      "CART_EMPTY", "PRODUCT_UNAVAILABLE", "VARIANT_UNAVAILABLE",
+      "CART_EMPTY", "PRODUCT_UNAVAILABLE", "PRODUCT_CURRENCY_CHANGED", "VARIANT_UNAVAILABLE",
       "INSUFFICIENT_STOCK", "INSUFFICIENT_VARIANT_STOCK",
     ];
     const code = known.find((candidate) => message.includes(candidate));
