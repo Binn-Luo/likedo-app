@@ -27,7 +27,7 @@
 | Android / iOS 登录回调 scheme | 已配置代码，待设备验收 | `com.example.likedo://login-callback` |
 | 登录基础 CI | 已通过 | Actions run `49104388183`：Analyze、Test、Android Debug APK 均成功 |
 | 首页 Supabase 内容流 | 基础代码已实现，CI 通过，待设备验收与 UI 完善 | PR #2；分页、下拉刷新、公开内容读取、私有媒体签名 URL |
-| Shorts 沉浸式视频流 | 播放器基础已实现，CI 通过；最新播放切换修复待 CI | PR #3；竖屏 PageView、循环播放、暂停 / 继续、分页加载 |
+| Shorts 沉浸式视频流 | 播放与互动基础已实现，最新 CI 验证中 | PR #3；竖屏 PageView、循环播放、暂停 / 继续、点赞 / 取消点赞、收藏 / 取消收藏、评论列表与发送、静音控制 |
 | Create 发布闭环 | 待开发 | 当前仍是占位页面 |
 | Messages 私聊 / 群聊 / 通知 | 待开发 | 当前仍是占位页面 |
 | Profile 完整个人中心 | 待开发 | 当前仍是基础 UI |
@@ -71,7 +71,7 @@
 - 新增公开短视频分页查询，仅读取 `visibility = public` 且 `content_type = short_video` 的内容。
 - 使用现有私有 `post-media` bucket 短时签名 URL，不更改 Storage 可见性或 RLS。
 - Shorts 页面替换静态占位：竖向 PageView、视频自动播放 / 循环、点击暂停与继续、作者和文案叠层、点赞 / 评论计数展示、加载 / 空 / 错误状态。
-- 目前尚未实现点赞、评论、收藏写入动作；右侧图标仅展示状态，不应视为互动功能已接通。
+- 已接通真实互动：点赞 / 取消点赞写入 `post_likes`，收藏 / 取消收藏写入 `bookmarks`，评论列表读取 `comments`，发送评论写入 `comments`；游客触发这些写操作时调用现有可关闭登录弹窗。
 - 初版 CI：Actions run `49110995762`，Analyze、Tests、Android Debug APK 均成功。\n- 后续修复：切换 Shorts 页面时，仅当前页播放，PageView 缓存的相邻视频保持暂停；提交 `f52243b3a94b70cd413c750cf31a6e318e3cb30b`，等待该提交的 CI。\n- 尚未实现主动预加载、观看记录、推荐排序、广告和播放器性能调优；需继续开发并设备验收。
 
 ## 下一步执行顺序
