@@ -36,9 +36,11 @@ class ProfileScreen extends StatelessWidget {
       Icons.apps,
     ];
 
-    final signedIn = AuthService.instance.isSignedIn;
-
-    return Scaffold(
+    return AnimatedBuilder(
+      animation: AuthService.instance,
+      builder: (context, _) {
+        final signedIn = AuthService.instance.isSignedIn;
+        return Scaffold(
       appBar: AppBar(
         actions: [
           IconButton(
@@ -155,19 +157,10 @@ class ProfileScreen extends StatelessWidget {
               ],
             ),
           ),
-          if (signedIn)
-            TextButton.icon(
-              onPressed: () async {
-                await AuthService.instance.signOut();
-                if (context.mounted) {
-                  (context as Element).markNeedsBuild();
-                }
-              },
-              icon: const Icon(Icons.logout),
-              label: Text(s.isZh ? '退出登录' : 'Log out'),
-            ),
         ],
       ),
+        );
+      },
     );
   }
 }
