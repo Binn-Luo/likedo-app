@@ -452,6 +452,11 @@ create index if not exists cart_items_variant_fk_idx on public.cart_items(varian
 create index if not exists order_items_product_fk_idx on public.order_items(product_id);
 create index if not exists order_items_variant_fk_idx on public.order_items(variant_id);
 
+-- Allow the trusted Edge Functions to read seller/customer order data and write fulfillment state.
+grant select on public.orders, public.order_items, public.order_shipments to service_role;
+grant update on public.orders to service_role;
+grant insert, update on public.order_shipments to service_role;
+
 -- Expire abandoned unpaid inventory reservations automatically.
 create extension if not exists pg_cron with schema pg_catalog;
 do $$
