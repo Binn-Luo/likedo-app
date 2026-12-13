@@ -158,7 +158,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                             value: address.id,
                             groupValue: _selectedAddressId,
                             onChanged: (value) => setState(() => _selectedAddressId = value),
-                            title: Text('\${address.recipientName} · \${address.phone}'),
+                            title: Text('${address.recipientName} · ${address.phone}'),
                             subtitle: Text(line),
                             secondary: address.isDefault
                                 ? Chip(label: Text(zh ? '默认' : 'Default'))
@@ -236,7 +236,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         ...orders.map((order) => Card(
               child: ListTile(
                 title: Text(order['order_number']?.toString() ?? ''),
-                subtitle: Text('\${order['currency']} \${order['grand_total']} · \${zh ? '待付款' : 'Awaiting payment'}'),
+                subtitle: Text('${order['currency']} ${order['grand_total']} · ${zh ? '待付款' : 'Awaiting payment'}'),
               ),
             )),
         const SizedBox(height: 12),
