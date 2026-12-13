@@ -173,3 +173,15 @@
 - 商品搜索已接入 Supabase 商品标题模糊匹配，搜索结果可直接进入详情页。
 - 商城顶部新增搜索入口；购物车入口保留。
 - 最新变更已推送 GitHub。CI 的 Analyze 和 Tests 步骤已通过；此前 Android APK Build 步骤仍在运行，后续快速连续提交导致较早的 Actions run 被取消，最终分支版本仍需等待一次完整 CI。
+
+
+### 收货地址管理（PR #8）
+
+- Supabase 新增 `customer_addresses`，保存收件人、电话、国家 / 地区代码、省州、城市、区县、地址行、邮编和配送备注。
+- 地址表启用 RLS；anon 无权读取；登录用户仅能增删改查自己的地址。
+- 新增 `set_default_customer_address`，使用 SECURITY INVOKER，显式校验登录身份与地址归属，并在数据库事务中切换默认地址；执行权限仅授予 authenticated。
+- Flutter 新增收货地址列表、新增、编辑、删除、默认地址设置；购物车增加地址入口。
+- 国家 / 地区代码校验为两位字符；首次添加地址自动设为默认，后续新增地址不会覆盖用户已选默认地址。
+- 已添加地址模型单元测试。
+- 数据库权限检查通过：RLS=true，anon SELECT=false，authenticated 的 SELECT/INSERT/UPDATE/DELETE=true。
+- 最新 Flutter CI run `49132943813` 尚处于 pending，待运行后核对 Analyze / Tests / Android build。
