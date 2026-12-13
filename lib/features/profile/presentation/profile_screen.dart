@@ -165,6 +165,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
         onTap: () {
           if (!_signedIn) {
             requireSignIn(context, reason: 'profile');
+          } else if (index == 0) {
+            context.push('/orders');
           } else if (index == 6 || index == 7) {
             context.push('/settings');
           } else {
