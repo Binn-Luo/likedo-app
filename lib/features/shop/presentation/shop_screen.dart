@@ -57,6 +57,7 @@ class _ShopScreenState extends State<ShopScreen> {
     final s = AppStrings.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(s.isZh ? 'LikeDo 商城' : 'LikeDo Shop'), actions: [
+        IconButton(tooltip: s.isZh ? '商家中心' : 'Seller center', onPressed: () => context.push('/shop/seller'), icon: const Icon(Icons.storefront_outlined)),
         IconButton(tooltip: s.isZh ? '搜索商品' : 'Search products', onPressed: () => showSearch(context: context, delegate: ShopSearchDelegate()), icon: const Icon(Icons.search)),
         IconButton(tooltip: s.isZh ? '购物车' : 'Cart', onPressed: () => context.push('/shop/cart'), icon: const Icon(Icons.shopping_cart_outlined)),
       ]),
