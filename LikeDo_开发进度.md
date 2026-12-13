@@ -1,0 +1,86 @@
+# LikeDo 开发进度
+
+> 本文件是仓库内的事实进度记录。状态以 GitHub Commit、Pull Request、Actions 和 Supabase 实际结构为准，不以口头计划代替交付。
+
+最后更新：2026-12-13（UTC+8）
+
+## 当前产品基准
+
+- 全球市场；首版简体中文与 English。
+- 底部五个主导航：Home、Shorts、Create、Messages、Profile。
+- 游客可以浏览五个主页面及公开内容；发布、点赞、评论、关注、收藏、私信等账号操作才要求登录。
+- 商城和支付属于第一阶段，不延期到后续大版本。
+- 按地区法律法规落实未成年人保护。
+- 当前客户端：Flutter；后端：Supabase。
+- 旧 SwiftUI 客户端已废弃，不作为新工程代码基础。
+
+## 已有代码与验证证据
+
+| 模块 | 当前状态 | 证据 / 说明 |
+|---|---|---|
+| Flutter 2.0 工程骨架 | 已存在 | 私有仓库 `Binn-Luo/likedo-app` |
+| 简体中文 / English 切换 | 已实现 | Profile → Settings → Language；用户已在本地构建安装确认 |
+| Supabase 初始化配置 | 已实现基础接入 | 通过 dart-define 注入 URL 与 Publishable Key |
+| 登录 / 注册弹窗 | 已实现代码，待设备验收 | PR #1；支持关闭、邮箱密码校验、邮箱验证提示 |
+| 游客浏览边界 | 已实现基础路由与权限策略 | 不使用全局 AuthGate；公开内容可匿名读取 |
+| 退出登录入口 | 已实现代码，待设备验收 | Settings 内展示，退出后 AuthService 通知页面刷新 |
+| Android / iOS 登录回调 scheme | 已配置代码，待设备验收 | `com.example.likedo://login-callback` |
+| 登录基础 CI | 已通过 | Actions run `49104388183`：Analyze、Test、Android Debug APK 均成功 |
+| 首页 Supabase 内容流 | 开发中，待 CI 与设备验收 | PR #2；分页、下拉刷新、公开内容读取、私有媒体签名 URL |
+| Shorts 沉浸式视频流 | 待开发 | 当前仍是占位页面 |
+| Create 发布闭环 | 待开发 | 当前仍是占位页面 |
+| Messages 私聊 / 群聊 / 通知 | 待开发 | 当前仍是占位页面 |
+| Profile 完整个人中心 | 待开发 | 当前仍是基础 UI |
+| 商城 / 支付 / 订单 | 待开发 | 第一阶段必须包含 |
+| 运营后台 / 内容审核工作流 | 数据库已有部分基础表 | 管理端和完整工作流仍待开发 |
+
+## 当前开发分支
+
+### PR #1：登录与认证基础
+
+- 地址：https://github.com/Binn-Luo/likedo-app/pull/1
+- 分支：`work/auth-and-safety-foundation`
+- 最新认证 CI：Actions run `49104388183`，成功。
+- 状态：PR 仍未合并；尚缺用户 Mac / Android 实机登录、邮箱回调和退出登录验收。
+
+### PR #2：首页 Supabase 内容流
+
+- 地址：https://github.com/Binn-Luo/likedo-app/pull/2
+- 分支：`work/home-feed-foundation`
+- 已新增 FeedPost 数据模型和 FeedRepository。
+- 已接入公开 posts 与作者 profiles 联查。
+- 对私有 `post-media` bucket 使用短时签名 URL；遵守现有匿名公开媒体读取策略，没有把 bucket 改为 public，也没有放宽数据库 RLS。
+- 已加入分页、下拉刷新、加载 / 错误 / 空状态、关注频道登录提示、直播频道过滤。
+- 附近和商城频道明确显示未接入提示，不伪装成已完成。
+- 最新提交：`c3c16f55432581add80ca0ba21738bed02315ad6`。
+- 状态：等待最新提交的 CI；设备实测尚未完成。
+
+## Supabase 已核验事实
+
+- 已存在 `profiles`、`posts`、`post_likes`、`bookmarks`、`comments`、`follows`、消息、通知、媒体和内容审核相关表。
+- `posts` 支持：video、short_video、live、image_text、text、collection、product。
+- `posts` 与 `profiles` 已有外键关联；公开帖子允许 anon 读取。
+- `post-media` bucket 当前为 private；Storage RLS 存在 `guest_read_public_post_media` 策略，通过 `private.can_read_post_media(name)` 限定公开帖子媒体。
+- 不要为了方便客户端读取而将整个媒体 bucket 改为 public。
+- 不要重建现有表或覆盖已有数据。
+- Supabase Auth 的泄露密码保护仍有设置项待处理；未使用索引告警需逐项评估，不能批量删除。
+
+## 下一步执行顺序
+
+1. 通过 PR #2 的 Analyze、Test、Android Debug APK 检查；修复实际发现的问题。
+2. 完成首页公开混合内容流的设备验收与频道行为，补充搜索入口、媒体播放和真实空态。
+3. 完成 Shorts 竖屏沉浸式播放、预加载、滑动切换与账号互动门槛。
+4. 完成 Create：媒体选择、上传、草稿、发布、失败重试。
+5. 完成互动闭环：点赞、评论、关注、收藏、通知。
+6. 完成 Messages 与 Profile。
+7. 按第一阶段范围完成商城、订单、支付、退款、售后及创作者橱窗。
+8. 持续完善未成年人保护、内容审核、隐私、安全、国际合规和运营工具。
+
+## 验收规则
+
+- 代码已提交不等于功能已完成。
+- CI 通过不等于设备体验已通过。
+- 数据库有表不等于业务流程已接通。
+- 对用户可见的功能必须有真实行为，不能只做静态按钮。
+- 每个模块完成后进行竞品对标，并将可借鉴点转化为 LikeDo 的具体体验改进。
+- 未经明确同意，不执行删除数据、清空目录、覆盖用户文件等不可逆操作。
