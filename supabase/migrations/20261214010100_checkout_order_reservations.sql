@@ -206,6 +206,7 @@ declare
   v_seller_id uuid;
   v_product_title text;
   v_product_price numeric;
+  v_product_currency text;
   v_variant_title text;
   v_variant_sku text;
   v_variant_price numeric;
@@ -312,14 +313,17 @@ begin
       for update of c
     loop
       -- Lock the parent product before reading seller, title, price or stock.
-      select p.seller_id, p.title, p.price, p.stock_quantity
-        into v_seller_id, v_product_title, v_product_price, v_stock
+      select p.seller_id, p.title, p.price, p.currency::text, p.stock_quantity
+        into v_seller_id, v_product_title, v_product_price, v_product_currency, v_stock
       from public.products p
       where p.id = v_item.product_id
         and p.status = 'active'
       for update;
       if not found then
         raise exception 'PRODUCT_UNAVAILABLE' using errcode = 'P0002';
+      end if;
+      if v_product_currency is distinct from v_currency then
+        raise exception 'PRODUCT_CURRENCY_CHANGED' using errcode = 'P0001';
       end if;
 
       v_variant_title := null;
