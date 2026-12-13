@@ -8,6 +8,7 @@ import '../features/messages/presentation/messages_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/shop/presentation/shop_screen.dart';
 import '../features/shop/presentation/cart_screen.dart';
+import '../features/shop/presentation/checkout_screen.dart';
 import '../features/shop/presentation/orders_screen.dart';
 import '../features/shop/presentation/product_detail_screen.dart';
 import '../features/shop/presentation/addresses_screen.dart';
@@ -110,6 +111,10 @@ final appRouter = GoRouter(
         GoRoute(
           path: 'cart',
           builder: (context, state) => const CartScreen(),
+        ),
+        GoRoute(
+          path: 'checkout',
+          builder: (context, state) => const CheckoutScreen(),
         ),
       ],
     ),
