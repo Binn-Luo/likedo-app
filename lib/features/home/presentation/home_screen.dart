@@ -453,6 +453,8 @@ class _FeedPostCard extends StatelessWidget {
     final theme = Theme.of(context);
     final hasMedia = post.mediaUrl != null && post.mediaUrl!.isNotEmpty;
     final isTextOnly = post.contentType == 'text';
+    final isVideo = post.contentType == 'video' ||
+        post.contentType == 'short_video';
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -514,7 +516,7 @@ class _FeedPostCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(post.description!),
             ],
-            if (hasMedia) ...[
+            if (hasMedia && !isVideo) ...[
               const SizedBox(height: 12),
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
