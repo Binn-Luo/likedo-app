@@ -122,6 +122,16 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "mark_processing") {
+    const { data: currentShipment, error: currentShipmentError } = await admin
+      .from("order_shipments")
+      .select("shipment_status")
+      .eq("order_id", orderId)
+      .eq("seller_id", sellerId)
+      .maybeSingle();
+    if (currentShipmentError) return json({ error: "SHIPMENT_QUERY_FAILED" }, 500);
+    if (["shipped", "delivered"].includes(currentShipment?.shipment_status ?? "")) {
+      return json({ error: "SHIPMENT_ALREADY_DISPATCHED" }, 409);
+    }
     const { error } = await admin.from("order_shipments").upsert({
       order_id: orderId,
       seller_id: sellerId,
@@ -158,10 +168,17 @@ Deno.serve(async (req: Request) => {
       return json({ error: "SHIPMENT_UPDATE_FAILED" }, 500);
     }
 
-    const [{ data: sellers }, { data: allShipments }] = await Promise.all([
+    const [
+      { data: sellers, error: sellersError },
+      { data: allShipments, error: allShipmentsError },
+    ] = await Promise.all([
       admin.from("order_items").select("seller_id").eq("order_id", orderId),
       admin.from("order_shipments").select("seller_id,shipment_status").eq("order_id", orderId),
     ]);
+    if (sellersError || allShipmentsError) {
+      console.error("Could not verify all seller shipments:", sellersError?.message ?? allShipmentsError?.message);
+      return json({ error: "SHIPMENT_STATUS_CHECK_FAILED" }, 500);
+    }
     const shipmentStates = new Map((allShipments ?? []).map((row) => [row.seller_id, row.shipment_status]));
     const allSellersShipped = [...new Set((sellers ?? []).map((row) => row.seller_id))]
       .every((id) => ["shipped", "delivered"].includes(shipmentStates.get(id) ?? ""));
