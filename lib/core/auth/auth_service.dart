@@ -33,9 +33,9 @@ class AuthService extends ChangeNotifier {
     );
   }
 
-  Future<void> signUp(String email, String password) async {
+  Future<AuthResponse> signUp(String email, String password) async {
     _requireConfiguration();
-    await Supabase.instance.client.auth.signUp(
+    return Supabase.instance.client.auth.signUp(
       email: email,
       password: password,
       emailRedirectTo: AppConfig.authCallback,
