@@ -54,7 +54,7 @@ class ShopRepository {
 
   Future<void> addToCart(String productId) async {
     final user = _client.auth.currentUser;
-    if (user == null) throw const AuthException('Sign in required');
+    if (user == null) throw StateError('Sign in required');
     final existing = await _client.from('cart_items').select('id,quantity').eq('user_id', user.id).eq('product_id', productId).isFilter('variant_id', null).maybeSingle();
     if (existing != null) {
       await _client.from('cart_items').update({
@@ -76,13 +76,13 @@ class ShopRepository {
   Future<void> setQuantity(String itemId, int quantity) async {
     if (quantity < 1) return removeFromCart(itemId);
     final user = _client.auth.currentUser;
-    if (user == null) throw const AuthException('Sign in required');
+    if (user == null) throw StateError('Sign in required');
     await _client.from('cart_items').update({'quantity': quantity.clamp(1, 99), 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', itemId).eq('user_id', user.id);
   }
 
   Future<void> removeFromCart(String itemId) async {
     final user = _client.auth.currentUser;
-    if (user == null) throw const AuthException('Sign in required');
+    if (user == null) throw StateError('Sign in required');
     await _client.from('cart_items').delete().eq('id', itemId).eq('user_id', user.id);
   }
 }
