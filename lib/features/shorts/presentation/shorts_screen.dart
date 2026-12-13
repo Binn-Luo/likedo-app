@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../../../shared/widgets/auth_dialog.dart';
 import '../../home/data/feed_post.dart';
 import '../../home/data/feed_repository.dart';
+import '../data/shorts_comment.dart';
 
 class ShortsScreen extends StatefulWidget {
   const ShortsScreen({super.key});
@@ -148,14 +151,24 @@ class _ShortVideoPage extends StatefulWidget {
 }
 
 class _ShortVideoPageState extends State<_ShortVideoPage> {
+  final _repository = FeedRepository();
   VideoPlayerController? _controller;
   bool _ready = false;
   bool _failed = false;
+  bool _muted = false;
+  bool _isLiked = false;
+  bool _isBookmarked = false;
+  bool _interactionBusy = false;
+  late int _likeCount;
+  late int _commentCount;
 
   @override
   void initState() {
     super.initState();
+    _likeCount = widget.post.likeCount;
+    _commentCount = widget.post.commentCount;
     _initializePlayer();
+    _loadEngagementState();
   }
 
   @override
@@ -163,6 +176,23 @@ class _ShortVideoPageState extends State<_ShortVideoPage> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isActive != widget.isActive) {
       _syncPlayback();
+    }
+  }
+
+  Future<void> _loadEngagementState() async {
+    if (!AuthService.instance.isSignedIn) return;
+    try {
+      final results = await Future.wait([
+        _repository.hasLiked(widget.post.id),
+        _repository.hasBookmarked(widget.post.id),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _isLiked = results[0];
+        _isBookmarked = results[1];
+      });
+    } catch (_) {
+      // Reading engagement state must not block video playback.
     }
   }
 
@@ -179,7 +209,10 @@ class _ShortVideoPageState extends State<_ShortVideoPage> {
 
   Future<void> _initializePlayer() async {
     final url = widget.post.mediaUrl;
-    if (url == null || url.isEmpty) return;
+    if (url == null || url.isEmpty) {
+      _failed = true;
+      return;
+    }
 
     final controller = VideoPlayerController.networkUrl(Uri.parse(url));
     _controller = controller;
@@ -205,16 +238,85 @@ class _ShortVideoPageState extends State<_ShortVideoPage> {
     super.dispose();
   }
 
-  void _togglePlayback() {
+  Future<void> _togglePlayback() async {
     final controller = _controller;
     if (!_ready || controller == null) return;
 
     if (controller.value.isPlaying) {
-      controller.pause();
+      await controller.pause();
     } else {
-      controller.play();
+      await controller.play();
     }
-    setState(() {});
+    if (mounted) setState(() {});
+  }
+
+  Future<bool> _ensureSignedIn(String reason) async {
+    if (AuthService.instance.isSignedIn) return true;
+    return requireSignIn(context, reason: reason);
+  }
+
+  void _showActionError() {
+    if (!mounted) return;
+    final isZh = AppStrings.of(context).isZh;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(isZh ? '操作失败，请稍后重试。' : 'Could not complete the action. Try again.'),
+      ),
+    );
+  }
+
+  Future<void> _toggleLike() async {
+    if (_interactionBusy || !await _ensureSignedIn('like')) return;
+    setState(() => _interactionBusy = true);
+    try {
+      final liked = await _repository.toggleLike(widget.post.id);
+      if (!mounted) return;
+      setState(() {
+        _isLiked = liked;
+        _likeCount = (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31);
+      });
+    } catch (_) {
+      _showActionError();
+    } finally {
+      if (mounted) setState(() => _interactionBusy = false);
+    }
+  }
+
+  Future<void> _toggleBookmark() async {
+    if (_interactionBusy || !await _ensureSignedIn('bookmark')) return;
+    setState(() => _interactionBusy = true);
+    try {
+      final bookmarked = await _repository.toggleBookmark(widget.post.id);
+      if (!mounted) return;
+      setState(() => _isBookmarked = bookmarked);
+    } catch (_) {
+      _showActionError();
+    } finally {
+      if (mounted) setState(() => _interactionBusy = false);
+    }
+  }
+
+  Future<void> _openComments() async {
+    final created = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (_) => _ShortsCommentsSheet(
+        postId: widget.post.id,
+        repository: _repository,
+      ),
+    );
+    if (created == true && mounted) {
+      setState(() => _commentCount += 1);
+    }
+  }
+
+  Future<void> _toggleMute() async {
+    final controller = _controller;
+    if (!_ready || controller == null) return;
+    final nextMuted = !_muted;
+    await controller.setVolume(nextMuted ? 0 : 1);
+    if (mounted) setState(() => _muted = nextMuted);
   }
 
   @override
@@ -292,26 +394,49 @@ class _ShortVideoPageState extends State<_ShortVideoPage> {
             ),
           ),
           Positioned(
-            right: 14,
-            bottom: 42,
+            right: 10,
+            bottom: 34,
             child: SafeArea(
               top: false,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const CircleAvatar(
+                  CircleAvatar(
                     radius: 23,
                     backgroundColor: Colors.white24,
-                    child: Icon(Icons.person_outline, color: Colors.white),
+                    backgroundImage: post.avatarUrl == null
+                        ? null
+                        : NetworkImage(post.avatarUrl!),
+                    child: post.avatarUrl == null
+                        ? const Icon(Icons.person_outline, color: Colors.white)
+                        : null,
                   ),
-                  const SizedBox(height: 22),
-                  _ShortsMetric(icon: Icons.favorite_border, count: post.likeCount),
-                  const SizedBox(height: 20),
-                  _ShortsMetric(icon: Icons.mode_comment_outlined, count: post.commentCount),
-                  const SizedBox(height: 20),
-                  const Icon(Icons.bookmark_border, color: Colors.white, size: 29),
-                  const SizedBox(height: 20),
-                  const Icon(Icons.volume_up_outlined, color: Colors.white, size: 27),
+                  const SizedBox(height: 16),
+                  _ShortsAction(
+                    icon: _isLiked ? Icons.favorite : Icons.favorite_border,
+                    label: _likeCount.toString(),
+                    color: _isLiked ? Colors.redAccent : Colors.white,
+                    onPressed: _interactionBusy ? null : _toggleLike,
+                  ),
+                  const SizedBox(height: 12),
+                  _ShortsAction(
+                    icon: Icons.mode_comment_outlined,
+                    label: _commentCount.toString(),
+                    onPressed: _openComments,
+                  ),
+                  const SizedBox(height: 12),
+                  _ShortsAction(
+                    icon: _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                    label: AppStrings.of(context).isZh ? '收藏' : 'Save',
+                    color: _isBookmarked ? Colors.amber : Colors.white,
+                    onPressed: _interactionBusy ? null : _toggleBookmark,
+                  ),
+                  const SizedBox(height: 12),
+                  _ShortsAction(
+                    icon: _muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
+                    label: '',
+                    onPressed: _toggleMute,
+                  ),
                 ],
               ),
             ),
@@ -322,23 +447,248 @@ class _ShortVideoPageState extends State<_ShortVideoPage> {
   }
 }
 
-class _ShortsMetric extends StatelessWidget {
-  const _ShortsMetric({required this.icon, required this.count});
+class _ShortsAction extends StatelessWidget {
+  const _ShortsAction({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.color = Colors.white,
+  });
 
   final IconData icon;
-  final int count;
+  final String label;
+  final VoidCallback? onPressed;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(icon, color: Colors.white, size: 29),
-        const SizedBox(height: 4),
-        Text(
-          count.toString(),
-          style: const TextStyle(color: Colors.white, fontSize: 12),
+    return SizedBox(
+      width: 58,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            onPressed: onPressed,
+            visualDensity: VisualDensity.compact,
+            icon: Icon(icon, color: color, size: 29),
+          ),
+          if (label.isNotEmpty)
+            Text(
+              label,
+              style: const TextStyle(color: Colors.white, fontSize: 12),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShortsCommentsSheet extends StatefulWidget {
+  const _ShortsCommentsSheet({
+    required this.postId,
+    required this.repository,
+  });
+
+  final String postId;
+  final FeedRepository repository;
+
+  @override
+  State<_ShortsCommentsSheet> createState() => _ShortsCommentsSheetState();
+}
+
+class _ShortsCommentsSheetState extends State<_ShortsCommentsSheet> {
+  final _controller = TextEditingController();
+  final _focusNode = FocusNode();
+  List<ShortsComment> _comments = [];
+  bool _loading = true;
+  bool _sending = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadComments();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadComments() async {
+    try {
+      final comments = await widget.repository.fetchShortsComments(widget.postId);
+      if (!mounted) return;
+      setState(() {
+        _comments = comments;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = AppStrings.of(context).isZh
+            ? '评论暂时无法加载。'
+            : 'Comments could not be loaded.';
+      });
+    }
+  }
+
+  Future<void> _sendComment() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _sending) return;
+
+    if (!AuthService.instance.isSignedIn) {
+      final allowed = await requireSignIn(context, reason: 'comment');
+      if (!allowed || !mounted) return;
+    }
+
+    setState(() => _sending = true);
+    try {
+      await widget.repository.addShortsComment(widget.postId, text);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppStrings.of(context).isZh
+                ? '评论发送失败，请稍后重试。'
+                : 'Comment could not be sent. Try again.',
+          ),
         ),
-      ],
+      );
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isZh = AppStrings.of(context).isZh;
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 180),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.72,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 16, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        isZh ? '评论' : 'Comments',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(false),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _error != null
+                        ? Center(child: Text(_error!))
+                        : _comments.isEmpty
+                            ? Center(
+                                child: Text(
+                                  isZh ? '还没有评论，来发表第一条吧。' : 'No comments yet. Start the conversation.',
+                                ),
+                              )
+                            : ListView.separated(
+                                padding: const EdgeInsets.all(16),
+                                itemCount: _comments.length,
+                                separatorBuilder: (_, __) => const SizedBox(height: 16),
+                                itemBuilder: (context, index) {
+                                  final comment = _comments[index];
+                                  return Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 18,
+                                        backgroundImage: comment.avatarUrl == null
+                                            ? null
+                                            : NetworkImage(comment.avatarUrl!),
+                                        child: comment.avatarUrl == null
+                                            ? const Icon(Icons.person_outline, size: 18)
+                                            : null,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              comment.displayName.isEmpty
+                                                  ? '@${comment.username}'
+                                                  : comment.displayName,
+                                              style: Theme.of(context).textTheme.labelMedium,
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(comment.content),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+              ),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        focusNode: _focusNode,
+                        minLines: 1,
+                        maxLines: 4,
+                        maxLength: 3000,
+                        decoration: InputDecoration(
+                          hintText: isZh ? '说点什么...' : 'Add a comment...',
+                          counterText: '',
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    IconButton.filled(
+                      onPressed: _sending ? null : _sendComment,
+                      icon: _sending
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.send),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
