@@ -7,6 +7,7 @@ import '../data/shop_repository.dart';
 class ProductDetailScreen extends StatefulWidget {
   const ProductDetailScreen({super.key, required this.productId});
   final String productId;
+
   @override
   State<ProductDetailScreen> createState() => _ProductDetailScreenState();
 }
@@ -15,68 +16,162 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   final _repository = ShopRepository();
   late Future<ShopProduct?> _future;
   int _imageIndex = 0;
-  @override
-  void initState() { super.initState(); _future = _repository.fetchProduct(widget.productId); }
+  String? _selectedVariantId;
 
-  Future<void> _add(ShopProduct product) async {
+  @override
+  void initState() {
+    super.initState();
+    _future = _repository.fetchProduct(widget.productId);
+  }
+
+  ShopProductVariant? _selectedVariant(ShopProduct product) {
+    if (product.variants.isEmpty) return null;
+    for (final variant in product.variants) {
+      if (variant.id == _selectedVariantId) return variant;
+    }
+    for (final variant in product.variants) {
+      if (variant.stockQuantity > 0) return variant;
+    }
+    return product.variants.first;
+  }
+
+  Future<void> _add(ShopProduct product, ShopProductVariant? variant) async {
     final s = AppStrings.of(context);
     final allowed = await requireSignIn(context, reason: 'add_to_cart');
     if (!allowed || !mounted) return;
     try {
-      await _repository.addToCart(product.id);
+      await _repository.addToCart(product.id, variantId: variant?.id);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(s.isZh ? '已加入购物车' : 'Added to cart'),
-        action: SnackBarAction(label: s.isZh ? '查看购物车' : 'View cart', onPressed: () => context.push('/shop/cart')),
+        action: SnackBarAction(
+          label: s.isZh ? '查看购物车' : 'View cart',
+          onPressed: () => context.push('/shop/cart'),
+        ),
       ));
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.isZh ? '添加失败，请重试' : 'Could not add item')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(s.isZh ? '添加失败，请重试' : 'Could not add item')),
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
+    final zh = s.isZh;
     return Scaffold(
-      appBar: AppBar(title: Text(s.isZh ? '商品详情' : 'Product details')),
+      appBar: AppBar(title: Text(zh ? '商品详情' : 'Product details')),
       body: FutureBuilder<ShopProduct?>(
         future: _future,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
           final product = snapshot.data;
-          if (snapshot.hasError || product == null) return Center(child: Text(s.isZh ? '商品不存在或已下架' : 'Product unavailable'));
-          final images = <String>{if (product.coverImageUrl?.isNotEmpty == true) product.coverImageUrl!, ...product.imageUrls}.toList();
-          return ListView(children: [
-            AspectRatio(aspectRatio: 1, child: images.isEmpty
-              ? ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest, child: const Icon(Icons.shopping_bag_outlined, size: 80))
-              : PageView.builder(
-                  itemCount: images.length,
-                  onPageChanged: (index) => setState(() => _imageIndex = index),
-                  itemBuilder: (context, index) => Image.network(images[index], fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined, size: 60))),
-                )),
-            if (images.length > 1)
-              Padding(padding: const EdgeInsets.only(top: 10), child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(images.length, (index) => Container(
-                  width: 7, height: 7, margin: const EdgeInsets.symmetric(horizontal: 3),
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: index == _imageIndex
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.outlineVariant),
-                )),
-              )),
-            Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(product.title, style: Theme.of(context).textTheme.headlineSmall),
-              const SizedBox(height: 10),
-              Text(product.currency + ' ' + product.price.toStringAsFixed(2), style: Theme.of(context).textTheme.titleLarge?.copyWith(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              Text(s.isZh ? '库存：' + product.stockQuantity.toString() : 'Stock: ' + product.stockQuantity.toString()),
-              const Divider(height: 30),
-              Text(s.isZh ? '商品介绍' : 'Description', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 8),
-              Text(product.description.isEmpty ? (s.isZh ? '暂无商品介绍' : 'No description provided') : product.description),
-            ])),
-          ]);
+          if (snapshot.hasError || product == null) {
+            return Center(child: Text(zh ? '商品不存在或已下架' : 'Product unavailable'));
+          }
+          final variant = _selectedVariant(product);
+          final price = variant?.price ?? product.price;
+          final stock = variant?.stockQuantity ?? product.stockQuantity;
+          final images = <String>{
+            if (product.coverImageUrl?.isNotEmpty == true) product.coverImageUrl!,
+            ...product.imageUrls,
+          }.toList();
+          return ListView(
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: images.isEmpty
+                    ? ColoredBox(
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                        child: const Icon(Icons.shopping_bag_outlined, size: 80),
+                      )
+                    : PageView.builder(
+                        itemCount: images.length,
+                        onPageChanged: (index) => setState(() => _imageIndex = index),
+                        itemBuilder: (context, index) => Image.network(
+                          images[index],
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const Center(
+                            child: Icon(Icons.broken_image_outlined, size: 60),
+                          ),
+                        ),
+                      ),
+              ),
+              if (images.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(images.length, (index) => Container(
+                      width: 7,
+                      height: 7,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: index == _imageIndex
+                            ? Theme.of(context).colorScheme.primary
+                            : Theme.of(context).colorScheme.outlineVariant,
+                      ),
+                    )),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(product.title, style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 10),
+                    Text(
+                      product.currency + ' ' + price.toStringAsFixed(2),
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (product.variants.isNotEmpty) ...[
+                      const SizedBox(height: 18),
+                      Text(zh ? '选择规格' : 'Choose a variant',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: product.variants.map((item) {
+                          final selected = item.id == variant?.id;
+                          final label = item.title
+                              + (item.price == null
+                                  ? ''
+                                  : ' · ' + product.currency + ' ' + item.price!.toStringAsFixed(2));
+                          return ChoiceChip(
+                            label: Text(label),
+                            selected: selected,
+                            onSelected: item.stockQuantity > 0
+                                ? (_) => setState(() => _selectedVariantId = item.id)
+                                : null,
+                          );
+                        }).toList(),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    Text(zh ? '库存：' + stock.toString() : 'Stock: ' + stock.toString()),
+                    const Divider(height: 30),
+                    Text(zh ? '商品介绍' : 'Description',
+                        style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 8),
+                    Text(product.description.isEmpty
+                        ? (zh ? '暂无商品介绍' : 'No description provided')
+                        : product.description),
+                  ],
+                ),
+              ),
+            ],
+          );
         },
       ),
       bottomNavigationBar: FutureBuilder<ShopProduct?>(
@@ -84,14 +179,23 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         builder: (context, snapshot) {
           final product = snapshot.data;
           if (product == null) return const SizedBox.shrink();
-          return SafeArea(child: Padding(padding: const EdgeInsets.all(14), child: SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: product.stockQuantity > 0 ? () => _add(product) : null,
-              icon: const Icon(Icons.add_shopping_cart),
-              label: Text(product.stockQuantity > 0 ? (s.isZh ? '加入购物车' : 'Add to cart') : (s.isZh ? '暂时缺货' : 'Out of stock')),
+          final variant = _selectedVariant(product);
+          final stock = variant?.stockQuantity ?? product.stockQuantity;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: stock > 0 ? () => _add(product, variant) : null,
+                  icon: const Icon(Icons.add_shopping_cart),
+                  label: Text(stock > 0
+                      ? (zh ? '加入购物车' : 'Add to cart')
+                      : (zh ? '暂时缺货' : 'Out of stock')),
+                ),
+              ),
             ),
-          )));
+          );
         },
       ),
     );
