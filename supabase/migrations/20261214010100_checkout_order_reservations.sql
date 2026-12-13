@@ -193,10 +193,17 @@ declare
   v_order_key text;
   v_item record;
   v_stock integer;
-  v_unit_price numeric(12,2);
-  v_subtotal numeric(12,2);
+  v_unit_price numeric;
+  v_subtotal numeric;
   v_existing jsonb;
   v_result jsonb := '[]'::jsonb;
+  v_seller_id uuid;
+  v_product_title text;
+  v_product_price numeric;
+  v_variant_title text;
+  v_variant_sku text;
+  v_variant_price numeric;
+  v_expires_at timestamptz;
 begin
   if p_customer_id is null then
     raise exception 'AUTH_REQUIRED' using errcode = '28000';
@@ -220,7 +227,7 @@ begin
     raise exception 'ADDRESS_NOT_FOUND' using errcode = 'P0002';
   end if;
 
-  -- A retry with the same key returns the original orders, never a second charge/order.
+  -- A retry with the same key returns the original orders, never a second order or reservation.
   select jsonb_agg(jsonb_build_object(
     'id', o.id,
     'order_number', o.order_number,
@@ -268,6 +275,7 @@ begin
     v_order_id := gen_random_uuid();
     v_order_number := 'LD' || to_char(now() at time zone 'utc', 'YYYYMMDD')
       || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10));
+    v_expires_at := now() + interval '20 minutes';
 
     insert into public.orders (
       id, customer_id, order_number, currency, subtotal,
@@ -278,67 +286,63 @@ begin
       v_order_id, p_customer_id, v_order_number, v_currency,
       0, 0, 0, 0, 0,
       'pending_payment', v_order_key, v_address,
-      now() + interval '20 minutes', 'estimate_only'
+      v_expires_at, 'estimate_only'
     );
 
     v_subtotal := 0;
 
     for v_item in
-      select
-        c.id as cart_item_id,
-        c.product_id,
-        c.variant_id,
-        c.quantity,
-        p.seller_id,
-        p.title as product_title,
-        p.price as product_price,
-        p.currency::text as currency,
-        v.title as variant_title,
-        v.sku as variant_sku,
-        v.price as variant_price,
-        v.is_active as variant_active,
-        v.product_id as variant_product_id
+      select c.id as cart_item_id, c.product_id, c.variant_id, c.quantity
       from public.cart_items c
       join public.products p on p.id = c.product_id
-      left join public.product_variants v on v.id = c.variant_id
       where c.user_id = p_customer_id
         and p.currency::text = v_currency
       order by c.product_id, c.variant_id nulls first, c.id
       for update of c
     loop
-      if v_item.variant_id is not null
-         and (v_item.variant_product_id is distinct from v_item.product_id
-              or v_item.variant_active is distinct from true) then
-        raise exception 'VARIANT_UNAVAILABLE' using errcode = 'P0002';
+      -- Lock the parent product before reading seller, title, price or stock.
+      select p.seller_id, p.title, p.price, p.stock_quantity
+        into v_seller_id, v_product_title, v_product_price, v_stock
+      from public.products p
+      where p.id = v_item.product_id
+        and p.status = 'active'
+      for update;
+      if not found then
+        raise exception 'PRODUCT_UNAVAILABLE' using errcode = 'P0002';
       end if;
 
+      v_variant_title := null;
+      v_variant_sku := null;
+      v_variant_price := null;
+
       if v_item.variant_id is null then
-        select p.stock_quantity into v_stock
-        from public.products p
-        where p.id = v_item.product_id and p.status = 'active'
-        for update;
-        if not found or v_stock < v_item.quantity then
+        if v_stock < v_item.quantity then
           raise exception 'INSUFFICIENT_STOCK' using errcode = 'P0001';
         end if;
         update public.products
         set stock_quantity = stock_quantity - v_item.quantity,
             updated_at = now()
         where id = v_item.product_id;
-        v_unit_price := v_item.product_price;
+        v_unit_price := v_product_price;
       else
-        select pv.stock_quantity into v_stock
+        -- Lock the selected SKU and read its current price / stock atomically.
+        select pv.title, pv.sku, pv.price, pv.stock_quantity
+          into v_variant_title, v_variant_sku, v_variant_price, v_stock
         from public.product_variants pv
         where pv.id = v_item.variant_id
           and pv.product_id = v_item.product_id
           and pv.is_active = true
         for update;
-        if not found or v_stock < v_item.quantity then
+        if not found then
+          raise exception 'VARIANT_UNAVAILABLE' using errcode = 'P0002';
+        end if;
+        if v_stock < v_item.quantity then
           raise exception 'INSUFFICIENT_VARIANT_STOCK' using errcode = 'P0001';
         end if;
         update public.product_variants
         set stock_quantity = stock_quantity - v_item.quantity
         where id = v_item.variant_id;
-        v_unit_price := coalesce(v_item.variant_price, v_item.product_price);
+        v_unit_price := coalesce(v_variant_price, v_product_price);
       end if;
 
       insert into public.order_items (
@@ -346,12 +350,13 @@ begin
         product_title_snapshot, variant_title_snapshot, sku_snapshot,
         quantity, unit_price, line_total
       ) values (
-        v_order_id, v_item.seller_id, v_item.product_id, v_item.variant_id,
-        v_item.product_title, v_item.variant_title, v_item.variant_sku,
-        v_item.quantity, v_unit_price, round(v_unit_price * v_item.quantity, 2)
+        v_order_id, v_seller_id, v_item.product_id, v_item.variant_id,
+        v_product_title, v_variant_title, v_variant_sku,
+        v_item.quantity, v_unit_price, v_unit_price * v_item.quantity
       );
 
-      v_subtotal := v_subtotal + round(v_unit_price * v_item.quantity, 2);
+      -- Keep the full numeric precision; currency-specific minor-unit rounding belongs in the quote / payment layer.
+      v_subtotal := v_subtotal + (v_unit_price * v_item.quantity);
       delete from public.cart_items where id = v_item.cart_item_id;
     end loop;
 
@@ -368,7 +373,7 @@ begin
       'subtotal', v_subtotal,
       'grand_total', v_subtotal,
       'order_status', 'pending_payment',
-      'reservation_expires_at', now() + interval '20 minutes',
+      'reservation_expires_at', v_expires_at,
       'pricing_status', 'estimate_only'
     ));
   end loop;
