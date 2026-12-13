@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
@@ -153,8 +154,9 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
                 subtitle:Text(p.currency+' '+p.price.toStringAsFixed(2)+' · '+(zh?'库存 ':'Stock ')+p.stockQuantity.toString()+' · '+statusLabel),
                 onTap:()=>_edit(product:p),
                 trailing:PopupMenuButton<String>(
-                  onSelected:(v)=>_status(p,v),
+                  onSelected:(v) { if (v == 'variants') { context.push('/shop/seller/${p.id}/variants'); } else { _status(p,v); } },
                   itemBuilder:(_)=>[
+                    PopupMenuItem(value:'variants',child:Text(zh?'规格管理':'Manage variants')),
                     if(p.status!='active') PopupMenuItem(value:'active',child:Text(zh?'上架':'Publish')),
                     if(p.status=='active') PopupMenuItem(value:'archived',child:Text(zh?'下架':'Archive')),
                     if(p.status=='archived') PopupMenuItem(value:'draft',child:Text(zh?'转为草稿':'Move to draft')),
