@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
@@ -82,13 +83,7 @@ class _CartScreenState extends State<CartScreen> {
           )),
           const SizedBox(height: 10),
           SizedBox(width: double.infinity, child: FilledButton(
-            onPressed: () => showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
-              title: Text(s.isZh ? '结算准备中' : 'Checkout setup'),
-              content: Text(s.isZh
-                ? '购物车已接通。正式收款前还需配置支付服务商、税费、配送和订单风控。当前不会模拟扣款。'
-                : 'Your cart is connected. A payment provider, tax, shipping and order risk checks must be configured before accepting real payments. No charge will be simulated.'),
-              actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(s.isZh ? '知道了' : 'OK'))],
-            )),
+            onPressed: () => context.push('/shop/checkout'),
             child: Text(s.isZh ? '继续结算' : 'Continue to checkout'),
           )),
         ]),
