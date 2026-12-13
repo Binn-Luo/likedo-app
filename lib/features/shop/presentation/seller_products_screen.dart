@@ -129,7 +129,7 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
   Widget build(BuildContext context) {
     final s=AppStrings.of(context); final zh=s.isZh;
     if (!AuthService.instance.isSignedIn) return Scaffold(
-      appBar:AppBar(title:Text(zh?'商家商品管理':'Seller products')),
+      appBar:AppBar(title:Text(zh?'商家商品管理':'Seller products'),actions:[IconButton(tooltip:zh?'订单管理':'Orders',onPressed:()=>context.push('/shop/seller/orders'),icon:const Icon(Icons.receipt_long_outlined))]),
       body:Center(child:FilledButton(onPressed:()=>requireSignIn(context,reason:'seller_products'),child:Text(s.login))),
     );
     return Scaffold(
