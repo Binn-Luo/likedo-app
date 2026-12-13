@@ -92,7 +92,8 @@ class ShopCartItem {
   final int? variantStockQuantity;
 
   num get unitPrice => variantPrice ?? product.price;
-  int get stockQuantity => variantStockQuantity ?? product.stockQuantity;
+  bool get variantUnavailable => variantId != null && variantTitle == null;
+  int get stockQuantity => variantUnavailable ? 0 : (variantStockQuantity ?? product.stockQuantity);
 
   factory ShopCartItem.fromMap(Map<String, dynamic> row) {
     final variant = row['product_variants'] as Map<String, dynamic>?;
