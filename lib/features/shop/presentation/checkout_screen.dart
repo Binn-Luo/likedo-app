@@ -88,11 +88,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     } catch (error) {
       if (!mounted) return;
       final raw = error.toString();
-      final message = raw.contains('INSUFFICIENT_STOCK')
+      final message = raw.contains('INSUFFICIENT_STOCK') || raw.contains('INSUFFICIENT_VARIANT_STOCK')
           ? (s.isZh ? '部分商品库存不足，请返回购物车调整数量。' : 'Some items are out of stock. Please update your cart.')
           : raw.contains('CART_EMPTY')
               ? (s.isZh ? '购物车为空。' : 'Your cart is empty.')
-              : raw.contains('ADDRESS_NOT_FOUND')
+              : raw.contains('VARIANT_UNAVAILABLE') || raw.contains('PRODUCT_UNAVAILABLE')
+                  ? (s.isZh ? '商品或规格已下架，请返回购物车检查。' : 'A product or SKU is no longer available.')
+                  : raw.contains('ADDRESS_NOT_FOUND')
                   ? (s.isZh ? '收货地址已失效，请重新选择。' : 'The selected address is no longer available.')
                   : (s.isZh ? '暂时无法创建订单，请稍后重试。' : 'Could not create the order. Please try again.');
       setState(() {
