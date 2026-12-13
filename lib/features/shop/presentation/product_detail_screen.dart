@@ -14,6 +14,7 @@ class ProductDetailScreen extends StatefulWidget {
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   final _repository = ShopRepository();
   late Future<ShopProduct?> _future;
+  int _imageIndex = 0;
   @override
   void initState() { super.initState(); _future = _repository.fetchProduct(widget.productId); }
 
@@ -44,10 +45,26 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
           final product = snapshot.data;
           if (snapshot.hasError || product == null) return Center(child: Text(s.isZh ? '商品不存在或已下架' : 'Product unavailable'));
+          final images = <String>{if (product.coverImageUrl?.isNotEmpty == true) product.coverImageUrl!, ...product.imageUrls}.toList();
           return ListView(children: [
-            AspectRatio(aspectRatio: 1, child: product.coverImageUrl == null
+            AspectRatio(aspectRatio: 1, child: images.isEmpty
               ? ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest, child: const Icon(Icons.shopping_bag_outlined, size: 80))
-              : Image.network(product.coverImageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined, size: 60)))),
+              : PageView.builder(
+                  itemCount: images.length,
+                  onPageChanged: (index) => setState(() => _imageIndex = index),
+                  itemBuilder: (context, index) => Image.network(images[index], fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined, size: 60))),
+                )),
+            if (images.length > 1)
+              Padding(padding: const EdgeInsets.only(top: 10), child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(images.length, (index) => Container(
+                  width: 7, height: 7, margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: index == _imageIndex
+                    ? Theme.of(context).colorScheme.primary
+                    : Theme.of(context).colorScheme.outlineVariant),
+                )),
+              )),
             Padding(padding: const EdgeInsets.all(18), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(product.title, style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 10),
