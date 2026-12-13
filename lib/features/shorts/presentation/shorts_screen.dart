@@ -273,7 +273,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage> {
       if (!mounted) return;
       setState(() {
         _isLiked = liked;
-        _likeCount = (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31);
+        _likeCount = (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31).toInt();
       });
     } catch (_) {
       _showActionError();
