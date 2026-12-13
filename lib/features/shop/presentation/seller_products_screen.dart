@@ -1,0 +1,132 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/auth/auth_service.dart';
+import '../../../core/l10n/app_strings.dart';
+import '../../../shared/widgets/auth_dialog.dart';
+import '../data/seller_product_repository.dart';
+
+class SellerProductsScreen extends StatefulWidget {
+  const SellerProductsScreen({super.key});
+  @override
+  State<SellerProductsScreen> createState() => _SellerProductsScreenState();
+}
+
+class _SellerProductsScreenState extends State<SellerProductsScreen> {
+  final _repo = SellerProductRepository();
+  late Future<List<SellerProduct>> _future;
+  @override
+  void initState() { super.initState(); _future = _repo.fetchMine(); }
+  Future<void> _reload() async { final f = _repo.fetchMine(); setState(() => _future = f); await f; }
+
+  Future<void> _edit({SellerProduct? product}) async {
+    final s = AppStrings.of(context); final zh = s.isZh;
+    final title = TextEditingController(text: product?.title ?? '');
+    final desc = TextEditingController(text: product?.description ?? '');
+    final price = TextEditingController(text: product?.price.toString() ?? '');
+    final stock = TextEditingController(text: product?.stockQuantity.toString() ?? '0');
+    final currency = TextEditingController(text: product?.currency ?? 'USD');
+    final image = TextEditingController(text: product?.coverImageUrl ?? '');
+    List<Map<String,dynamic>> categories = [];
+    try { categories = await _repo.fetchCategories(); } catch (_) {}
+    String? categoryId = product?.categoryId;
+    if (categoryId == null && categories.isNotEmpty) categoryId = categories.first['id'] as String;
+    final form = GlobalKey<FormState>();
+    final saved = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx,setDialog) => AlertDialog(
+        title: Text(product == null ? (zh ? '新增商品' : 'New product') : (zh ? '编辑商品' : 'Edit product')),
+        content: SizedBox(width: 480, child: SingleChildScrollView(child: Form(key: form, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          _field(title, zh ? '商品名称' : 'Product title', required: true),
+          _field(desc, zh ? '商品介绍' : 'Description', maxLines: 3),
+          Row(children: [
+            Expanded(child: _field(price, zh ? '价格' : 'Price', required: true, keyboard: TextInputType.numberWithOptions(decimal: true))),
+            const SizedBox(width: 8),
+            SizedBox(width: 82, child: _field(currency, 'ISO', required: true, maxLength: 3)),
+          ]),
+          _field(stock, zh ? '库存数量' : 'Stock quantity', required: true, keyboard: TextInputType.number),
+          _field(image, zh ? '封面图片 URL（可选）' : 'Cover image URL (optional)'),
+          if (categories.isNotEmpty) DropdownButtonFormField<String>(
+            value: categoryId, decoration: InputDecoration(labelText: zh ? '商品分类' : 'Category'),
+            items: categories.map((c) => DropdownMenuItem(value: c['id'] as String, child: Text(zh ? c['name_zh'] as String : c['name_en'] as String))).toList(),
+            onChanged: (v) => setDialog(() => categoryId = v),
+          ),
+        ])))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx,false), child: Text(zh ? '取消' : 'Cancel')),
+          FilledButton(onPressed: () {
+            final p = num.tryParse(price.text); final q = int.tryParse(stock.text);
+            if ((form.currentState?.validate() ?? false) && p != null && p >= 0 && q != null && q >= 0 && currency.text.trim().length == 3) Navigator.pop(ctx,true);
+          }, child: Text(zh ? '保存草稿' : 'Save draft')),
+        ],
+      ),
+    ));
+    if (saved == true && mounted) {
+      try {
+        await _repo.save(id: product?.id, values: {
+          'title': title.text.trim(), 'description': desc.text.trim(),
+          'price': num.parse(price.text), 'currency': currency.text.trim().toUpperCase(),
+          'stock_quantity': int.parse(stock.text), 'cover_image_url': image.text.trim().isEmpty ? null : image.text.trim(),
+          'category_id': categoryId,
+        });
+        await _reload();
+      } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '保存失败，请检查商品信息' : 'Could not save product'))); }
+    }
+    for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); }
+  }
+
+  Widget _field(TextEditingController c, String label, {bool required=false, int maxLines=1, int? maxLength, TextInputType? keyboard}) =>
+    Padding(padding: const EdgeInsets.only(bottom: 10), child: TextFormField(
+      controller:c, maxLines:maxLines, maxLength:maxLength, keyboardType:keyboard,
+      decoration:InputDecoration(labelText:label,border:const OutlineInputBorder(),isDense:true),
+      validator:required ? (v)=>v==null||v.trim().isEmpty?'':null : null,
+    ));
+
+  Future<void> _status(SellerProduct p, String status) async {
+    final s = AppStrings.of(context);
+    try { await _repo.setStatus(p.id,status); await _reload(); }
+    catch (_) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s.isZh?'操作失败':'Action failed'))); }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s=AppStrings.of(context); final zh=s.isZh;
+    if (!AuthService.instance.isSignedIn) return Scaffold(
+      appBar:AppBar(title:Text(zh?'商家商品管理':'Seller products')),
+      body:Center(child:FilledButton(onPressed:()=>requireSignIn(context,reason:'seller_products'),child:Text(s.login))),
+    );
+    return Scaffold(
+      appBar:AppBar(title:Text(zh?'商家商品管理':'Seller products')),
+      floatingActionButton:FloatingActionButton.extended(onPressed:()=>_edit(),icon:const Icon(Icons.add),label:Text(zh?'新增商品':'Add product')),
+      body:FutureBuilder<List<SellerProduct>>(
+        future:_future,
+        builder:(context,snapshot){
+          if(snapshot.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
+          if(snapshot.hasError)return Center(child:Text(zh?'商品加载失败':'Could not load products'));
+          final rows=snapshot.data??[];
+          if(rows.isEmpty)return Center(child:Text(zh?'还没有商品，点击右下角新增':'No products yet. Tap Add product.'));
+          return RefreshIndicator(onRefresh:_reload,child:ListView.separated(
+            padding:const EdgeInsets.fromLTRB(12,12,12,90),itemCount:rows.length,
+            separatorBuilder:(_,__)=>const SizedBox(height:8),
+            itemBuilder:(context,index){
+              final p=rows[index];
+              final statusLabel=p.status=='active'?(zh?'销售中':'Active'):p.status=='archived'?(zh?'已归档':'Archived'):(zh?'草稿':'Draft');
+              return Card(child:ListTile(
+                leading:SizedBox(width:54,height:54,child:p.coverImageUrl==null?const Icon(Icons.inventory_2_outlined):Image.network(p.coverImageUrl!,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.broken_image_outlined))),
+                title:Text(p.title,maxLines:2,overflow:TextOverflow.ellipsis),
+                subtitle:Text(p.currency+' '+p.price.toStringAsFixed(2)+' · '+(zh?'库存 ':'Stock ')+p.stockQuantity.toString()+' · '+statusLabel),
+                onTap:()=>_edit(product:p),
+                trailing:PopupMenuButton<String>(
+                  onSelected:(v)=>_status(p,v),
+                  itemBuilder:(_)=>[
+                    if(p.status!='active') PopupMenuItem(value:'active',child:Text(zh?'上架':'Publish')),
+                    if(p.status=='active') PopupMenuItem(value:'archived',child:Text(zh?'下架':'Archive')),
+                    if(p.status=='archived') PopupMenuItem(value:'draft',child:Text(zh?'转为草稿':'Move to draft')),
+                  ],
+                ),
+              ));
+            },
+          ));
+        },
+      ),
+    );
+  }
+}
