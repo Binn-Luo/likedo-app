@@ -47,6 +47,23 @@ class ShopRepository {
     return rows.map(ShopProduct.fromMap).toList(growable: false);
   }
 
+  Future<ShopProduct?> fetchProduct(String productId) async {
+    if (!AppConfig.supabaseConfigured) return null;
+    final row = await _client.from('products')
+        .select('id,title,description,currency,price,stock_quantity,cover_image_url,category:product_categories(name_zh,name_en)')
+        .eq('id', productId).eq('status', 'active').maybeSingle();
+    return row == null ? null : ShopProduct.fromMap(row);
+  }
+
+  Future<List<ShopProduct>> searchProducts(String queryText) async {
+    if (!AppConfig.supabaseConfigured || queryText.trim().isEmpty) return [];
+    final rows = await _client.from('products')
+        .select('id,title,description,currency,price,stock_quantity,cover_image_url,category:product_categories(name_zh,name_en)')
+        .eq('status', 'active').ilike('title', '%${queryText.trim()}%')
+        .order('created_at', ascending: false).limit(30);
+    return rows.map(ShopProduct.fromMap).toList(growable: false);
+  }
+
   Future<List<Map<String, dynamic>>> fetchCategories() async {
     if (!AppConfig.supabaseConfigured) return [];
     return await _client.from('product_categories').select('id,slug,name_zh,name_en').eq('is_active', true).order('sort_order');
