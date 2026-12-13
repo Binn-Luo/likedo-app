@@ -36,7 +36,11 @@ class _CartScreenState extends State<CartScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    final total = _items.fold<num>(0, (sum, item) => sum + item.product.price * item.quantity);
+    final totals = <String, num>{};
+    for (final item in _items) {
+      totals.update(item.product.currency, (value) => value + item.product.price * item.quantity,
+          ifAbsent: () => item.product.price * item.quantity);
+    }
     return Scaffold(
       appBar: AppBar(title: Text(s.isZh ? '购物车' : 'Shopping cart')),
       body: !_loading && !AuthService.instance.isSignedIn
@@ -66,10 +70,13 @@ class _CartScreenState extends State<CartScreen> {
       bottomNavigationBar: _items.isEmpty || _loading ? null : SafeArea(child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            Text(s.isZh ? '商品小计' : 'Subtotal'), const Spacer(),
-            Text('\${_items.first.product.currency} \${total.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-          ]),
+          ...totals.entries.map((entry) => Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(children: [
+              Text(s.isZh ? '商品小计 · \${entry.key}' : 'Subtotal · \${entry.key}'), const Spacer(),
+              Text(entry.value.toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+          )),
           const SizedBox(height: 10),
           SizedBox(width: double.infinity, child: FilledButton(
             onPressed: () => showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
