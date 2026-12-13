@@ -10,7 +10,7 @@ class OrderRepository {
     if (user == null) return [];
     return await _client
         .from('orders')
-        .select('id,order_number,currency,subtotal,tax_total,shipping_total,discount_total,grand_total,order_status,placed_at,pricing_status,reservation_expires_at,reservation_released_at,cancellation_reason,order_items(id,product_title_snapshot,variant_title_snapshot,sku_snapshot,quantity,unit_price,line_total)')
+        .select('id,order_number,currency,subtotal,tax_total,shipping_total,discount_total,grand_total,order_status,placed_at,pricing_status,reservation_expires_at,reservation_released_at,cancellation_reason,order_shipments(id,carrier,tracking_number,shipment_status,shipped_at,delivered_at),order_items(id,product_title_snapshot,variant_title_snapshot,sku_snapshot,quantity,unit_price,line_total)')
         .eq('customer_id', user.id)
         .order('placed_at', ascending: false)
         .limit(50);
