@@ -58,10 +58,10 @@ class _CartScreenState extends State<CartScreen> {
                   ? const Icon(Icons.shopping_bag_outlined, size: 32)
                   : Image.network(item.product.coverImageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined))),
                 title: Text(item.product.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                subtitle: Text('\${item.product.currency} \${item.product.price.toStringAsFixed(2)}'),
+                subtitle: Text('${item.product.currency} ${item.product.price.toStringAsFixed(2)}'),
                 trailing: SizedBox(width: 116, child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                   IconButton(visualDensity: VisualDensity.compact, onPressed: () => _change(item, item.quantity - 1), icon: const Icon(Icons.remove_circle_outline)),
-                  Text('\${item.quantity}'),
+                  Text('${item.quantity}'),
                   IconButton(visualDensity: VisualDensity.compact, onPressed: () => _change(item, item.quantity + 1), icon: const Icon(Icons.add_circle_outline)),
                 ])),
               );
@@ -73,7 +73,7 @@ class _CartScreenState extends State<CartScreen> {
           ...totals.entries.map((entry) => Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Row(children: [
-              Text(s.isZh ? '商品小计 · \${entry.key}' : 'Subtotal · \${entry.key}'), const Spacer(),
+              Text(s.isZh ? '商品小计 · ${entry.key}' : 'Subtotal · ${entry.key}'), const Spacer(),
               Text(entry.value.toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.w700)),
             ]),
           )),
