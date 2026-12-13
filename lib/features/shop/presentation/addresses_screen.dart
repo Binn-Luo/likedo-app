@@ -47,7 +47,7 @@ class _AddressesScreenState extends State<AddressesScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             _field(name, zh ? '收件人' : 'Recipient name', required: true),
             _field(phone, zh ? '联系电话' : 'Phone number', required: true, keyboard: TextInputType.phone),
-            _field(country, zh ? '国家 / 地区代码（如 CN、US、JP）' : 'Country code (CN, US, JP)', required: true),
+            Padding(padding: const EdgeInsets.only(bottom: 10), child: TextFormField(controller: country, maxLength: 2, textCapitalization: TextCapitalization.characters, decoration: InputDecoration(labelText: zh ? '国家 / 地区代码（如 CN、US、JP）' : 'Country code (CN, US, JP)', border: const OutlineInputBorder(), isDense: true), validator: (value) => value == null || value.trim().length != 2 ? (zh ? '请输入两位国家代码' : 'Enter a 2-letter country code') : null)),
             _field(region, zh ? '州 / 省 / 地区' : 'State / Province'),
             _field(city, zh ? '城市' : 'City', required: true),
             _field(district, zh ? '区 / 县' : 'District'),
@@ -73,6 +73,7 @@ class _AddressesScreenState extends State<AddressesScreen> {
     if (result == true && mounted) {
       setState(() => _busy = true);
       try {
+        final existingAddresses = await _repository.fetchAddresses();
         await _repository.saveAddress(
           id: address?.id,
           values: {
@@ -82,7 +83,7 @@ class _AddressesScreenState extends State<AddressesScreen> {
             'address_line1': line1.text, 'address_line2': _nullable(line2.text),
             'postal_code': _nullable(postal.text), 'delivery_notes': _nullable(notes.text),
           },
-          makeDefault: makeDefault || address == null,
+          makeDefault: makeDefault || (address == null && existingAddresses.isEmpty),
         );
         await _reload();
       } catch (_) {
