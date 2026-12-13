@@ -79,6 +79,28 @@ class FeedRepository {
     }));
   }
 
+  Future<List<FeedPost>> fetchShortsPage({required int offset}) async {
+    if (!AppConfig.supabaseConfigured) return [];
+
+    final client = Supabase.instance.client;
+    final rows = await client
+        .from('posts')
+        .select(_postColumns)
+        .eq('visibility', 'public')
+        .eq('content_type', 'short_video')
+        .not('media_url', 'is', null)
+        .order('created_at', ascending: false)
+        .range(offset, offset + _pageSize - 1);
+
+    return Future.wait(rows.map((row) async {
+      final mediaUrl = await _resolveMediaUrl(
+        client,
+        row['media_url'] as String?,
+      );
+      return FeedPost.fromMap(row, resolvedMediaUrl: mediaUrl);
+    }));
+  }
+
   Future<String?> _resolveMediaUrl(
     SupabaseClient client,
     String? path,
