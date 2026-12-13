@@ -8,6 +8,7 @@ import '../features/messages/presentation/messages_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/shop/presentation/shop_screen.dart';
 import '../features/shop/presentation/cart_screen.dart';
+import '../features/shop/presentation/orders_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import 'main_shell.dart';
 
@@ -72,6 +73,11 @@ final appRouter = GoRouter(
           ],
         ),
       ],
+    ),
+    GoRoute(
+      path: '/orders',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const OrdersScreen(),
     ),
     GoRoute(
       path: '/shop',
