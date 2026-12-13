@@ -1,19 +1,437 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../core/auth/auth_service.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 
 class CreateScreen extends StatelessWidget {
   const CreateScreen({super.key});
-  @override Widget build(BuildContext context) {
-    final s = AppStrings.of(context);
-    final options = s.isZh ? ['短视频','长视频','图文','文字动态','作品集','开启直播','草稿箱'] : ['Short video','Long video','Image & text','Text post','Collection','Go live','Drafts'];
-    final icons = [Icons.video_library_outlined,Icons.movie_outlined,Icons.photo_library_outlined,Icons.edit_note,Icons.collections_outlined,Icons.wifi_tethering,Icons.drafts_outlined];
-    return Scaffold(appBar: AppBar(title: Text(s.create)), body: ListView(padding: const EdgeInsets.all(16), children: List.generate(options.length, (i) => Card(
-      child: ListTile(leading: Icon(icons[i]), title: Text(options[i]), trailing: const Icon(Icons.chevron_right), onTap: () async {
-        final ok = await requireSignIn(context, reason: 'create');
-        if (!context.mounted || !ok) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.isZh ? '创作流程将在下一模块接入' : 'Creation workflow is scheduled for the next module.')));
-      }),
-    ))));
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final options = [
+      _CreateOption(
+        label: strings.isZh ? '短视频' : 'Short video',
+        icon: Icons.video_library_outlined,
+        contentType: 'short_video',
+      ),
+      _CreateOption(
+        label: strings.isZh ? '长视频' : 'Long video',
+        icon: Icons.movie_outlined,
+        contentType: 'video',
+      ),
+      _CreateOption(
+        label: strings.isZh ? '图文' : 'Image & text',
+        icon: Icons.photo_library_outlined,
+        contentType: 'image_text',
+      ),
+      _CreateOption(
+        label: strings.isZh ? '文字动态' : 'Text post',
+        icon: Icons.edit_note,
+        contentType: 'text',
+      ),
+      _CreateOption(
+        label: strings.isZh ? '作品集' : 'Collection',
+        icon: Icons.collections_outlined,
+      ),
+      _CreateOption(
+        label: strings.isZh ? '开启直播' : 'Go live',
+        icon: Icons.wifi_tethering,
+      ),
+      _CreateOption(
+        label: strings.isZh ? '草稿箱' : 'Drafts',
+        icon: Icons.drafts_outlined,
+      ),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(title: Text(strings.create)),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          for (final option in options)
+            Card(
+              child: ListTile(
+                leading: Icon(option.icon),
+                title: Text(option.label),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _openOption(context, option),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openOption(BuildContext context, _CreateOption option) async {
+    final strings = AppStrings.of(context);
+    final contentType = option.contentType;
+    if (contentType == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            strings.isZh
+                ? '${option.label}功能正在开发中。'
+                : '${option.label} is still being developed.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final signedIn = await requireSignIn(context, reason: 'create');
+    if (!signedIn || !context.mounted) return;
+
+    final published = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _CreatePostEditor(contentType: contentType),
+      ),
+    );
+    if (published == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(strings.isZh ? '发布成功' : 'Published successfully'),
+        ),
+      );
+    }
+  }
+}
+
+class _CreateOption {
+  const _CreateOption({
+    required this.label,
+    required this.icon,
+    this.contentType,
+  });
+
+  final String label;
+  final IconData icon;
+  final String? contentType;
+}
+
+class _CreatePostEditor extends StatefulWidget {
+  const _CreatePostEditor({required this.contentType});
+
+  final String contentType;
+
+  @override
+  State<_CreatePostEditor> createState() => _CreatePostEditorState();
+}
+
+class _CreatePostEditorState extends State<_CreatePostEditor> {
+  final _titleController = TextEditingController();
+  final _bodyController = TextEditingController();
+  final _picker = ImagePicker();
+
+  XFile? _media;
+  String _visibility = 'public';
+  bool _busy = false;
+  String? _error;
+
+  bool get _needsVideo =>
+      widget.contentType == 'short_video' || widget.contentType == 'video';
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _bodyController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickMedia() async {
+    try {
+      final picked = _needsVideo
+          ? await _picker.pickVideo(source: ImageSource.gallery)
+          : await _picker.pickImage(
+              source: ImageSource.gallery,
+              imageQuality: 88,
+            );
+      if (picked != null && mounted) {
+        setState(() {
+          _media = picked;
+          _error = null;
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = AppStrings.of(context).isZh
+            ? '无法读取所选媒体，请检查相册权限。'
+            : 'Could not access the selected media. Check gallery permissions.';
+      });
+    }
+  }
+
+  String _mimeType(XFile file) {
+    final declared = file.mimeType;
+    if (declared != null && declared.isNotEmpty) return declared;
+
+    final extension = file.name.contains('.')
+        ? file.name.split('.').last.toLowerCase()
+        : '';
+    const types = {
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+      'heic': 'image/heic',
+      'mp4': 'video/mp4',
+      'mov': 'video/quicktime',
+      'm4v': 'video/x-m4v',
+      'webm': 'video/webm',
+      'mkv': 'video/x-matroska',
+    };
+    return types[extension] ??
+        (_needsVideo ? 'video/mp4' : 'image/jpeg');
+  }
+
+  Future<void> _publish() async {
+    final strings = AppStrings.of(context);
+    final title = _titleController.text.trim();
+    final body = _bodyController.text.trim();
+    if (title.isEmpty && body.isEmpty) {
+      setState(() => _error = strings.isZh
+          ? '请填写标题或正文。'
+          : 'Add a title or some text before publishing.');
+      return;
+    }
+    if (widget.contentType != 'text' && _media == null) {
+      setState(() => _error = strings.isZh
+          ? '请先选择要发布的媒体。'
+          : 'Choose media before publishing.');
+      return;
+    }
+    if (!AppConfig.supabaseConfigured) {
+      setState(() => _error = strings.isZh
+          ? '内容服务尚未配置。'
+          : 'Publishing service is not configured.');
+      return;
+    }
+
+    final user = AuthService.instance.currentUser;
+    if (user == null) {
+      final signedIn = await requireSignIn(context, reason: 'publish');
+      if (!signedIn || !mounted) return;
+    }
+    final currentUser = AuthService.instance.currentUser;
+    if (currentUser == null) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    final client = Supabase.instance.client;
+    String? objectPath;
+    String? postId;
+    try {
+      if (_media != null) {
+        final file = File(_media!.path);
+        final extension = _media!.name.contains('.')
+            ? _media!.name.split('.').last.toLowerCase()
+            : (_needsVideo ? 'mp4' : 'jpg');
+        objectPath = '${currentUser.id}/${const Uuid().v4()}.$extension';
+        await client.storage.from('post-media').upload(
+              objectPath,
+              file,
+              fileOptions: FileOptions(
+                contentType: _mimeType(_media!),
+                upsert: false,
+              ),
+            );
+      }
+
+      final inserted = await client
+          .from('posts')
+          .insert({
+            'author_id': currentUser.id,
+            'content_type': widget.contentType,
+            'title': title,
+            'description': body.isEmpty ? null : body,
+            'media_url': objectPath,
+            'visibility': _visibility,
+          })
+          .select('id')
+          .single();
+      postId = inserted['id'] as String;
+
+      if (objectPath != null && _media != null) {
+        await client.from('post_media').insert({
+          'post_id': postId,
+          'owner_id': currentUser.id,
+          'bucket_id': 'post-media',
+          'object_path': objectPath,
+          'media_type': _needsVideo ? 'video' : 'image',
+          'mime_type': _mimeType(_media!),
+          'file_size_bytes': await File(_media!.path).length(),
+          'is_primary': true,
+        });
+      }
+
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (postId != null) {
+        try {
+          await client.from('posts').delete().eq('id', postId);
+        } catch (_) {
+          // Best-effort rollback if media metadata could not be recorded.
+        }
+      }
+      if (objectPath != null) {
+        try {
+          await client.storage.from('post-media').remove([objectPath]);
+        } catch (_) {
+          // Keep the original publish error visible.
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _error = strings.isZh
+              ? '发布失败，请检查网络和媒体权限后重试。'
+              : 'Publishing failed. Check your connection and media permissions, then retry.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String get _title {
+    final isZh = AppStrings.of(context).isZh;
+    switch (widget.contentType) {
+      case 'short_video':
+        return isZh ? '发布短视频' : 'Publish short video';
+      case 'video':
+        return isZh ? '发布长视频' : 'Publish video';
+      case 'image_text':
+        return isZh ? '发布图文' : 'Publish image & text';
+      default:
+        return isZh ? '发布文字动态' : 'Publish text post';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final isZh = strings.isZh;
+    final isText = widget.contentType == 'text';
+
+    return Scaffold(
+      appBar: AppBar(title: Text(_title)),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            TextField(
+              controller: _titleController,
+              maxLength: 120,
+              decoration: InputDecoration(
+                labelText: isZh ? '标题（选填）' : 'Title (optional)',
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _bodyController,
+              minLines: 4,
+              maxLines: 10,
+              maxLength: 3000,
+              decoration: InputDecoration(
+                labelText: isZh ? '写点内容...' : 'Write something...',
+                alignLabelWithHint: true,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            if (!isText) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _pickMedia,
+                icon: Icon(_needsVideo
+                    ? Icons.video_library_outlined
+                    : Icons.add_photo_alternate_outlined),
+                label: Text(
+                  _media == null
+                      ? (isZh
+                          ? (_needsVideo ? '从相册选择视频' : '从相册选择图片')
+                          : (_needsVideo ? 'Choose a video' : 'Choose an image'))
+                      : (isZh ? '更换媒体' : 'Change media'),
+                ),
+              ),
+              if (_media != null) ...[
+                const SizedBox(height: 10),
+                if (!_needsVideo)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.file(
+                      File(_media!.path),
+                      height: 220,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  )
+                else
+                  ListTile(
+                    leading: const Icon(Icons.video_file_outlined, size: 32),
+                    title: Text(_media!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(isZh ? '已选择视频' : 'Video selected'),
+                  ),
+              ],
+            ],
+            const SizedBox(height: 18),
+            DropdownButtonFormField<String>(
+              value: _visibility,
+              decoration: InputDecoration(
+                labelText: isZh ? '谁可以看' : 'Who can view',
+                border: const OutlineInputBorder(),
+              ),
+              items: [
+                DropdownMenuItem(
+                  value: 'public',
+                  child: Text(isZh ? '公开' : 'Public'),
+                ),
+                DropdownMenuItem(
+                  value: 'followers',
+                  child: Text(isZh ? '仅关注者' : 'Followers'),
+                ),
+                DropdownMenuItem(
+                  value: 'private',
+                  child: Text(isZh ? '仅自己' : 'Only me'),
+                ),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (value) {
+                      if (value != null) setState(() => _visibility = value);
+                    },
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 14),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+            const SizedBox(height: 22),
+            FilledButton(
+              onPressed: _busy ? null : _publish,
+              child: _busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(isZh ? '发布' : 'Publish'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
