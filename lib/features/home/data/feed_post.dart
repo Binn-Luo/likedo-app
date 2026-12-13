@@ -1,0 +1,56 @@
+class FeedPost {
+  const FeedPost({
+    required this.id,
+    required this.authorId,
+    required this.contentType,
+    required this.title,
+    required this.description,
+    required this.likeCount,
+    required this.commentCount,
+    required this.createdAt,
+    required this.authorName,
+    required this.username,
+    required this.avatarUrl,
+    required this.mediaUrl,
+  });
+
+  final String id;
+  final String authorId;
+  final String contentType;
+  final String title;
+  final String? description;
+  final int likeCount;
+  final int commentCount;
+  final DateTime createdAt;
+  final String authorName;
+  final String username;
+  final String? avatarUrl;
+  final String? mediaUrl;
+
+  factory FeedPost.fromMap(
+    Map<String, dynamic> map, {
+    String? resolvedMediaUrl,
+  }) {
+    final author = map['author'] is Map<String, dynamic>
+        ? map['author'] as Map<String, dynamic>
+        : <String, dynamic>{};
+
+    return FeedPost(
+      id: map['id'] as String,
+      authorId: map['author_id'] as String,
+      contentType: map['content_type'] as String? ?? 'text',
+      title: map['title'] as String? ?? '',
+      description: map['description'] as String?,
+      likeCount: map['like_count'] as int? ?? 0,
+      commentCount: map['comment_count'] as int? ?? 0,
+      createdAt: DateTime.tryParse(map['created_at'] as String? ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      authorName: (author['display_name'] as String?)?.trim().isNotEmpty == true
+          ? author['display_name'] as String
+          : (author['username'] as String? ?? 'LikeDo'),
+      username: author['username'] as String? ?? '',
+      avatarUrl: author['avatar_url'] as String?,
+      mediaUrl: resolvedMediaUrl,
+    );
+  }
+}
