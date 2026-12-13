@@ -185,3 +185,13 @@
 - 已添加地址模型单元测试。
 - 数据库权限检查通过：RLS=true，anon SELECT=false，authenticated 的 SELECT/INSERT/UPDATE/DELETE=true。
 - 最新 Flutter CI run `49132943813` 尚处于 pending，待运行后核对 Analyze / Tests / Android build。
+
+
+### 商家商品管理基础（PR #8）
+
+- 新增商家商品管理页，从商城顶部商家中心入口进入。
+- 登录商家可查看自己的商品、创建商品草稿、编辑商品名称 / 描述 / 价格 / 币种 / 库存 / 分类 / 封面 URL。
+- 商品可从草稿上架、从销售中下架归档、从归档恢复草稿。
+- 写入始终绑定当前 Supabase Auth 用户，继续由 products 表现有 RLS 验证 seller_id 所有权。
+- 已新增 SellerProduct 模型单元测试。
+- 当前图片输入为封面 URL，尚未接入商品图片上传、SKU 规格编辑和商家订单履约页面。
