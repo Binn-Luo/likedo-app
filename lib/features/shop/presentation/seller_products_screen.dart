@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
@@ -25,6 +26,7 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
     final stock = TextEditingController(text: product?.stockQuantity.toString() ?? '0');
     final currency = TextEditingController(text: product?.currency ?? 'USD');
     final image = TextEditingController(text: product?.coverImageUrl ?? '');
+    final selectedImages = <XFile>[];
     List<Map<String,dynamic>> categories = [];
     try { categories = await _repo.fetchCategories(); } catch (_) {}
     String? categoryId = product?.categoryId;
@@ -43,6 +45,32 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
           ]),
           _field(stock, zh ? '库存数量' : 'Stock quantity', required: true, keyboard: TextInputType.number),
           _field(image, zh ? '封面图片 URL（可选）' : 'Cover image URL (optional)'),
+          if (product?.imageUrls.isNotEmpty == true)
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: Wrap(
+              spacing: 6, runSpacing: 6,
+              children: product!.imageUrls.map((url) => ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.network(url, width: 54, height: 54, fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox(width: 54, height: 54, child: Icon(Icons.broken_image_outlined)),
+                ),
+              )).toList(),
+            )),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final picked = await ImagePicker().pickMultiImage(imageQuality: 85, maxWidth: 2048);
+              if (picked.isNotEmpty) setDialog(() => selectedImages.addAll(picked));
+            },
+            icon: const Icon(Icons.add_photo_alternate_outlined),
+            label: Text(zh ? '从相册添加商品图片' : 'Add product photos'),
+          ),
+          if (selectedImages.isNotEmpty)
+            Align(alignment: Alignment.centerLeft, child: Text(zh ? '待上传：${selectedImages.length} 张' : 'Selected: ${selectedImages.length} images')),
+          if (selectedImages.isNotEmpty)
+            Wrap(spacing: 6, children: selectedImages.asMap().entries.map((entry) => InputChip(
+              label: Text(entry.value.name, overflow: TextOverflow.ellipsis),
+              onDeleted: () => setDialog(() => selectedImages.removeAt(entry.key)),
+            )).toList()),
+
           if (categories.isNotEmpty) DropdownButtonFormField<String>(
             value: categoryId, decoration: InputDecoration(labelText: zh ? '商品分类' : 'Category'),
             items: categories.map((c) => DropdownMenuItem(value: c['id'] as String, child: Text(zh ? c['name_zh'] as String : c['name_en'] as String))).toList(),
@@ -60,12 +88,23 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
     ));
     if (saved == true && mounted) {
       try {
-        await _repo.save(id: product?.id, values: {
+        final productId = await _repo.save(id: product?.id, values: {
           'title': title.text.trim(), 'description': desc.text.trim(),
           'price': num.parse(price.text), 'currency': currency.text.trim().toUpperCase(),
           'stock_quantity': int.parse(stock.text), 'cover_image_url': image.text.trim().isEmpty ? null : image.text.trim(),
           'category_id': categoryId,
         });
+        if (selectedImages.isNotEmpty) {
+          final uploadedUrls = await _repo.uploadProductImages(productId: productId, files: selectedImages);
+          final allImageUrls = [...?product?.imageUrls, ...uploadedUrls];
+          await _repo.saveImageUrls(
+            productId: productId,
+            imageUrls: allImageUrls,
+            coverImageUrl: image.text.trim().isEmpty && (product?.coverImageUrl == null || product!.coverImageUrl!.isEmpty)
+                ? uploadedUrls.first
+                : null,
+          );
+        }
         await _reload();
       } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '保存失败，请检查商品信息' : 'Could not save product'))); }
     }
