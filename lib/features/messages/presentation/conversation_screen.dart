@@ -88,10 +88,21 @@ class _ConversationScreenState extends State<ConversationScreen> {
       ])),
       body: Column(children: [
         Expanded(child: _loading ? const Center(child: CircularProgressIndicator())
-          : _error != null && _messages.isEmpty ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(_error!), TextButton(onPressed: _load, child: Text(isZh ? '重试' : 'Retry')),
-            ])
-          : _messages.isEmpty ? Center(child: Text(isZh ? '发送第一条消息' : 'Send the first message'))
+          : _error != null && _messages.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_error!),
+                      TextButton(
+                        onPressed: _load,
+                        child: Text(isZh ? '重试' : 'Retry'),
+                      ),
+                    ],
+                  ),
+                )
+              : _messages.isEmpty
+                  ? Center(child: Text(isZh ? '发送第一条消息' : 'Send the first message'))
           : ListView.builder(
               controller: _scroll,
               padding: const EdgeInsets.all(12),
