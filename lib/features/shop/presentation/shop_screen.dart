@@ -1,0 +1,110 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../../core/l10n/app_strings.dart';
+import '../../../shared/widgets/auth_dialog.dart';
+import '../data/shop_repository.dart';
+
+class ShopScreen extends StatefulWidget {
+  const ShopScreen({super.key});
+  @override
+  State<ShopScreen> createState() => _ShopScreenState();
+}
+
+class _ShopScreenState extends State<ShopScreen> {
+  final _repository = ShopRepository();
+  List<Map<String, dynamic>> _categories = [];
+  List<ShopProduct> _products = [];
+  String? _selectedCategory;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load({String? categoryId}) async {
+    setState(() { _loading = true; _error = null; _selectedCategory = categoryId; });
+    try {
+      final categories = await _repository.fetchCategories();
+      final products = await _repository.fetchProducts(categoryId: categoryId);
+      if (!mounted) return;
+      setState(() { _categories = categories; _products = products; _loading = false; });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() { _error = error.toString(); _loading = false; });
+    }
+  }
+
+  Future<void> _add(ShopProduct product) async {
+    final s = AppStrings.of(context);
+    final signedIn = await requireSignIn(context, reason: 'add_to_cart');
+    if (!signedIn || !mounted) return;
+    try {
+      await _repository.addToCart(product.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(s.isZh ? '已加入购物车' : 'Added to cart'),
+        action: SnackBarAction(label: s.isZh ? '查看' : 'View', onPressed: () => context.push('/shop/cart')),
+      ));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.isZh ? '添加失败，请稍后重试' : 'Could not add this item. Try again.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(s.isZh ? 'LikeDo 商城' : 'LikeDo Shop'), actions: [
+        IconButton(tooltip: s.isZh ? '购物车' : 'Cart', onPressed: () => context.push('/shop/cart'), icon: const Icon(Icons.shopping_cart_outlined)),
+      ]),
+      body: Column(children: [
+        SizedBox(height: 54, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), children: [
+          Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: Text(s.isZh ? '全部' : 'All'), selected: _selectedCategory == null, onSelected: (_) => _load())),
+          ..._categories.map((category) {
+            final id = category['id'] as String;
+            return Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(
+              label: Text(s.isZh ? category['name_zh'] as String : category['name_en'] as String),
+              selected: _selectedCategory == id, onSelected: (_) => _load(categoryId: id),
+            ));
+          }),
+        ])),
+        Expanded(child: RefreshIndicator(
+          onRefresh: () => _load(categoryId: _selectedCategory),
+          child: _loading ? const Center(child: CircularProgressIndicator())
+            : _error != null ? ListView(children: [
+                const SizedBox(height: 100),
+                Center(child: Text(s.isZh ? '商城暂时无法加载' : 'Shop is unavailable')),
+                Center(child: TextButton(onPressed: () => _load(categoryId: _selectedCategory), child: Text(s.isZh ? '重试' : 'Retry'))),
+              ])
+            : _products.isEmpty ? ListView(children: [
+                const SizedBox(height: 110),
+                Icon(Icons.storefront_outlined, size: 52, color: Theme.of(context).colorScheme.outline),
+                const SizedBox(height: 12),
+                Center(child: Text(s.isZh ? '暂无在售商品' : 'No products yet')),
+                Center(child: Text(s.isZh ? '商品上架后会显示在这里。' : 'Published products will appear here.')),
+              ])
+            : GridView.builder(
+                padding: const EdgeInsets.all(12),
+                physics: const AlwaysScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: .68),
+                itemCount: _products.length,
+                itemBuilder: (context, index) {
+                  final product = _products[index];
+                  return Card(clipBehavior: Clip.antiAlias, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: SizedBox(width: double.infinity, child: product.coverImageUrl == null
+                      ? ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest, child: const Icon(Icons.shopping_bag_outlined, size: 42))
+                      : Image.network(product.coverImageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined))))),
+                    Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: Text(product.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
+                    Padding(padding: const EdgeInsets.fromLTRB(10, 4, 10, 8), child: Row(children: [
+                      Expanded(child: Text('\${product.currency} \${product.price.toStringAsFixed(2)}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700))),
+                      IconButton(visualDensity: VisualDensity.compact, tooltip: s.isZh ? '加入购物车' : 'Add to cart', onPressed: product.stockQuantity > 0 ? () => _add(product) : null, icon: const Icon(Icons.add_shopping_cart, size: 20)),
+                    ])),
+                  ]));
+                },
+              ),
+        )),
+      ]),
+    );
+  }
+}
