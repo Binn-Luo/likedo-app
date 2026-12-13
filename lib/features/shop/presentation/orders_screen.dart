@@ -139,6 +139,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 final orderId = order['id'] as String;
                 final status = order['order_status'] as String? ?? '';
                 final items = order['order_items'] as List<dynamic>? ?? [];
+                final shipments = order['order_shipments'] as List<dynamic>? ?? [];
                 final estimateOnly = order['pricing_status'] == 'estimate_only';
                 final canCancel = status == 'pending_payment'
                     && order['reservation_released_at'] == null;
@@ -191,6 +192,25 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ]),
+                        if (shipments.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(s.isZh ? '物流信息' : 'Shipment tracking',
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                          ...shipments.map((raw) {
+                            final shipment = raw as Map<String, dynamic>;
+                            final carrier = shipment['carrier']?.toString() ?? '';
+                            final tracking = shipment['tracking_number']?.toString() ?? '';
+                            final shipmentStatus = shipment['shipment_status']?.toString() ?? '';
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text([
+                                carrier,
+                                tracking,
+                                shipmentStatus,
+                              ].where((value) => value.isNotEmpty).join(' · ')),
+                            );
+                          }),
+                        ],
                         if (estimateOnly)
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
