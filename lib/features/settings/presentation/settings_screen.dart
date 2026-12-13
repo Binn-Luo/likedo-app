@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/auth/auth_service.dart';
+
 import '../../../core/l10n/app_locale_controller.dart';
 import '../../../core/l10n/app_strings.dart';
 
@@ -48,6 +50,29 @@ class SettingsScreen extends StatelessWidget {
               }
             },
           ),
+          if (AuthService.instance.isSignedIn) ...[
+            const Divider(height: 32),
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: Text(strings.isZh ? '退出登录' : 'Log out'),
+              textColor: Theme.of(context).colorScheme.error,
+              iconColor: Theme.of(context).colorScheme.error,
+              onTap: () async {
+                try {
+                  await AuthService.instance.signOut();
+                  if (context.mounted) {
+                    Navigator.of(context).pop();
+                  }
+                } catch (error) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(error.toString())),
+                    );
+                  }
+                }
+              },
+            ),
+          ],
         ],
       ),
     );
