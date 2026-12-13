@@ -446,3 +446,20 @@ comment on column public.orders.pricing_status is
   'estimate_only until jurisdiction-specific tax, shipping and discount calculations are finalized.';
 comment on column public.orders.reservation_expires_at is
   'Inventory hold expiry for unpaid checkout orders.';
+
+
+-- Expire abandoned unpaid inventory reservations automatically.
+create extension if not exists pg_cron with schema pg_catalog;
+do $$
+begin
+  if not exists (
+    select 1 from cron.job
+    where jobname = 'likedo-release-expired-checkouts'
+  ) then
+    perform cron.schedule(
+      'likedo-release-expired-checkouts',
+      '* * * * *',
+      'select public.release_expired_checkout_reservations();'
+    );
+  end if;
+end $$;
