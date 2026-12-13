@@ -205,8 +205,267 @@ begin
     raise exception 'ADDRESS_REQUIRED' using errcode = '22023';
   end if;
   if p_idempotency_key is null
-     or length(trim(p_idempotency_key)) < 8
-     or length(trim(p_idempotency_key)) > 120 then
+     or trim(p_idempotency_key) !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
+
+  perform public.release_expired_checkout_reservations();
+
+  select to_jsonb(a) - 'user_id'
+    into v_address
+  from public.customer_addresses a
+  where a.id = p_address_id
+    and a.user_id = p_customer_id;
+  if v_address is null then
+    raise exception 'ADDRESS_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  -- A retry with the same key returns the original orders, never a second charge/order.
+  select jsonb_agg(jsonb_build_object(
+    'id', o.id,
+    'order_number', o.order_number,
+    'currency', o.currency,
+    'subtotal', o.subtotal,
+    'grand_total', o.grand_total,
+    'order_status', o.order_status,
+    'reservation_expires_at', o.reservation_expires_at,
+    'pricing_status', o.pricing_status
+  ) order by o.currency)
+  into v_existing
+  from public.orders o
+  where o.customer_id = p_customer_id
+    and o.idempotency_key like p_customer_id::text || ':' || trim(p_idempotency_key) || ':%';
+
+  if v_existing is not null then
+    return v_existing;
+  end if;
+
+  perform 1 from public.cart_items c
+  where c.user_id = p_customer_id
+  for update;
+  if not found then
+    raise exception 'CART_EMPTY' using errcode = 'P0002';
+  end if;
+
+  if exists (
+    select 1
+    from public.cart_items c
+    join public.products p on p.id = c.product_id
+    where c.user_id = p_customer_id
+      and p.status <> 'active'
+  ) then
+    raise exception 'PRODUCT_UNAVAILABLE' using errcode = 'P0002';
+  end if;
+
+  for v_currency in
+    select distinct p.currency::text
+    from public.cart_items c
+    join public.products p on p.id = c.product_id
+    where c.user_id = p_customer_id
+    order by p.currency::text
+  loop
+    v_order_key := p_customer_id::text || ':' || trim(p_idempotency_key) || ':' || v_currency;
+    v_order_id := gen_random_uuid();
+    v_order_number := 'LD' || to_char(now() at time zone 'utc', 'YYYYMMDD')
+      || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10));
+
+    insert into public.orders (
+      id, customer_id, order_number, currency, subtotal,
+      tax_total, shipping_total, discount_total, grand_total,
+      order_status, idempotency_key, shipping_address_snapshot,
+      reservation_expires_at, pricing_status
+    ) values (
+      v_order_id, p_customer_id, v_order_number, v_currency,
+      0, 0, 0, 0, 0,
+      'pending_payment', v_order_key, v_address,
+      now() + interval '20 minutes', 'estimate_only'
+    );
+
+    v_subtotal := 0;
+
+    for v_item in
+      select
+        c.id as cart_item_id,
+        c.product_id,
+        c.variant_id,
+        c.quantity,
+        p.seller_id,
+        p.title as product_title,
+        p.price as product_price,
+        p.currency::text as currency,
+        v.title as variant_title,
+        v.sku as variant_sku,
+        v.price as variant_price,
+        v.is_active as variant_active,
+        v.product_id as variant_product_id
+      from public.cart_items c
+      join public.products p on p.id = c.product_id
+      left join public.product_variants v on v.id = c.variant_id
+      where c.user_id = p_customer_id
+        and p.currency::text = v_currency
+      order by c.product_id, c.variant_id nulls first, c.id
+      for update of c
+    loop
+      if v_item.variant_id is not null
+         and (v_item.variant_product_id is distinct from v_item.product_id
+              or v_item.variant_active is distinct from true) then
+        raise exception 'VARIANT_UNAVAILABLE' using errcode = 'P0002';
+      end if;
+
+      if v_item.variant_id is null then
+        select p.stock_quantity into v_stock
+        from public.products p
+        where p.id = v_item.product_id and p.status = 'active'
+        for update;
+        if not found or v_stock < v_item.quantity then
+          raise exception 'INSUFFICIENT_STOCK' using errcode = 'P0001';
+        end if;
+        update public.products
+        set stock_quantity = stock_quantity - v_item.quantity,
+            updated_at = now()
+        where id = v_item.product_id;
+        v_unit_price := v_item.product_price;
+      else
+        select pv.stock_quantity into v_stock
+        from public.product_variants pv
+        where pv.id = v_item.variant_id
+          and pv.product_id = v_item.product_id
+          and pv.is_active = true
+        for update;
+        if not found or v_stock < v_item.quantity then
+          raise exception 'INSUFFICIENT_VARIANT_STOCK' using errcode = 'P0001';
+        end if;
+        update public.product_variants
+        set stock_quantity = stock_quantity - v_item.quantity
+        where id = v_item.variant_id;
+        v_unit_price := coalesce(v_item.variant_price, v_item.product_price);
+      end if;
+
+      insert into public.order_items (
+        order_id, seller_id, product_id, variant_id,
+        product_title_snapshot, variant_title_snapshot, sku_snapshot,
+        quantity, unit_price, line_total
+      ) values (
+        v_order_id, v_item.seller_id, v_item.product_id, v_item.variant_id,
+        v_item.product_title, v_item.variant_title, v_item.variant_sku,
+        v_item.quantity, v_unit_price, round(v_unit_price * v_item.quantity, 2)
+      );
+
+      v_subtotal := v_subtotal + round(v_unit_price * v_item.quantity, 2);
+      delete from public.cart_items where id = v_item.cart_item_id;
+    end loop;
+
+    update public.orders
+    set subtotal = v_subtotal,
+        grand_total = v_subtotal,
+        updated_at = now()
+    where id = v_order_id;
+
+    v_result := v_result || jsonb_build_array(jsonb_build_object(
+      'id', v_order_id,
+      'order_number', v_order_number,
+      'currency', v_currency,
+      'subtotal', v_subtotal,
+      'grand_total', v_subtotal,
+      'order_status', 'pending_payment',
+      'reservation_expires_at', now() + interval '20 minutes',
+      'pricing_status', 'estimate_only'
+    ));
+  end loop;
+
+  return v_result;
+end;
+$$;
+
+create or replace function public.customer_cancel_checkout_order(
+  p_customer_id uuid,
+  p_order_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_order public.orders%rowtype;
+  v_line record;
+begin
+  select * into v_order
+  from public.orders
+  where id = p_order_id and customer_id = p_customer_id
+  for update;
+
+  if not found then
+    raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002';
+  end if;
+  if v_order.order_status <> 'pending_payment'
+     or v_order.reservation_released_at is not null then
+    return false;
+  end if;
+
+  for v_line in
+    select product_id, variant_id, quantity
+    from public.order_items
+    where order_id = p_order_id
+    order by product_id, variant_id nulls first
+  loop
+    if v_line.variant_id is not null then
+      update public.product_variants
+      set stock_quantity = stock_quantity + v_line.quantity
+      where id = v_line.variant_id;
+    elsif v_line.product_id is not null then
+      update public.products
+      set stock_quantity = stock_quantity + v_line.quantity,
+          updated_at = now()
+      where id = v_line.product_id;
+    end if;
+  end loop;
+
+  update public.orders
+  set order_status = 'cancelled',
+      cancellation_reason = 'customer_cancelled',
+      reservation_released_at = now(),
+      updated_at = now()
+  where id = p_order_id;
+
+  return true;
+end;
+$$;
+
+revoke all on function public.checkout_create_orders(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.checkout_create_orders(uuid, uuid, text) to service_role;
+revoke all on function public.customer_cancel_checkout_order(uuid, uuid) from public, anon, authenticated;
+grant execute on function public.customer_cancel_checkout_order(uuid, uuid) to service_role;
+revoke all on function public.release_expired_checkout_reservations() from public, anon, authenticated;
+grant execute on function public.release_expired_checkout_reservations() to service_role;
+
+comment on column public.orders.shipping_address_snapshot is
+  'Immutable delivery address snapshot captured at checkout; visible only through customer/seller-scoped server workflows.';
+comment on column public.orders.pricing_status is
+  'estimate_only until jurisdiction-specific tax, shipping and discount calculations are finalized.';
+comment on column public.orders.reservation_expires_at is
+  'Inventory hold expiry for unpaid checkout orders.';
+
+
+create index if not exists cart_items_product_fk_idx on public.cart_items(product_id);
+create index if not exists cart_items_variant_fk_idx on public.cart_items(variant_id);
+create index if not exists order_items_product_fk_idx on public.order_items(product_id);
+create index if not exists order_items_variant_fk_idx on public.order_items(variant_id);
+
+-- Expire abandoned unpaid inventory reservations automatically.
+create extension if not exists pg_cron with schema pg_catalog;
+do $$
+begin
+  if not exists (
+    select 1 from cron.job
+    where jobname = 'likedo-release-expired-checkouts'
+  ) then
+    perform cron.schedule(
+      'likedo-release-expired-checkouts',
+      '* * * * *',
+      'select public.release_expired_checkout_reservations();'
+    );
+  end if;
+end $$;
+ then
     raise exception 'INVALID_IDEMPOTENCY_KEY' using errcode = '22023';
   end if;
 
