@@ -21,6 +21,21 @@ class SellerProduct {
   );
 }
 
+class SellerProductVariant {
+  const SellerProductVariant({required this.id, required this.productId, required this.title, this.sku, this.price, required this.stockQuantity, required this.isActive});
+  final String id, productId, title;
+  final String? sku;
+  final num? price;
+  final int stockQuantity;
+  final bool isActive;
+  factory SellerProductVariant.fromMap(Map<String,dynamic> row) => SellerProductVariant(
+    id: row['id'] as String, productId: row['product_id'] as String,
+    title: row['title'] as String? ?? '', sku: row['sku'] as String?,
+    price: row['price'] as num?, stockQuantity: row['stock_quantity'] as int? ?? 0,
+    isActive: row['is_active'] as bool? ?? true,
+  );
+}
+
 class SellerProductRepository {
   SupabaseClient get _client => Supabase.instance.client;
   Future<List<SellerProduct>> fetchMine() async {
@@ -85,6 +100,29 @@ class SellerProductRepository {
       if (coverImageUrl != null) 'cover_image_url': coverImageUrl,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }).eq('id', productId).eq('seller_id', user.id);
+  }
+
+  Future<List<SellerProductVariant>> fetchVariants(String productId) async {
+    final rows = await _client.from('product_variants')
+      .select('id,product_id,title,sku,price,stock_quantity,is_active')
+      .eq('product_id', productId).order('created_at');
+    return rows.map(SellerProductVariant.fromMap).toList(growable: false);
+  }
+
+  Future<void> saveVariant({String? id, required String productId, required String title, String? sku, num? price, required int stockQuantity, required bool isActive}) async {
+    final values = {
+      'title': title.trim(), 'sku': sku?.trim().isEmpty == true ? null : sku?.trim(),
+      'price': price, 'stock_quantity': stockQuantity, 'is_active': isActive,
+    };
+    if (id == null) {
+      await _client.from('product_variants').insert({...values, 'product_id': productId});
+    } else {
+      await _client.from('product_variants').update(values).eq('id', id).eq('product_id', productId);
+    }
+  }
+
+  Future<void> deleteVariant({required String id, required String productId}) async {
+    await _client.from('product_variants').delete().eq('id', id).eq('product_id', productId);
   }
 
   Future<void> setStatus(String id, String status) async {
