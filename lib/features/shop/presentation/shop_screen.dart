@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/shop_repository.dart';
+import 'shop_search_delegate.dart';
 
 class ShopScreen extends StatefulWidget {
   const ShopScreen({super.key});
@@ -56,6 +57,7 @@ class _ShopScreenState extends State<ShopScreen> {
     final s = AppStrings.of(context);
     return Scaffold(
       appBar: AppBar(title: Text(s.isZh ? 'LikeDo 商城' : 'LikeDo Shop'), actions: [
+        IconButton(tooltip: s.isZh ? '搜索商品' : 'Search products', onPressed: () => showSearch(context: context, delegate: ShopSearchDelegate()), icon: const Icon(Icons.search)),
         IconButton(tooltip: s.isZh ? '购物车' : 'Cart', onPressed: () => context.push('/shop/cart'), icon: const Icon(Icons.shopping_cart_outlined)),
       ]),
       body: Column(children: [
@@ -91,7 +93,7 @@ class _ShopScreenState extends State<ShopScreen> {
                 itemCount: _products.length,
                 itemBuilder: (context, index) {
                   final product = _products[index];
-                  return Card(clipBehavior: Clip.antiAlias, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  return Card(clipBehavior: Clip.antiAlias, child: InkWell(onTap: () => context.push('/shop/product/' + product.id), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Expanded(child: SizedBox(width: double.infinity, child: product.coverImageUrl == null
                       ? ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest, child: const Icon(Icons.shopping_bag_outlined, size: 42))
                       : Image.network(product.coverImageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined))))),
@@ -100,7 +102,7 @@ class _ShopScreenState extends State<ShopScreen> {
                       Expanded(child: Text('${product.currency} ${product.price.toStringAsFixed(2)}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700))),
                       IconButton(visualDensity: VisualDensity.compact, tooltip: s.isZh ? '加入购物车' : 'Add to cart', onPressed: product.stockQuantity > 0 ? () => _add(product) : null, icon: const Icon(Icons.add_shopping_cart, size: 20)),
                     ])),
-                  ]));
+                  ])));
                 },
               ),
         )),
