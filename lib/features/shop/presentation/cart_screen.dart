@@ -41,7 +41,7 @@ class _CartScreenState extends State<CartScreen> {
     final totals = <String, num>{};
     for (final item in _items) {
       totals.update(item.product.currency, (value) => value + item.unitPrice * item.quantity,
-          ifAbsent: () => item.product.price * item.quantity);
+          ifAbsent: () => item.unitPrice * item.quantity);
     }
     return Scaffold(
       appBar: AppBar(title: Text(s.isZh ? '购物车' : 'Shopping cart'), actions: [
