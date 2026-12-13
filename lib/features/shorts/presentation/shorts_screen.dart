@@ -21,6 +21,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = true;
+  int _currentIndex = 0;
   String? _error;
 
   @override
@@ -69,6 +70,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
   }
 
   void _onPageChanged(int index) {
+    setState(() => _currentIndex = index);
     if (index >= _posts.length - 2) {
       _loadPage();
     }
@@ -124,6 +126,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
         itemBuilder: (context, index) => _ShortVideoPage(
           key: ValueKey(_posts[index].id),
           post: _posts[index],
+          isActive: index == _currentIndex,
         ),
       ),
     );
@@ -131,9 +134,14 @@ class _ShortsScreenState extends State<ShortsScreen> {
 }
 
 class _ShortVideoPage extends StatefulWidget {
-  const _ShortVideoPage({super.key, required this.post});
+  const _ShortVideoPage({
+    super.key,
+    required this.post,
+    required this.isActive,
+  });
 
   final FeedPost post;
+  final bool isActive;
 
   @override
   State<_ShortVideoPage> createState() => _ShortVideoPageState();
@@ -150,6 +158,25 @@ class _ShortVideoPageState extends State<_ShortVideoPage> {
     _initializePlayer();
   }
 
+  @override
+  void didUpdateWidget(covariant _ShortVideoPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive) {
+      _syncPlayback();
+    }
+  }
+
+  Future<void> _syncPlayback() async {
+    final controller = _controller;
+    if (!_ready || controller == null) return;
+
+    if (widget.isActive) {
+      if (!controller.value.isPlaying) await controller.play();
+    } else if (controller.value.isPlaying) {
+      await controller.pause();
+    }
+  }
+
   Future<void> _initializePlayer() async {
     final url = widget.post.mediaUrl;
     if (url == null || url.isEmpty) return;
@@ -162,7 +189,11 @@ class _ShortVideoPageState extends State<_ShortVideoPage> {
       await controller.setLooping(true);
       if (!mounted) return;
       setState(() => _ready = true);
-      await controller.play();
+      if (widget.isActive) {
+        await controller.play();
+      } else {
+        await controller.pause();
+      }
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
