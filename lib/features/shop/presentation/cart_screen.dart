@@ -62,7 +62,7 @@ class _CartScreenState extends State<CartScreen> {
                 trailing: SizedBox(width: 116, child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                   IconButton(visualDensity: VisualDensity.compact, onPressed: () => _change(item, item.quantity - 1), icon: const Icon(Icons.remove_circle_outline)),
                   Text('${item.quantity}'),
-                  IconButton(visualDensity: VisualDensity.compact, onPressed: () => _change(item, item.quantity + 1), icon: const Icon(Icons.add_circle_outline)),
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: item.quantity < item.product.stockQuantity ? () => _change(item, item.quantity + 1) : null, icon: const Icon(Icons.add_circle_outline)),
                 ])),
               );
             },
