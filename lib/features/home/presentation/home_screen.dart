@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
@@ -140,6 +141,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _selectChannel(int index) async {
+    if (index == 5) {
+      context.push('/shop');
+      return;
+    }
     if (_channel == index) {
       if (index == 0) {
         setState(() => _showCategories = !_showCategories);
