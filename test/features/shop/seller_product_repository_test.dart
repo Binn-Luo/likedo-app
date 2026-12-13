@@ -15,4 +15,16 @@ void main() {
     expect(product.categoryId, 'category-1');
     expect(product.imageUrls, ['https://cdn.example.com/a.webp']);
   });
+
+  test('maps product SKU variant stock and optional price', () {
+    final variant = SellerProductVariant.fromMap({
+      'id': 'variant-1', 'product_id': 'product-1', 'title': 'Blue / Large',
+      'sku': 'BLUE-L', 'price': null, 'stock_quantity': 7, 'is_active': true,
+    });
+    expect(variant.title, 'Blue / Large');
+    expect(variant.sku, 'BLUE-L');
+    expect(variant.price, isNull);
+    expect(variant.stockQuantity, 7);
+    expect(variant.isActive, isTrue);
+  });
 }
