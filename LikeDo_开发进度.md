@@ -195,3 +195,11 @@
 - 写入始终绑定当前 Supabase Auth 用户，继续由 products 表现有 RLS 验证 seller_id 所有权。
 - 已新增 SellerProduct 模型单元测试。
 - 当前图片输入为封面 URL，尚未接入商品图片上传、SKU 规格编辑和商家订单履约页面。
+
+
+### 本轮补充验收记录
+
+- 收货地址表权限已现场查询：RLS 开启；anon SELECT=false；authenticated SELECT / INSERT / UPDATE / DELETE=true。
+- 默认地址 RPC 的 `prosecdef=false`，即 SECURITY INVOKER；仅授予 authenticated 执行。
+- 商家商品管理基于既有 products RLS：SELECT 仅销售中目录或本人商品；INSERT / UPDATE 校验 seller_id 属于当前 auth.uid()。
+- 当前仍未完成真实支付服务商配置、税务 / 运费报价和设备端验收；不生成虚假扣款记录。
