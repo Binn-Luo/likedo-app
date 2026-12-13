@@ -14,6 +14,7 @@ import '../features/shop/presentation/product_detail_screen.dart';
 import '../features/shop/presentation/addresses_screen.dart';
 import '../features/shop/presentation/seller_products_screen.dart';
 import '../features/shop/presentation/seller_variants_screen.dart';
+import '../features/shop/presentation/seller_orders_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import 'main_shell.dart';
 
@@ -83,6 +84,11 @@ final appRouter = GoRouter(
       path: '/shop/seller/:productId/variants',
       parentNavigatorKey: _rootNavigatorKey,
       builder: (context, state) => SellerVariantsScreen(productId: state.pathParameters['productId']!),
+    ),
+    GoRoute(
+      path: '/shop/seller/orders',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const SellerOrdersScreen(),
     ),
     GoRoute(
       path: '/shop/seller',
