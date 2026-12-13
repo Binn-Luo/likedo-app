@@ -40,7 +40,7 @@ class _CartScreenState extends State<CartScreen> {
     final s = AppStrings.of(context);
     final totals = <String, num>{};
     for (final item in _items) {
-      totals.update(item.product.currency, (value) => value + item.product.price * item.quantity,
+      totals.update(item.product.currency, (value) => value + item.unitPrice * item.quantity,
           ifAbsent: () => item.product.price * item.quantity);
     }
     return Scaffold(
@@ -62,11 +62,15 @@ class _CartScreenState extends State<CartScreen> {
                   ? const Icon(Icons.shopping_bag_outlined, size: 32)
                   : Image.network(item.product.coverImageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined))),
                 title: Text(item.product.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                subtitle: Text('${item.product.currency} ${item.product.price.toStringAsFixed(2)}'),
+                subtitle: Text([
+                  '${item.product.currency} ${item.unitPrice.toStringAsFixed(2)}',
+                  if (item.variantTitle != null) item.variantTitle!,
+                  if (item.variantSku != null && item.variantSku!.isNotEmpty) 'SKU ${item.variantSku}',
+                ].join(' · ')),
                 trailing: SizedBox(width: 116, child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                   IconButton(visualDensity: VisualDensity.compact, onPressed: () => _change(item, item.quantity - 1), icon: const Icon(Icons.remove_circle_outline)),
                   Text('${item.quantity}'),
-                  IconButton(visualDensity: VisualDensity.compact, onPressed: item.quantity < item.product.stockQuantity ? () => _change(item, item.quantity + 1) : null, icon: const Icon(Icons.add_circle_outline)),
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: item.quantity < item.stockQuantity ? () => _change(item, item.quantity + 1) : null, icon: const Icon(Icons.add_circle_outline)),
                 ])),
               );
             },
