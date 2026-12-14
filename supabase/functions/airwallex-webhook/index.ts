@@ -107,6 +107,17 @@ Deno.serve(async (req: Request) => {
     return json({ error: "INVALID_EVENT_PAYLOAD" }, 400);
   }
 
+  const expectedAccountId = Deno.env.get("AIRWALLEX_ACCOUNT_ID");
+  const receivedAccountId = typeof event.account_id === "string"
+    ? event.account_id
+    : typeof event.accountId === "string"
+    ? event.accountId
+    : "";
+  if (expectedAccountId && receivedAccountId !== expectedAccountId) {
+    console.error("Airwallex webhook account does not match the configured account.");
+    return json({ error: "WEBHOOK_ACCOUNT_MISMATCH" }, 403);
+  }
+
   const eventId = typeof event.id === "string" ? event.id : "";
   const eventName = typeof event.name === "string" ? event.name : "";
   const data = event.data && typeof event.data === "object"
