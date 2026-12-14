@@ -269,3 +269,5 @@
 - Flutter 新增买家售后申请入口、数量 / 原因 / 说明填写、申请记录页；商家订单页新增售后处理入口和审核页面。
 - 同意申请不代表已退款；退货物流、平台仲裁、实际支付渠道退款、退款 Webhook 与售后时限规则仍未完成，不会伪造退款成功。
 - 本 PR 尚待 CI、数据库权限复核、端到端测试与设备验收。
+
+- 金额精度补强：售后申请金额改由 PostgreSQL numeric 在事务中按订单行单价 × 申请数量计算；Edge Function 不再使用 JavaScript Number 计算金额。创建函数为 SECURITY INVOKER，执行权限仅授予 service_role，已现场验证 anon / authenticated 无 EXECUTE 权限。
