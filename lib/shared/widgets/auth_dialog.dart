@@ -27,6 +27,21 @@ class AuthDialog extends StatefulWidget {
 
 class _AuthDialogState extends State<AuthDialog> {
   final _formKey = GlobalKey<FormState>();
+  bool _completed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    AuthService.instance.addListener(_handleAuthStateChanged);
+  }
+
+  void _handleAuthStateChanged() {
+    if (!mounted || _completed || !AuthService.instance.isSignedIn) return;
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+
+    _completed = true;
+    Navigator.of(context).pop(true);
+  }
   final _email = TextEditingController();
   final _password = TextEditingController();
 
@@ -52,6 +67,7 @@ class _AuthDialogState extends State<AuthDialog> {
 
         if (!mounted) return;
         if (response.session != null) {
+          _completed = true;
           Navigator.of(context).pop(true);
         } else {
           setState(() {
@@ -66,7 +82,10 @@ class _AuthDialogState extends State<AuthDialog> {
           _email.text.trim(),
           _password.text,
         );
-        if (mounted) Navigator.of(context).pop(true);
+        if (mounted) {
+          _completed = true;
+          Navigator.of(context).pop(true);
+        }
       }
     } catch (error) {
       if (mounted) {
@@ -101,6 +120,7 @@ class _AuthDialogState extends State<AuthDialog> {
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_handleAuthStateChanged);
     _email.dispose();
     _password.dispose();
     super.dispose();
