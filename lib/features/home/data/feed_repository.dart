@@ -39,17 +39,17 @@ class FeedRepository {
     if (!AppConfig.supabaseConfigured) return [];
 
     final client = Supabase.instance.client;
-    var query = client
-        .from('posts')
-        .select(_postColumns)
-        .eq('visibility', 'public');
+    var query = client.from('posts').select(_postColumns);
 
     switch (channel) {
       case FeedChannel.all:
       case FeedChannel.recommended:
+        query = query.eq('visibility', 'public');
         break;
       case FeedChannel.live:
-        query = query.eq('content_type', 'live');
+        query = query
+            .eq('visibility', 'public')
+            .eq('content_type', 'live');
         break;
       case FeedChannel.following:
         final user = client.auth.currentUser;
@@ -63,6 +63,8 @@ class FeedRepository {
             .map((row) => row['following_id'] as String)
             .toList(growable: false);
         if (followedIds.isEmpty) return [];
+
+        // Let RLS decide whether followed-only posts are visible to this user.
         query = query.inFilter('author_id', followedIds);
     }
 
