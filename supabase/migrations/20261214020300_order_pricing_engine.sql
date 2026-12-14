@@ -49,40 +49,52 @@ create table if not exists public.commerce_shipping_rates (
 create index if not exists commerce_shipping_rates_lookup_idx
   on public.commerce_shipping_rates(seller_id, country_code, currency, is_active, effective_from desc);
 
-alter table public.products
-  add column if not exists tax_category text not null default 'standard';
+create table if not exists public.commerce_product_tax_categories (
+  product_id uuid primary key references public.products(id) on delete cascade,
+  tax_category text not null check (length(btrim(tax_category)) between 1 and 80),
+  updated_at timestamptz not null default now()
+);
+
 alter table public.order_items
-  add column if not exists tax_category_snapshot text not null default 'standard';
+  add column if not exists tax_category_snapshot text;
 
 update public.order_items oi
-set tax_category_snapshot = coalesce(nullif(btrim(p.tax_category), ''), 'standard')
-from public.products p
-where oi.product_id = p.id
-  and oi.tax_category_snapshot = 'standard'
-  and coalesce(nullif(btrim(p.tax_category), ''), 'standard') <> 'standard';
+set tax_category_snapshot = coalesce(m.tax_category, 'standard')
+from public.commerce_product_tax_categories m
+where oi.product_id = m.product_id
+  and oi.tax_category_snapshot is null;
+
+update public.order_items
+set tax_category_snapshot = 'standard'
+where tax_category_snapshot is null;
+
+alter table public.order_items
+  alter column tax_category_snapshot set default 'standard',
+  alter column tax_category_snapshot set not null;
 
 create or replace function public.snapshot_order_item_tax_category()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $$
+as $
 declare
   v_category text;
 begin
   if new.product_id is not null then
-    select coalesce(nullif(btrim(p.tax_category), ''), 'standard')
-      into v_category
-    from public.products p
-    where p.id = new.product_id;
-    if found then
-      new.tax_category_snapshot := v_category;
+    select m.tax_category into v_category
+    from public.commerce_product_tax_categories m
+    where m.product_id = new.product_id;
+    if not found then
+      raise exception 'PRODUCT_TAX_CATEGORY_NOT_CONFIGURED' using errcode = '22023';
     end if;
+    new.tax_category_snapshot := v_category;
+  else
+    raise exception 'PRODUCT_TAX_CATEGORY_NOT_CONFIGURED' using errcode = '22023';
   end if;
-  new.tax_category_snapshot := coalesce(nullif(btrim(new.tax_category_snapshot), ''), 'standard');
   return new;
 end;
-$$;
+$;
 
 drop trigger if exists order_items_tax_category_snapshot on public.order_items;
 create trigger order_items_tax_category_snapshot
@@ -109,15 +121,16 @@ create index if not exists order_pricing_quotes_order_created_idx
   on public.order_pricing_quotes(order_id, created_at desc);
 
 alter table public.commerce_currency_metadata enable row level security;
+alter table public.commerce_product_tax_categories enable row level security;
 alter table public.commerce_tax_rules enable row level security;
 alter table public.commerce_shipping_rates enable row level security;
 alter table public.order_pricing_quotes enable row level security;
 
-revoke all on public.commerce_currency_metadata, public.commerce_tax_rules,
+revoke all on public.commerce_currency_metadata, public.commerce_product_tax_categories, public.commerce_tax_rules,
   public.commerce_shipping_rates, public.order_pricing_quotes
   from public, anon, authenticated;
 grant select, insert, update, delete on public.commerce_currency_metadata,
-  public.commerce_tax_rules, public.commerce_shipping_rates to service_role;
+  public.commerce_product_tax_categories, public.commerce_tax_rules, public.commerce_shipping_rates to service_role;
 grant select, insert, update on public.order_pricing_quotes to service_role;
 
 revoke all on function public.snapshot_order_item_tax_category() from public, anon, authenticated;
