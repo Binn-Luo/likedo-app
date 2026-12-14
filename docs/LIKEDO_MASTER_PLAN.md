@@ -302,7 +302,7 @@ Supabase 官方知识库说明：托管 Supabase 项目中，通常不能修改 
 本节补充精确到表的 has_table_privilege 结果。它比单纯读取 relacl 更接近角色的有效权限判断。未执行任何修改。
 
 ### 迁移历史发现
-Supabase 当前迁移登记共 34 条，其中已登记版本 `20261212094245`，名称为 `remove_unneeded_public_table_privileges`。这说明项目迁移历史中已有一条同名权限清理迁移；但当前数据库仍存在下述多余权限。因此不能不看旧迁移内容就重复执行相同方案。旧迁移 SQL 文件本轮尚未能从仓库已知路径取回，需先定位它的实际文件/分支并审查其撤权范围、执行角色和遗漏原因。
+Supabase 当前迁移登记共 34 条，其中已登记版本 `20261212094245`，名称为 `remove_unneeded_public_table_privileges`。这说明项目迁移历史中已有一条同名权限清理迁移；但当前数据库仍存在下述多余权限。因此不能不看旧迁移内容就重复执行相同方案。本轮随后已直接读取 supabase_migrations.schema_migrations 中保存的 statements，原文与残留原因见第 20 节。
 
 ### 当前有效权限矩阵
 本次对 26 张 public 表逐一调用 `has_table_privilege`。全部表 owner 均为 postgres。
@@ -355,11 +355,11 @@ Supabase 当前迁移登记共 34 条，其中已登记版本 `20261212094245`�
 - 当前 26 张表 owner 均为 postgres；这不自动证明未来每条迁移都以 postgres 身份创建对象。新建对象后必须核验实际 owner 与有效 ACL。
 
 ### 下一步必须先做的核查
-1. 找到并阅读 `20261212094245_remove_unneeded_public_table_privileges` 的原始 SQL；确认其撤销了哪些表/权限，是否遗漏 PostgreSQL 17 的 MAINTAIN，是否只处理了特定对象。
-2. 对比当前有效权限与原迁移内容，形成仅覆盖残留权限的增量修复清单；不得盲目重复旧迁移。
+1. 已从数据库迁移历史读取旧迁移原始 SQL；结合第 20 节确认其未覆盖 MAINTAIN，且后续新表重新继承了三项默认权限。
+2. 按第 20 节收敛为现存表 ACL + postgres default ACL 两部分的增量修复，不盲目重复旧迁移。
 3. 核验 postgres default ACL 的撤权可行性、迁移执行身份，以及迁移之后新表的实际 owner/ACL。
 4. 在隔离测试环境验证所有 26 张表的 MAINTAIN/TRUNCATE/TRIGGER/REFERENCES 均不再授予 anon/authenticated，同时保留预期 CRUD 和 RLS 行为。
-5. 在找到旧迁移源码并完成上述差异审查前，不创建重复迁移、不执行生产 REVOKE/ALTER DEFAULT PRIVILEGES。
+5. 在 CLI 工作区和隔离测试环境准备完成前，不创建未经 CLI 生成的迁移、不执行生产 REVOKE/ALTER DEFAULT PRIVILEGES。
 
 ### 审计边界
 本次仅调用 Supabase migration inventory 与只读 SQL 查询；没有运行 DDL、REVOKE/GRANT、数据写入、Auth 配置更改、生产迁移或 Edge Function 部署。
