@@ -285,7 +285,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
       final raw = error.toString();
       final message = raw.contains('ACTIVE_REQUEST_EXISTS')
           ? (zh ? '该商品已有正在处理的售后申请。' : 'An active request already exists for this item.')
-          : (zh ? '提交失败，请稍后重试。' : 'Could not submit the request. Please try again.');
+          : raw.contains('RETURN_QUANTITY_EXCEEDS_REMAINING_PURCHASE')
+              ? (zh ? '申请数量超过尚可申请的商品数量，请刷新订单后重试。' : 'The requested quantity exceeds the remaining eligible quantity. Refresh and try again.')
+              : (zh ? '提交失败，请稍后重试。' : 'Could not submit the request. Please try again.');
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
   }
