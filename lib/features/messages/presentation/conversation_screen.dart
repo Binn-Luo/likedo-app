@@ -51,6 +51,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
       if (channel != null && AuthService.instance.isConfigured) {
         unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
       }
+      // Do not carry a private draft across account sign-out or account changes.
+      _composer.clear();
+      _sending = false;
       setState(() {
         _messages = [];
         _loading = false;
