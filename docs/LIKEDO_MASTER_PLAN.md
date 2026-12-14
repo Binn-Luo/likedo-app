@@ -650,3 +650,37 @@ https://supabase.com/docs/guides/storage/buckets/fundamentals
 - 用户 A 不能读取或处理用户 B 的售后记录。
 - 退款申请必须继续使用服务端验证的 user.id，不信任 body 中的 customer_id。
 - 修复部署后核对 ACTIVE 版本、源码 hash，并通过真实 HTTP 请求验证。
+
+
+## 27. 退款与售后 Edge Function 生产修复部署（2026-12-14）
+
+本节更新第 26 节的部署状态。第 26 节记录的是部署前只读快照；以下为之后执行的生产部署与部署后源码核验结果。
+
+### 生产部署结果
+
+| Function | 部署前 | 当前生产版本 | 状态 | JWT gateway verification |
+|---|---:|---:|---|---:|
+| customer-request-refund | v1 | v2 | ACTIVE | true |
+| order-after-sales | v2 | v4 | ACTIVE | true |
+
+### 修复与版本同步
+
+- 两个函数的 Bearer Token 解析均修复为标准 `/^Bearer\\s+/i`，避免把空白字符类误写为字面反斜杠加 s。
+- customer-request-refund v2 的完整生产源码与 GitHub PR #10 分支 `work/payment-refund-foundation` 对应文件逐字一致。
+- order-after-sales v4 部署为 GitHub PR #13 分支 `work/after-sales-quantity-guard` 的完整函数源码；与该分支文件逐字一致。
+- 售后 v4 包含 `RETURN_QUANTITY_EXCEEDS_REMAINING_PURCHASE` 错误码映射，与累计售后数量保护 RPC 的候选实现配套。
+- 两个函数均保持 `verify_jwt=true`；未关闭 JWT gateway 验证，未改变客户端身份来源，函数仍通过 `auth.getUser(token)` 验证令牌，并从已验证用户对象取得 user ID。
+- 本次仅部署 Edge Functions；未执行 SQL migration、DDL、GRANT/REVOKE、Auth 配置修改、退款记录写入或真实资金退款。
+
+### 尚未完成的验收
+
+- 未使用专用测试账户完成有效 JWT、无效/过期 JWT 的真实 HTTP 正反向请求。
+- 未完成买家 A/B 跨账户售后记录隔离测试。
+- 未完成买家申请、卖家审核、数量累计上限的端到端生产沙盒验证。
+- 退款函数只创建退款申请记录，响应仍为 `provider_refund_started: false`；没有支付渠道退款调用，也没有资金退回。
+- 售后卖家接受申请不等于退款完成；退货物流、平台仲裁、渠道退款执行和渠道回调确认仍未完成。
+- 本次日志查询未发现部署后这两个函数的新调用记录，因此不能声称真实业务请求已通过。
+
+### 结论
+
+生产函数已修复 Bearer Token 解析并同步到对应 GitHub 功能分支版本。退款当前为 v2 ACTIVE，售后为 v4 ACTIVE，JWT 验证均开启。**部署成功不等于端到端验收通过，也不代表真实退款已启用。**
