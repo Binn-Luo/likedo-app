@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
@@ -139,7 +140,16 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
     final zh = s.isZh;
     if (!AuthService.instance.isSignedIn) {
       return Scaffold(
-        appBar: AppBar(title: Text(zh ? '卖家订单' : 'Seller orders')),
+        appBar: AppBar(
+        title: Text(zh ? '卖家订单' : 'Seller orders'),
+        actions: [
+          IconButton(
+            tooltip: zh ? '售后处理' : 'After-sales',
+            onPressed: () => context.push('/shop/seller/after-sales'),
+            icon: const Icon(Icons.support_agent_outlined),
+          ),
+        ],
+      ),
         body: Center(
           child: FilledButton(
             onPressed: () => requireSignIn(context, reason: 'seller_orders'),
