@@ -12,14 +12,16 @@ Future<bool> requireSignIn(
   final result = await showDialog<bool>(
     context: context,
     barrierDismissible: true,
-    builder: (_) => const AuthDialog(),
+    builder: (_) => AuthDialog(reason: reason),
   );
 
   return result ?? false;
 }
 
 class AuthDialog extends StatefulWidget {
-  const AuthDialog({super.key});
+  const AuthDialog({super.key, this.reason = ''});
+
+  final String reason;
 
   @override
   State<AuthDialog> createState() => _AuthDialogState();
@@ -27,7 +29,14 @@ class AuthDialog extends StatefulWidget {
 
 class _AuthDialogState extends State<AuthDialog> {
   final _formKey = GlobalKey<FormState>();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+
   bool _completed = false;
+  bool _register = false;
+  bool _busy = false;
+  String? _message;
+  bool _messageIsError = true;
 
   @override
   void initState() {
@@ -43,13 +52,28 @@ class _AuthDialogState extends State<AuthDialog> {
     Navigator.of(context).pop(true);
   }
 
-  final _email = TextEditingController();
-  final _password = TextEditingController();
-
-  bool _register = false;
-  bool _busy = false;
-  String? _message;
-  bool _messageIsError = true;
+  String? _reasonText(bool isZh) {
+    switch (widget.reason) {
+      case 'view_following_feed':
+        return isZh ? '登录后即可查看你关注的创作者动态。' : 'Log in to see updates from creators you follow.';
+      case 'create':
+        return isZh ? '登录后即可发布内容、保存草稿并管理作品。' : 'Log in to publish content, save drafts and manage your work.';
+      case 'like':
+        return isZh ? '登录后即可点赞并表达你的态度。' : 'Log in to like posts and show your support.';
+      case 'comment':
+        return isZh ? '登录后即可参与评论和讨论。' : 'Log in to join the conversation.';
+      case 'follow':
+        return isZh ? '登录后即可关注创作者。' : 'Log in to follow creators.';
+      case 'message':
+        return isZh ? '登录后即可发送和接收消息。' : 'Log in to send and receive messages.';
+      case 'save':
+        return isZh ? '登录后即可收藏内容。' : 'Log in to save content.';
+      case 'purchase':
+        return isZh ? '登录后即可管理收货信息和订单。' : 'Log in to manage delivery details and orders.';
+      default:
+        return null;
+    }
+  }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
@@ -131,6 +155,7 @@ class _AuthDialogState extends State<AuthDialog> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final isZh = strings.isZh;
+    final reasonText = _reasonText(isZh);
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 24),
@@ -163,6 +188,15 @@ class _AuthDialogState extends State<AuthDialog> {
                     : strings.login,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
+              if (reasonText != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  reasonText,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
               const SizedBox(height: 16),
               TextFormField(
                 controller: _email,
