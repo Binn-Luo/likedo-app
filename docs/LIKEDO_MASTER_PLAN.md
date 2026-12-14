@@ -263,3 +263,36 @@ CI 必须按 PR 最新 head SHA 核验。历史 run 通过不代表新提交通�
 
 ### PostgreSQL 17 MAINTAIN 权限补充
 额外查询确认，anon 与 authenticated 对多张 public 表拥有 MAINTAIN 权限（例如 bookmarks、comments、follows、messages、posts、profiles 等）。MAINTAIN 是 PostgreSQL 17 的表级维护权限，不等同于 SELECT/UPDATE；当前 Supabase Data API 并不提供任意 SQL 接口，因此目录结果本身不能证明外部用户可直接执行维护命令。但它仍是多余权限，应纳入最小权限 ACL 清理与 default privileges 收紧范围。
+
+## 18. Supabase ACL 修复方案校正（2026-12-14）
+
+本节根据本轮重新读取的生产目录结果及 Supabase 官方知识库说明补充。它是修复设计，不代表已执行。
+
+### 本轮重新核对的现状
+- 项目仍为 ACTIVE_HEALTHY，PostgreSQL 17.12。
+- 本轮查询到的 public 业务表 owner 均为 postgres。
+- anon/authenticated 的现存表级多余权限仍包括 MAINTAIN；部分表另有 TRUNCATE、TRIGGER、REFERENCES。具体对象以执行迁移前重新查询的 ACL 快照为准。
+- postgres 在 public schema 的 table default ACL 当前仍向 anon/authenticated 默认授予 MAINTAIN、REFERENCES、TRIGGER、TRUNCATE。
+- supabase_admin 的 public table default ACL 另含 SELECT、INSERT、UPDATE、DELETE 及上述额外权限。
+
+### 重要方案修正：supabase_admin default ACL
+Supabase 官方知识库说明：托管 Supabase 项目中，通常不能修改 supabase_admin 在 public schema 的 default privileges；直接 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin 可能返回 permission denied。不要在迁移中尝试修改该角色的默认 ACL，也不要将其作为本次修复的前置条件。
+
+本项目应采取以下可控路径：
+1. 对当前已存在、owner 为 postgres 的 public 表，仅撤销 anon/authenticated 不需要的 MAINTAIN、TRUNCATE、TRIGGER、REFERENCES；保留业务需要的 SELECT/INSERT/UPDATE/DELETE，不执行 REVOKE ALL。
+2. 对 postgres 自己创建的未来 public 表，收紧 postgres 的 schema-scoped default privileges，撤销上述四项额外权限；执行前再次确认迁移实际执行角色确为 postgres。
+3. 不要让日常 schema migration 以 supabase_admin 身份创建新的 public 业务表。若平台工具确实以 supabase_admin 创建对象，则在同一迁移事务中对新表显式撤销 anon/authenticated 的额外权限，并单独审查需要保留的 CRUD 授权。
+4. 不要假设 default ACL 会自动改变现有对象；现存表 ACL 与未来对象 default ACL 必须分别处理。
+5. 对每个新建表继续显式核验 Data API 暴露需求与 RLS。权限收紧不能误删业务所需 CRUD 授权。
+
+### 迁移与验证门槛
+- 必须先在具备 Supabase CLI 的仓库工作区执行 CLI 帮助/版本检查，并按项目 skill 使用 supabase migration new 创建迁移；当前助手容器未检测到 Supabase CLI，也没有仓库 checkout，因此本轮没有伪造迁移文件或绕过 CLI 生成要求。
+- 迁移 SQL 应按实际对象 owner 生成最小范围 REVOKE；不要对所有表 REVOKE ALL。
+- 在隔离测试环境应用后，验证 anon/authenticated 对现存表和新建表均不再拥有 MAINTAIN、TRUNCATE、TRIGGER、REFERENCES；同时验证 SELECT/INSERT/UPDATE/DELETE 业务路径仍符合各表 RLS 设计。
+- 重新读取 pg_class.relacl、pg_default_acl、has_table_privilege，并运行 Security Advisor；另用真实 anon 与两名 authenticated 测试用户做 API 正反向权限矩阵测试。
+- 生产迁移必须等 PR 审查、测试证据和明确上线审批通过后再执行。
+
+### 官方参考
+- Supabase KB：Can't change the default privileges of supabase_admin in the public schema（说明 supabase_admin 默认 ACL 的托管限制及可控替代路径）。
+- Supabase CLI v3 breaking change（2026-11-04）：数据库命令默认面向 local stack；托管项目变更要求显式确认，不能把 CLI 命令的默认目标假定为 production。
+- PostgreSQL 17：MAINTAIN 是独立表级权限；表 owner 与 default privileges 决定对象权限初始状态。
