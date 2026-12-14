@@ -150,11 +150,13 @@ class _ShortVideoPage extends StatefulWidget {
   State<_ShortVideoPage> createState() => _ShortVideoPageState();
 }
 
-class _ShortVideoPageState extends State<_ShortVideoPage>\n    with WidgetsBindingObserver {
+class _ShortVideoPageState extends State<_ShortVideoPage>
+    with WidgetsBindingObserver {
   final _repository = FeedRepository();
   VideoPlayerController? _controller;
   bool _ready = false;
   bool _failed = false;
+  bool _appIsResumed = true;
   bool _muted = false;
   bool _isLiked = false;
   bool _isBookmarked = false;
@@ -165,6 +167,9 @@ class _ShortVideoPageState extends State<_ShortVideoPage>\n    with WidgetsBindi
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _appIsResumed =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _likeCount = widget.post.likeCount;
     _commentCount = widget.post.commentCount;
     _initializePlayer();
@@ -196,11 +201,17 @@ class _ShortVideoPageState extends State<_ShortVideoPage>\n    with WidgetsBindi
     }
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appIsResumed = state == AppLifecycleState.resumed;
+    _syncPlayback();
+  }
+
   Future<void> _syncPlayback() async {
     final controller = _controller;
     if (!_ready || controller == null) return;
 
-    if (widget.isActive) {
+    if (widget.isActive && _appIsResumed) {
       if (!controller.value.isPlaying) await controller.play();
     } else if (controller.value.isPlaying) {
       await controller.pause();
@@ -222,7 +233,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>\n    with WidgetsBindi
       await controller.setLooping(true);
       if (!mounted) return;
       setState(() => _ready = true);
-      if (widget.isActive) {
+      if (widget.isActive && _appIsResumed) {
         await controller.play();
       } else {
         await controller.pause();
@@ -234,6 +245,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>\n    with WidgetsBindi
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     super.dispose();
   }
