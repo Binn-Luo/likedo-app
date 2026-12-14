@@ -217,3 +217,39 @@ CI 必须按 PR 最新 head SHA 核验。历史 run 通过不代表新提交通�
 | 2026-12-14 | 1.0 | 汇总正式产品决定、仓库 PR 状态和 Supabase 只读审计快照；区分规划、代码提交、部署与上线。 |
 
 本文档是产品与工程统一索引，不替代代码、迁移、法律意见、支付合同或完整安全审计报告。
+
+
+## 17. Supabase 安全审计补充（2026-12-14，只读）
+
+本节为第二轮只读目录/权限审计结果，不代表已修复或已完成攻击模拟。
+
+### 已核实的正向结果
+- 四个交易 SECURITY DEFINER RPC（checkout_create_orders、customer_cancel_checkout_order、customer_request_refund、release_expired_checkout_reservations）没有授予 anon/authenticated 执行权限；当前仅 service_role 可执行。
+- 对应 Edge Function（checkout-create-order、checkout-cancel-order、customer-request-refund）先用 publishable key 调用 auth.getUser(token)，再从已验证用户对象取得 user.id 作为 p_customer_id，而不是信任客户端 body 中的用户 ID。
+- moderation_review_queue 没有任何 RLS policy，但表级 SELECT/INSERT 权限只授予 postgres/service_role；anon/authenticated 均无 SELECT/INSERT。当前表现符合后台队列仅服务端访问的设计，不应为了消除 Advisor 提示而给普通用户添加策略。
+- private schema 的高权限函数均设置空 search_path；会话成员相关函数通过 auth.uid() 做成员判断。
+- 当前 public schema 没有普通 view/materialized view 需要额外检查 security_invoker 的结果。
+
+### 需要修复/评估的权限硬化问题
+目录查询发现以下现存 public 表向 anon 和/或 authenticated 授予了不必要的表级权限：
+- anon：post_media、product_categories、product_variants、products 存在 TRUNCATE、TRIGGER、REFERENCES 权限。
+- authenticated：cart_items、customer_addresses、post_media、product_categories、product_variants、products 存在 TRUNCATE、TRIGGER、REFERENCES 权限。
+- 这些权限由 postgres 授予，且不是可授予给其他角色的 grant option。RLS 不控制 TRUNCATE、TRIGGER、REFERENCES 这类表级权限；虽然 Supabase Data API 不提供任意 SQL/DDL 执行接口，当前查询也没有证明这些权限已被利用，但不符合最小权限原则，应通过经审查的迁移撤销，并回归验证正常 SELECT/INSERT/UPDATE/DELETE 不受影响。
+- 当前有效 default privileges 显示：supabase_admin 在 public schema 新建表时默认向 anon/authenticated 授予完整表权限（包括 TRUNCATE/REFERENCES/TRIGGER）；postgres 的 public 表 default ACL 也默认授予 anon/authenticated D/TRIGGER/REFERENCES。需要确认后续迁移实际对象 owner，并收紧对应 owner 的默认权限，避免未来新表继续继承多余权限。
+- 不应盲目对所有表执行 REVOKE ALL：公开读取、用户 CRUD 和 service_role 工作流所需权限必须按表保留。修复应仅撤销多余的 TRUNCATE、TRIGGER、REFERENCES，并审查未来默认 ACL。
+
+### Supabase Advisor
+- INFO：moderation_review_queue RLS enabled but no policy。结合其表级权限只授予 postgres/service_role，暂按预期后台专用表记录；需要确认后台处理 Edge Function/worker 的实际调用方式。
+- WARN：Auth leaked password protection disabled。建议在 Dashboard/Auth 设置中启用并验证，不在本轮擅自更改生产 Auth 配置。
+- 本轮没有对 Auth 密码策略做设置修改。
+
+### 需要进一步验证
+1. 用真实 anon 与两名不同 authenticated 测试账户验证 public 内容可读、私密/关注者内容不可越权读取；验证用户不能读写他人购物车、地址、订单、支付、退款、消息。
+2. 验证 Storage 对 post-media 的公开/关注者/私密访问边界和签名 URL；测试上传/替换/删除。
+3. 审查 private.can_read_post_media 的 Storage policy 调用方式、对象路径唯一性和旧媒体 URL 兼容性。
+4. 检查所有 SECURITY DEFINER 触发器函数的 owner、执行权限、触发器绑定和函数体；本轮已确认交易函数仅 service_role 可执行，private 会话函数使用 auth.uid()。
+5. 收紧 public 表多余 ACL 和 default privileges 后，重新运行 Advisor、权限目录查询及正常业务回归。
+6. 在测试环境进行 anon/authenticated/service_role 权限矩阵测试；不以 SQL 目录检查替代真实 API 请求验证。
+
+### 审计边界
+本轮只读检查 PostgreSQL 函数定义、ACL、RLS policy、表列、schema 权限、default ACL、views 和 Supabase Security Advisor。没有执行 DDL、REVOKE/GRANT、Auth 配置更改、数据写入、生产迁移或 Edge Function 部署。
