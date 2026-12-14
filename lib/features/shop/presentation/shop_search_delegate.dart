@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/shop_repository.dart';
+import '../../../shared/utils/currency_format.dart';
 
 class ShopSearchDelegate extends SearchDelegate<void> {
   final _repository = ShopRepository();
@@ -36,7 +37,7 @@ class ShopSearchDelegate extends SearchDelegate<void> {
               ? const Icon(Icons.shopping_bag_outlined)
               : Image.network(product.coverImageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined))),
             title: Text(product.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-            subtitle: Text(product.currency + ' ' + product.price.toStringAsFixed(2)),
+            subtitle: Text(formatCurrencyAmount(product.price, product.currency, locale: Localizations.localeOf(context).toString())),
             onTap: () { close(context, null); context.push('/shop/product/' + product.id); },
           );
         },
