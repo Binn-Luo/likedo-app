@@ -7,6 +7,7 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/address_repository.dart';
 import '../data/order_repository.dart';
+import '../../../shared/utils/currency_format.dart';
 
 class CheckoutScreen extends StatefulWidget {
   const CheckoutScreen({super.key});
@@ -280,14 +281,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           final finalized = order['pricing_status'] == 'finalized';
           final pricingError = order['pricing_error']?.toString();
           final currency = order['currency']?.toString() ?? '';
-          final total = order['grand_total']?.toString() ?? '--';
+          final totalValue = order['grand_total'] as num?;
+          final total = totalValue == null
+              ? '--'
+              : formatCurrencyAmount(totalValue, currency, locale: Localizations.localeOf(context).toString());
           return Card(
             child: ListTile(
               title: Text(order['order_number']?.toString() ?? ''),
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('$currency $total · ${zh ? '暂不可付款' : 'Payment unavailable'}'),
+                  Text('$total · ${zh ? '暂不可付款' : 'Payment unavailable'}'),
                   Text(finalized
                       ? (zh ? '正式报价已确认' : 'Final quote confirmed')
                       : (pricingError ?? (zh ? '当前为估算金额' : 'Estimate only'))),
