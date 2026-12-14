@@ -38,6 +38,7 @@ Widget _testApp() {
 void main() {
   testWidgets('auth dialog can be dismissed with close button', (tester) async {
     await tester.pumpWidget(_testApp());
+    await tester.pumpAndSettle();
     expect(find.byKey(_openDialogKey), findsOneWidget);
 
     await tester.tap(find.byKey(_openDialogKey));
@@ -53,6 +54,7 @@ void main() {
 
   testWidgets('auth dialog rejects an invalid email', (tester) async {
     await tester.pumpWidget(_testApp());
+    await tester.pumpAndSettle();
     expect(find.byKey(_openDialogKey), findsOneWidget);
 
     await tester.tap(find.byKey(_openDialogKey));
