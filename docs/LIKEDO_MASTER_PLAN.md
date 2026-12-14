@@ -477,3 +477,31 @@ FROM anon, authenticated;
 目录检查没有发现这 8 条 UPDATE policy 缺少 WITH CHECK，或缺少同角色 SELECT policy 的情况。这是正向静态检查，不等同于 API 实测；仍需用两名 authenticated 测试用户验证跨账户修改、身份字段篡改、商品库存边界和媒体归属变更均被正确拒绝。
 
 本轮没有执行 UPDATE/INSERT/DELETE 数据操作，没有修改 RLS、GRANT/REVOKE、DDL 或生产设置。
+
+
+## 23. INSERT/DELETE RLS 策略检查（2026-12-14，只读）
+
+本轮读取 public schema 的 INSERT/DELETE policies，并核对 authenticated 是否具备相应表级操作权限、anon 是否被拒绝。
+
+### 检查结果
+
+- 共发现 22 条 INSERT/DELETE policies，覆盖 bookmarks、cart_items、comments、content_reports、customer_addresses、follows、messages、moderation_appeals、post_likes、post_media、posts、product_variants、products、profiles。
+- 所有 INSERT policy 均定义 WITH CHECK；所有 DELETE policy 均定义 USING。
+- 所有对应 authenticated 角色均具备相应表级 INSERT/DELETE 权限。
+- 本次列出的所有操作表，anon 均不具备相应表级 INSERT/DELETE 权限。
+- 策略普遍将创建/删除身份绑定到 auth.uid()；帖子评论、点赞、收藏、媒体和商品操作还会校验目标内容可见性或所有权；私信发送校验 sender_id 与会话成员身份；商品 SKU 操作通过所属商品 seller_id 校验卖家身份。
+- products 的 DELETE policy 仅允许卖家删除 draft 状态商品；不允许通过此策略直接删除已发布商品。
+
+### follows 自关注约束
+
+follows 表同时存在以下两个等价 CHECK 约束：
+- follows_check：follower_id <> following_id
+- follows_no_self_follow：follower_id <> following_id
+
+因此即使 INSERT policy 本身只校验 follower_id = auth.uid()，数据库约束仍会拒绝用户关注自己。两个约束表达式重复，属于可在未来整理的冗余，不构成当前权限绕过；清理前需检查迁移历史和依赖，避免无必要生产 DDL。
+
+### 结论与限制
+
+目录检查未发现本轮覆盖的 INSERT policy 缺少 WITH CHECK、DELETE policy 缺少 USING，或 anon 获得这些业务表 INSERT/DELETE 表级权限的情况。静态策略核验不能代替真实 API 测试，仍需验证跨账户篡改身份字段、不可见内容互动、非成员发送私信、卖家越权操作等负向场景。
+
+本轮仅执行 SELECT 目录查询；未写入数据、未执行 DDL、未修改 RLS 或 GRANT/REVOKE。
