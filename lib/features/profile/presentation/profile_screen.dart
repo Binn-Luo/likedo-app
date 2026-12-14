@@ -197,7 +197,21 @@ class _ProfilePostsTabState extends State<_ProfilePostsTab> {
   @override
   Widget build(BuildContext context) {
     final zh = AppStrings.of(context).isZh;
-    if (!widget.signedIn) return Center(child: Text(zh ? '登录后查看内容' : 'Sign in to view content'));
+    if (!widget.signedIn) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(zh ? '登录后查看内容' : 'Sign in to view content'),
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: () => requireSignIn(context, reason: 'profile'),
+              child: Text(zh ? '登录' : 'Sign in'),
+            ),
+          ],
+        ),
+      );
+    }
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: _future,
       builder: (context, snapshot) {
