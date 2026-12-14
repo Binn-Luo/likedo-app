@@ -363,3 +363,38 @@ Supabase 当前迁移登记共 34 条，其中已登记版本 `20261212094245`�
 
 ### 审计边界
 本次仅调用 Supabase migration inventory 与只读 SQL 查询；没有运行 DDL、REVOKE/GRANT、数据写入、Auth 配置更改、生产迁移或 Edge Function 部署。
+
+## 20. 旧权限迁移源码与残留原因已定位（2026-12-14，只读）
+
+本轮直接读取了生产数据库的 `supabase_migrations.schema_migrations` 记录，取得旧迁移实际保存的 SQL。此前“尚未找到旧迁移源码”的状态现已更新。
+
+### 旧迁移原文
+- version：`20261212094245`
+- name：`remove_unneeded_public_table_privileges`
+- created_by：数据库迁移记录中的执行者标识
+- statements 中只有以下语句：
+
+```sql
+REVOKE REFERENCES, TRIGGER, TRUNCATE
+ON ALL TABLES IN SCHEMA public
+FROM anon, authenticated;
+```
+
+- rollback：NULL。
+
+### 为什么当前仍有权限
+1. 旧迁移没有撤销 PostgreSQL 17 的 MAINTAIN，因此现有表仍出现 MAINTAIN。
+2. 旧迁移版本早于后续新增业务表。当前迁移登记显示，post_media、商品目录/商品 SKU、cart_items、customer_addresses 等对象是在旧撤权迁移之后创建的。
+3. postgres 的 public table default ACL 仍向 anon/authenticated 授予 MAINTAIN、REFERENCES、TRIGGER、TRUNCATE。后续由 postgres 创建的新表会再次获得这些权限。
+4. 当前 ACL 明细显示残留授权 grantor 为 postgres；本轮没有发现这些残留表级授权来自 supabase_admin。supabase_admin 的 default ACL 仍是单独的平台默认限制问题。
+
+因此，残留权限并不意味着旧迁移完全没有生效；它执行过一次全表撤权，但之后的新表默认权限重新引入了其中三项，MAINTAIN 则从未被旧迁移覆盖。
+
+### 修复方案现在可以精确收敛
+- 现存对象：在下一条增量迁移中，对 public schema 当前所有表撤销 anon/authenticated 的 MAINTAIN、REFERENCES、TRIGGER、TRUNCATE；这不会撤销 SELECT/INSERT/UPDATE/DELETE。
+- postgres 默认权限：在确认迁移实际以 postgres 角色执行、并验证权限归属后，收紧 postgres 在 public schema 的 table default ACL，撤销同样四项，防止之后由 postgres 创建的表重新继承。
+- supabase_admin：不尝试修改其受托管平台限制的 default ACL。若未来有对象确实由 supabase_admin 创建，必须单独检查该对象的 ACL，并在受支持的迁移流程中做对象级最小权限修复；不得假定 postgres default ACL 能覆盖 supabase_admin 创建的对象。
+- 新迁移仍需在仓库 CLI 工作区按项目 skill 生成，先做差异审查和测试；当前没有 CLI/checkout，故尚未创建或应用。
+
+### 当前状态
+旧迁移 SQL 已从数据库迁移历史中读取；残留权限的两个原因（遗漏 MAINTAIN、旧迁移后新表继承默认 ACL）已获得数据库证据支持。生产库仍未修改。
