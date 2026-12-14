@@ -400,37 +400,44 @@ FROM anon, authenticated;
 旧迁移 SQL 已从数据库迁移历史中读取；残留权限的两个原因（遗漏 MAINTAIN、旧迁移后新表继承默认 ACL）已获得数据库证据支持。生产库仍未修改。
 
 
-## 21. RLS 策略与表级 CRUD 权限交叉核验（2026-12-14，只读）
 
-本轮将 `pg_policies` 策略目录与 `has_table_privilege` 有效表权限逐表交叉核对。RLS policy 只在角色已具备相应表权限后参与行级过滤；存在 policy 不代表 API 角色一定能访问该表。
+## 21. RLS 策略与表级/列级权限交叉核验校正（2026-12-14，只读）
 
-### 已发现的权限/策略不一致
+本节更正此前仅按 `has_table_privilege` 表级权限作出的初步判断。PostgreSQL 允许通过列级 GRANT 授权 SELECT/INSERT/UPDATE；表级权限为 false 不代表对应列不可访问。必须结合 `information_schema.column_privileges`、RLS policy 和真实 API 测试判断。
 
-1. **profiles：游客读取策略存在，但 anon 缺少 SELECT 表权限。**
-   - RLS 目录存在 `SELECT TO anon USING (true)`，设计意图是公开读取 profile。
-   - `has_table_privilege('anon', 'public.profiles', 'SELECT')` 返回 false；ACL 明细也没有 anon SELECT 授权。
-   - 因此游客通过 Data API 读取 profiles 会在表权限层被拒绝，RLS policy 无法补足缺失的 GRANT。
-   - 当前 profiles 表列仅为 id、username、display_name、avatar_url、bio、created_at、updated_at；本轮未发现 email、手机号等认证联系信息列。仍需评估 bio 等字段的公开展示规则。
-   - 影响：游客作者主页、作者昵称/头像等资料读取可能失败，与游客浏览产品要求不一致。应在测试环境验证后，按最小权限补足 anon SELECT，或改用经过审查的公开 profile view/API；不得直接对 auth.users 开放读取。
+### profiles：游客读取权限实际存在，不是已确认故障
 
-2. **moderation_actions：存在 authenticated SELECT policy，但 authenticated 没有 SELECT 表权限。**
-   - 策略意图限制用户只能查看与本人相关的审核动作。
-   - 当前 authenticated 的 SELECT 表权限为 false，因此该策略目前不能构成可用的客户端读取入口。
-   - moderation_appeals 的 INSERT policy 又通过 EXISTS 子查询引用 moderation_actions；由于调用者没有该表 SELECT 权限，需在测试环境确认该策略执行是否会触发权限错误。不要为了让子查询通过而直接开放整张审核表；优先评估受限 SECURITY DEFINER helper 或后台写入/验证流程，并审查其身份绑定与 search_path。
+- `guest_read_public_profiles` policy：`SELECT TO anon USING (true)`。
+- anon 没有整表 SELECT，但 `information_schema.column_privileges` 确认 anon 对 profiles 的七个现存列均有 SELECT：id、username、display_name、avatar_url、bio、created_at、updated_at。
+- profiles 当前仅有以上七列；本轮没有发现 email、手机号等认证联系字段。
+- 因此此前“游客无法读取 profiles”的结论撤回。当前目录权限与公开资料读取策略相匹配。仍需通过真实 anon Data API 请求验证端到端查询、字段选择和分页行为。
 
-3. **其他已交叉核验的策略/权限组合：**
-   - comments、posts、post_media、product_categories、product_variants、products：anon SELECT 表权限存在，且有相应公开读取 RLS 策略。
-   - bookmarks、cart_items、customer_addresses、follows、messages、orders、payment_transactions、refund_records 等：当前没有 anon CRUD 权限；authenticated 的权限按各自业务操作配置。
-   - moderation_review_queue：无 RLS policy，anon/authenticated 无表级 CRUD 权限，继续按后台专用表处理。
-   - 本次结果只表示目录与有效权限的一致性，不表示真实 API 调用、跨用户越权、触发器副作用和 Storage 行为已完成测试。
+### moderation_actions：列级读取授权与策略相匹配
 
-### 建议修复/测试顺序
+- authenticated 没有整表 SELECT，但历史迁移 `allow_users_to_read_own_moderation_actions` 对 id、target_type、target_id、action_type、reason_code、reason_details、starts_at、ends_at、created_at 授予列级 SELECT。
+- 当前 SELECT RLS policy 仅允许用户读取针对本人账户、本人帖子或本人评论的 moderation action。
+- 该策略表达式使用的列均在列级 SELECT 授权范围内。
+- 因此此前“moderation_actions 缺少 SELECT 表权限导致用户无法读取”的结论撤回。当前设计是有意采用列级最小权限，而非整表授权。
 
-1. 在隔离测试环境为 profiles 验证访客读取路径；确认公开字段后，再决定是否授予 anon SELECT（RLS 继续限制行）或采用公开 view/API。
-2. 针对 moderation_actions 与 moderation_appeals 做 authenticated 正常申诉和跨用户申诉负向测试，记录是否出现 permission denied；按最小权限设计修复。
-3. 对 26 张表建立 CRUD 权限矩阵，逐项验证“需要的操作可用、不需要的操作被拒绝”，并用两名不同用户测试数据隔离。
-4. 上述修复应进入独立、可审查的增量迁移/函数 PR；先测试再申请生产上线批准。
+### moderation_appeals：策略引用 moderation_actions 的权限基础已具备
+
+- authenticated 对 moderation_appeals 具有表级 SELECT、INSERT 权限；列级权限目录也显示相关列具备 SELECT/INSERT。
+- INSERT policy 的 EXISTS 子查询引用 moderation_actions 的 id、target_type、target_id；这三个字段均包含在 authenticated 的列级 SELECT 授权中。
+- moderation_actions 的 RLS SELECT policy 会继续限制子查询可见行。因此目录证据没有显示这里存在确定的权限缺口。
+- 仍需在测试环境验证正常申诉成功、不能为他人内容申诉、不能伪造 appellant_id，以及无对应 moderation action 时被拒绝。
+
+### 修正后的结论
+
+本轮没有确认 profiles 或 moderation_actions 存在表级/列级权限缺口。上一版关于这两处“需要修复”的判断属于只检查表级权限造成的误报，现正式撤回。**不要为这两处额外增加整表 SELECT GRANT，也不要放宽 RLS。**
+
+### 下一步验证
+
+1. 用真实 anon key 请求 profiles，验证公开字段可读。
+2. 用两名 authenticated 测试用户验证 moderation_actions 只能读取与本人账户/内容相关的行。
+3. 验证 moderation_appeals 正常申诉和跨用户负向场景。
+4. 继续处理已确认的多余 MAINTAIN、TRUNCATE、TRIGGER、REFERENCES ACL；该问题与本节列级权限校正无关。
 
 ### 审计边界
 
-本轮仅执行 SELECT 目录查询，没有更改 GRANT/REVOKE、RLS policy、数据、Auth 配置或生产部署。profiles 和 moderation_actions 的问题是由策略目录与有效权限交叉核验得出的确定性权限缺口；moderation_appeals 子查询是否实际报错仍待 API/角色模拟验证。
+本节依据数据库 RLS policy、information_schema.column_privileges、profiles 列定义和已登记迁移 SQL 作出。没有执行数据写入、GRANT/REVOKE、DDL、生产迁移或 API 写操作。真实 anon/authenticated API 正反向测试仍待执行。
+
