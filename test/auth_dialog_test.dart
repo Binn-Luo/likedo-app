@@ -6,7 +6,7 @@ import 'package:likedo/shared/widgets/auth_dialog.dart';
 
 const _openDialogKey = Key('open-auth-dialog');
 
-Widget _testApp() {
+Widget _testApp({String reason = ''}) {
   return MaterialApp(
     locale: const Locale('zh'),
     supportedLocales: AppStrings.supportedLocales,
@@ -24,7 +24,7 @@ Widget _testApp() {
             onPressed: () {
               showDialog<void>(
                 context: context,
-                builder: (_) => const AuthDialog(),
+                builder: (_) => AuthDialog(reason: reason),
               );
             },
             child: const Text('Open auth dialog'),
@@ -65,5 +65,15 @@ void main() {
 
     expect(find.text('请输入有效的邮箱地址。'), findsOneWidget);
     expect(find.byType(AuthDialog), findsOneWidget);
+  });
+
+  testWidgets('auth dialog explains why sign-in is required in Chinese', (tester) async {
+    await tester.pumpWidget(_testApp(reason: 'create'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(_openDialogKey));
+    await tester.pumpAndSettle();
+
+    expect(find.text('登录后即可发布内容、保存草稿并管理作品。'), findsOneWidget);
   });
 }
