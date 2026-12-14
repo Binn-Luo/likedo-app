@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:likedo/core/l10n/app_strings.dart';
 import 'package:likedo/shared/widgets/auth_dialog.dart';
 
+const _openDialogKey = Key('open-auth-dialog');
+
 Widget _testApp() {
   return MaterialApp(
     locale: const Locale('zh'),
@@ -14,15 +16,18 @@ Widget _testApp() {
       GlobalWidgetsLocalizations.delegate,
       GlobalCupertinoLocalizations.delegate,
     ],
-    home: Builder(
-      builder: (context) => Scaffold(
-        body: Center(
+    home: Scaffold(
+      body: Builder(
+        builder: (context) => Center(
           child: ElevatedButton(
-            onPressed: () => showDialog<void>(
-              context: context,
-              builder: (_) => const AuthDialog(),
-            ),
-            child: const Text('打开登录'),
+            key: _openDialogKey,
+            onPressed: () {
+              showDialog<void>(
+                context: context,
+                builder: (_) => const AuthDialog(),
+              );
+            },
+            child: const Text('Open auth dialog'),
           ),
         ),
       ),
@@ -31,9 +36,11 @@ Widget _testApp() {
 }
 
 void main() {
-  testWidgets('登录弹窗可通过关闭按钮退出', (tester) async {
+  testWidgets('auth dialog can be dismissed with close button', (tester) async {
     await tester.pumpWidget(_testApp());
-    await tester.tap(find.text('打开登录'));
+    expect(find.byKey(_openDialogKey), findsOneWidget);
+
+    await tester.tap(find.byKey(_openDialogKey));
     await tester.pumpAndSettle();
 
     expect(find.byType(AuthDialog), findsOneWidget);
@@ -41,12 +48,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(AuthDialog), findsNothing);
-    expect(find.text('打开登录'), findsOneWidget);
+    expect(find.byKey(_openDialogKey), findsOneWidget);
   });
 
-  testWidgets('登录表单拒绝无效邮箱', (tester) async {
+  testWidgets('auth dialog rejects an invalid email', (tester) async {
     await tester.pumpWidget(_testApp());
-    await tester.tap(find.text('打开登录'));
+    expect(find.byKey(_openDialogKey), findsOneWidget);
+
+    await tester.tap(find.byKey(_openDialogKey));
     await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(FilledButton, '登录'));
