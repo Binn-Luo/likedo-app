@@ -5,6 +5,7 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/shop_repository.dart';
 import 'addresses_screen.dart';
+import '../../../shared/utils/currency_format.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
@@ -63,7 +64,7 @@ class _CartScreenState extends State<CartScreen> {
                   : Image.network(item.product.coverImageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined))),
                 title: Text(item.product.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                 subtitle: Text([
-                  '${item.product.currency} ${item.unitPrice.toStringAsFixed(2)}',
+                  formatCurrencyAmount(item.unitPrice, item.product.currency, locale: Localizations.localeOf(context).toString()),
                   if (item.variantTitle != null) item.variantTitle!,
                   if (item.variantSku != null && item.variantSku!.isNotEmpty) 'SKU ${item.variantSku}',
                   if (item.variantUnavailable) s.isZh ? '规格已下架，请移除' : 'SKU unavailable, remove it',
@@ -83,7 +84,7 @@ class _CartScreenState extends State<CartScreen> {
             padding: const EdgeInsets.only(bottom: 4),
             child: Row(children: [
               Text(s.isZh ? '商品小计 · ${entry.key}' : 'Subtotal · ${entry.key}'), const Spacer(),
-              Text(entry.value.toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(formatCurrencyAmount(entry.value, entry.key, locale: Localizations.localeOf(context).toString()), style: const TextStyle(fontWeight: FontWeight.w700)),
             ]),
           )),
           const SizedBox(height: 10),
