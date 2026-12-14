@@ -557,3 +557,54 @@ follows 表同时存在以下两个等价 CHECK 约束：
 - 本轮没有发现可据此直接认定的已利用漏洞；也没有完成真实 REST RPC、Storage API、双用户越权或交易端到端测试。
 
 本轮仅执行函数定义、ACL、schema 权限和触发器目录 SELECT 查询；未执行 DDL、REVOKE/GRANT、数据写入、Auth 配置更改、生产迁移或 Edge Function 部署。
+
+
+## 25. Storage 桶访问模型与对象策略复核（2026-12-14，只读）
+
+本轮读取 Storage buckets 配置、storage.objects RLS 状态、表权限和全部 storage.objects policies，并查阅 Supabase Storage 官方 Buckets 文档。没有上传、下载、覆盖或删除对象，也没有修改 Storage 配置。
+
+### Bucket 实际配置
+
+| Bucket | Public | 单文件大小限制 | MIME 限制 |
+|---|---:|---:|---|
+| avatars | 是 | 未设置 | 未设置 |
+| post-media | 否 | 未设置 | 未设置 |
+| product-media | 是 | 10 MiB | image/jpeg、image/png、image/webp |
+
+### 访问模型解释
+
+- avatars 与 product-media 是 public bucket。根据 Supabase 官方 Storage 说明，public bucket 的文件读取/服务会绕过对象读取访问控制；任何持有对象 URL 的人都可读取文件。对象上传、删除、移动、复制等管理操作仍受 Storage RLS 控制。
+- post-media 是 private bucket。下载必须通过带用户 JWT 的 download 请求，或使用有时效的 signed URL；访问时会依据 storage.objects RLS policy 判断。
+- 因此 avatars/product-media 的目录所有权策略保护的是写入、替换和删除边界，不代表文件内容本身是私密的。不得将证件、私人附件、未公开商品资料等放入这两个 public bucket。
+
+### storage.objects 权限与 RLS
+
+- storage.objects 当前启用 RLS。
+- 目录权限显示 anon 与 authenticated 均有 storage.objects 的 SELECT、INSERT、UPDATE、DELETE 表级权限；实际能否操作仍由 storage.objects RLS policies 决定。
+- anon 的读取策略仅涉及 avatars 与 post-media；未发现 anon 的 INSERT、UPDATE、DELETE policy。
+- authenticated 的上传、更新、删除策略均限定 bucket_id，并将对象路径第一段与 auth.uid() 匹配。
+- post-media 的读取策略调用 private.can_read_post_media(name)，另允许 authenticated 按自身用户目录读取。
+- product-media 上传、更新、删除限定在 seller 自己的用户目录；bucket 本身为 public，因此读取是公开的。
+- avatars 读取策略限定 bucket_id=avatars；该 bucket 本身也是 public。
+
+### 当前对象数量观察
+
+只读统计当前 storage.objects 在 post-media 中有 2 个对象记录；本次分组查询没有返回 avatars 或 product-media 的对象记录。该数量只是当前快照，不代表生产环境未来不会出现其他对象。
+
+### 风险与待验证项
+
+1. avatars 与 post-media 均未设置文件大小上限或 MIME 类型限制。应根据客户端上传能力和产品支持的图片/视频类型定义上限与白名单；特别是 post-media，需要覆盖图片、视频和实际转码流程，不能只凭扩展名判断文件类型。
+2. public bucket 中对象 URL 一旦被分享，无法依靠对象路径 RLS 将其重新变为私密；头像和商品媒体必须按公开内容管理。
+3. 对 post-media 需要使用真实匿名用户、作者本人、关注者、非关注者四种身份测试公开/关注者/私密帖子下载，并验证 signed URL 到期后的拒绝行为。
+4. 需要验证同一用户目录内的文件覆盖、不同用户目录写入、路径穿越/异常文件名、删除和 CDN 缓存行为；本轮没有进行这些请求。
+5. 当前对象目录只显示 2 个 post-media 对象，尚不足以证明大文件、视频、异常 MIME、批量上传和真实生产流量下的行为。
+6. storage.objects 表级 CRUD 授权本身不等于匿名用户拥有写入能力；本轮没有发现 anon 写入/更新/删除策略。不能仅凭 has_table_privilege=true 将其定性为匿名可写漏洞。
+
+### 官方依据
+
+Supabase Storage Buckets 文档说明：private bucket 的下载受 RLS 控制，可通过带 JWT 的下载或限时 signed URL 访问；public bucket 的文件读取绕过访问控制，但对象管理操作仍受 RLS 控制：
+https://supabase.com/docs/guides/storage/buckets/fundamentals
+
+### 审计边界
+
+本轮只读取 bucket 配置、storage.objects 权限、RLS policy 和对象数量；未执行 Storage API 上传/下载/覆盖/删除测试，未修改 bucket、RLS、ACL、Auth、数据库或 Edge Function。
