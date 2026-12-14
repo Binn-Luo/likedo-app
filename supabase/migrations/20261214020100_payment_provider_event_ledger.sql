@@ -32,6 +32,9 @@ alter table public.payment_provider_events enable row level security;
 revoke all on public.payment_provider_events from public, anon, authenticated;
 grant select, insert, update on public.payment_provider_events to service_role;
 
+-- Payment rows are server-managed. Client roles remain read-only under RLS.
+grant select, insert, update on public.payment_transactions to service_role;
+
 -- The only supported entry point for a provider adapter after cryptographic
 -- signature verification. It is intentionally inaccessible to client roles.
 create or replace function public.apply_verified_payment_provider_event(
@@ -62,6 +65,7 @@ begin
      or p_provider_event_id is null or length(btrim(p_provider_event_id)) not between 1 and 255
      or p_provider_payment_id is null or length(btrim(p_provider_payment_id)) not between 1 and 255
      or p_event_type is null or length(btrim(p_event_type)) not between 1 and 120
+     or p_resulting_payment_status is null
      or p_resulting_payment_status not in ('requires_action','processing','succeeded','failed','cancelled')
      or p_amount is null or p_amount <= 0
      or p_currency is null or p_currency !~ '^[A-Z]{3}$'
