@@ -150,7 +150,7 @@ class _ShortVideoPage extends StatefulWidget {
   State<_ShortVideoPage> createState() => _ShortVideoPageState();
 }
 
-class _ShortVideoPageState extends State<_ShortVideoPage> {
+class _ShortVideoPageState extends State<_ShortVideoPage>\n    with WidgetsBindingObserver {
   final _repository = FeedRepository();
   VideoPlayerController? _controller;
   bool _ready = false;
