@@ -42,6 +42,7 @@ class _AuthDialogState extends State<AuthDialog> {
     _completed = true;
     Navigator.of(context).pop(true);
   }
+
   final _email = TextEditingController();
   final _password = TextEditingController();
 
