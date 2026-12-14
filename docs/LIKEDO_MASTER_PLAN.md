@@ -441,3 +441,39 @@ FROM anon, authenticated;
 
 本节依据数据库 RLS policy、information_schema.column_privileges、profiles 列定义和已登记迁移 SQL 作出。没有执行数据写入、GRANT/REVOKE、DDL、生产迁移或 API 写操作。真实 anon/authenticated API 正反向测试仍待执行。
 
+
+
+## 22. UPDATE RLS 策略完整性检查（2026-12-14，只读）
+
+本轮对 public schema 全部 UPDATE policies 进行目录级检查，并核对是否存在同角色可适用的 SELECT policy，以及 UPDATE policy 是否同时定义 USING 与 WITH CHECK。
+
+### 检查结果
+
+当前发现 8 条 UPDATE policy，均为 authenticated：
+
+| 表 | UPDATE policy | SELECT policy | WITH CHECK |
+|---|---|---|---|
+| cart_items | users update own cart | 有 | 有 |
+| customer_addresses | users update own delivery addresses | 有 | 有 |
+| notifications | recipients update notifications | 有 | 有 |
+| post_media | users update media for own posts | 有 | 有 |
+| posts | users update own posts | 有 | 有 |
+| product_variants | sellers update own variants | 有 | 有 |
+| products | sellers update own products | 有 | 有 |
+| profiles | users update own profile | 有 | 有 |
+
+### 所有权与字段边界观察
+
+- profiles 更新策略限定 id = auth.uid()；列级 UPDATE 仅授予 avatar_url、bio、display_name、updated_at、username，不授予 id。
+- posts 更新策略限定 author_id = auth.uid()；列级 UPDATE 未授予 author_id、id、like_count、comment_count。
+- post_media 更新策略同时检查 owner_id 与关联 posts.author_id，更新后的 WITH CHECK 保持相同归属条件。
+- products 与 product_variants 更新策略通过 seller_id 及其所属 product 关系限制卖家。
+- cart_items 更新后的 WITH CHECK 要求 user_id 仍为当前用户，并检查商品状态、SKU 与库存条件。
+- customer_addresses 更新后的 WITH CHECK 要求 user_id 仍为当前用户。
+- notifications 更新后的 WITH CHECK 要求 recipient_id 仍为当前用户。
+
+### 结论与限制
+
+目录检查没有发现这 8 条 UPDATE policy 缺少 WITH CHECK，或缺少同角色 SELECT policy 的情况。这是正向静态检查，不等同于 API 实测；仍需用两名 authenticated 测试用户验证跨账户修改、身份字段篡改、商品库存边界和媒体归属变更均被正确拒绝。
+
+本轮没有执行 UPDATE/INSERT/DELETE 数据操作，没有修改 RLS、GRANT/REVOKE、DDL 或生产设置。
