@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/order_repository.dart';
+import '../data/after_sales_repository.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
@@ -195,11 +197,114 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
+  Future<void> _requestAfterSales(Map<String, dynamic> item) async {
+    final zh = AppStrings.of(context).isZh;
+    final maxQuantity = (item['quantity'] as num?)?.toInt() ?? 1;
+    var selectedQuantity = maxQuantity;
+    var reason = 'damaged';
+    final details = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(zh ? '申请售后' : 'Request after-sales'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<int>(
+                  initialValue: selectedQuantity,
+                  decoration: InputDecoration(labelText: zh ? '申请数量' : 'Quantity'),
+                  items: List.generate(maxQuantity, (index) => DropdownMenuItem(
+                    value: index + 1,
+                    child: Text((index + 1).toString()),
+                  )),
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => selectedQuantity = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: reason,
+                  decoration: InputDecoration(labelText: zh ? '申请原因' : 'Reason'),
+                  items: [
+                    DropdownMenuItem(value: 'damaged', child: Text(zh ? '商品损坏' : 'Damaged item')),
+                    DropdownMenuItem(value: 'not_as_described', child: Text(zh ? '与描述不符' : 'Not as described')),
+                    DropdownMenuItem(value: 'wrong_item', child: Text(zh ? '发错商品' : 'Wrong item')),
+                    DropdownMenuItem(value: 'missing_item', child: Text(zh ? '商品缺失' : 'Missing item')),
+                    DropdownMenuItem(value: 'not_received', child: Text(zh ? '未收到商品' : 'Not received')),
+                    DropdownMenuItem(value: 'changed_mind', child: Text(zh ? '不再需要' : 'Changed my mind')),
+                    DropdownMenuItem(value: 'other', child: Text(zh ? '其他原因' : 'Other')),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) setDialogState(() => reason = value);
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: details,
+                  maxLines: 3,
+                  maxLength: 1000,
+                  decoration: InputDecoration(
+                    labelText: zh ? '补充说明（选填）' : 'Details (optional)',
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(zh ? '取消' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(zh ? '提交申请' : 'Submit request'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final detailsText = details.text.trim();
+    details.dispose();
+    if (confirmed != true || !mounted) return;
+    try {
+      await AfterSalesRepository().createRequest(
+        orderItemId: item['id'] as String,
+        quantity: selectedQuantity,
+        reasonCode: reason,
+        details: detailsText,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(zh ? '售后申请已提交' : 'After-sales request submitted')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final raw = error.toString();
+      final message = raw.contains('ACTIVE_REQUEST_EXISTS')
+          ? (zh ? '该商品已有正在处理的售后申请。' : 'An active request already exists for this item.')
+          : (zh ? '提交失败，请稍后重试。' : 'Could not submit the request. Please try again.');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(s.isZh ? '我的订单' : 'My orders')),
+      appBar: AppBar(
+        title: Text(s.isZh ? '我的订单' : 'My orders'),
+        actions: [
+          IconButton(
+            tooltip: s.isZh ? '售后申请记录' : 'After-sales requests',
+            onPressed: () => context.push('/after-sales'),
+            icon: const Icon(Icons.support_agent_outlined),
+          ),
+        ],
+      ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _future,
         builder: (context, snapshot) {
@@ -287,14 +392,27 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           final sku = item['sku_snapshot'] as String?;
                           final quantity = item['quantity'].toString();
                           return Padding(
-                            padding: const EdgeInsets.only(bottom: 5),
-                            child: Text(
-                              title
-                                  + (variant == null ? '' : ' · ' + variant)
-                                  + (sku == null || sku.isEmpty ? '' : ' · SKU ' + sku)
-                                  + ' × ' + quantity,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title
+                                      + (variant == null ? '' : ' · ' + variant)
+                                      + (sku == null || sku.isEmpty ? '' : ' · SKU ' + sku)
+                                      + ' × ' + quantity,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (['paid', 'processing', 'shipped', 'delivered', 'partially_refunded'].contains(status))
+                                  Align(
+                                    alignment: Alignment.centerRight,
+                                    child: TextButton(
+                                      onPressed: () => _requestAfterSales(item),
+                                      child: Text(s.isZh ? '申请售后' : 'Request after-sales'),
+                                    ),
+                                  ),
+                              ],
                             ),
                           );
                         }),
