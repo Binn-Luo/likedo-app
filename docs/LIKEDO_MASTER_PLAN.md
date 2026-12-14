@@ -684,3 +684,33 @@ https://supabase.com/docs/guides/storage/buckets/fundamentals
 ### 结论
 
 生产函数已修复 Bearer Token 解析并同步到对应 GitHub 功能分支版本。退款当前为 v2 ACTIVE，售后为 v4 ACTIVE，JWT 验证均开启。**部署成功不等于端到端验收通过，也不代表真实退款已启用。**
+
+
+## 28. 核心页面 PR 的 CI 验证快照（2026-12-14）
+
+本轮只读取 GitHub Actions 状态与 job steps，没有修改代码、触发新的构建或合并 PR。以下结果对应当时读取到的各 PR 当前 head SHA。
+
+| PR | 范围 | Head SHA（缩写） | Flutter CI | Run ID |
+|---:|---|---|---|---:|
+| #1 | Auth and safety | `e531e8f` | success（pull_request） | 49104388183 |
+| #2 | Home feed | `c16d9ad` | success（push） | 49109887650 |
+| #3 | Shorts | `a00a7af` | success（push） | 49122694164 |
+| #4 | Create/publish | `ce723ce` | success（push） | 49123023529 |
+| #5 | Notifications | `0c4f28e` | success（push） | 49123298887 |
+| #6 | DMs/groups | `ffecfee` | success（push） | 49128924676 |
+| #7 | Profile | `bc60076` | success（push） | 49128929392 |
+| #8 | Commerce catalog/cart | `8efdaab` | success（push） | 49135118851 |
+
+上述 8 个成功 job 均完成以下步骤：Flutter Analyze、Run tests、Build Android debug APK。部分分支还存在较晚的自动取消 run；表中列出的是对应 head SHA 可查到的成功 run，不把 cancelled run 当作失败，也不把它当作成功验收。
+
+### 解释与限制
+
+- PR #1–#8 当前仍为 Draft/Open、未合并；CI 通过不等于代码已进入 main。
+- #2–#8 的成功记录由 push 事件触发；不能误称为 pull_request 事件检查。
+- CI 证明云端静态分析、仓库测试和 Android debug APK 构建通过；不证明 iOS 构建、真机交互、Supabase 真实账户权限、媒体上传/播放、消息双账号流程或商城真实交易已通过。
+- 仍需在真实设备上按游客、账户 A、账户 B 分别执行验收，并验证登录弹窗可关闭、游客可浏览五页、受保护动作才触发登录、邮箱回跳和退出登录。
+- 商城支付仍保持不扣款；本节没有触发任何真实支付或退款。
+
+### 当前整合建议
+
+按依赖顺序先审查并整合 #1，再依次处理 #2、#3、#4、#5、#6、#7、#8。每次只推进一个依赖层，合并后更新下游 PR 的 base 并重新核对最新 head SHA 与 CI；不得仅凭旧 run 或旧 SHA 放行。
