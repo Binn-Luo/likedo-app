@@ -17,27 +17,12 @@ class MessagesScreen extends StatelessWidget {
     return AnimatedBuilder(
       animation: AuthService.instance,
       builder: (context, _) {
-        if (!AuthService.instance.isSignedIn) {
-          return Scaffold(
-            appBar: AppBar(title: Text(strings.messages)),
-            body: Center(child: Padding(
-              padding: const EdgeInsets.all(28),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.chat_bubble_outline, size: 48),
-                const SizedBox(height: 12),
-                Text(strings.isZh ? '登录后查看私信和通知' : 'Sign in to view messages and notifications', textAlign: TextAlign.center),
-                const SizedBox(height: 12),
-                FilledButton(onPressed: () => requireSignIn(context, reason: 'messages'), child: Text(strings.login)),
-              ]),
-            )),
-          );
-        }
         return DefaultTabController(
           length: 2,
           child: Scaffold(
             appBar: AppBar(
               title: Text(strings.messages),
-              actions: [PopupMenuButton<String>(
+              actions: [if (AuthService.instance.isSignedIn) PopupMenuButton<String>(
                 tooltip: strings.isZh ? '新建会话' : 'New conversation',
                 onSelected: (value) => value == 'direct' ? _showDirectDialog(context) : _showGroupDialog(context),
                 itemBuilder: (_) => [
@@ -139,9 +124,40 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   String? _error;
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    AuthService.instance.addListener(_handleAuthChanged);
+    if (AuthService.instance.isSignedIn) {
+      _load();
+    } else {
+      _loading = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    super.dispose();
+  }
+
+  void _handleAuthChanged() {
+    if (!mounted) return;
+    if (AuthService.instance.isSignedIn) {
+      _load();
+    } else {
+      setState(() {
+        _items = [];
+        _loading = false;
+        _error = null;
+      });
+    }
+  }
 
   Future<void> _load() async {
+    if (!AuthService.instance.isSignedIn) {
+      if (mounted) setState(() { _items = []; _loading = false; _error = null; });
+      return;
+    }
     setState(() { _loading = true; _error = null; });
     try {
       final rows = await _repository.fetchConversations();
@@ -163,6 +179,18 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   @override
   Widget build(BuildContext context) {
     final isZh = AppStrings.of(context).isZh;
+    if (!AuthService.instance.isSignedIn) {
+      return Center(child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.forum_outlined, size: 48),
+          const SizedBox(height: 12),
+          Text(isZh ? '登录后即可使用私信和群聊' : 'Sign in to use direct and group chats', textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: () => requireSignIn(context, reason: 'messages'), child: Text(AppStrings.of(context).login)),
+        ]),
+      ));
+    }
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error != null && _items.isEmpty) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
       Text(_error!), TextButton(onPressed: _load, child: Text(isZh ? '重试' : 'Retry')),
@@ -209,9 +237,40 @@ class _NotificationsTabState extends State<_NotificationsTab> {
   String? _error;
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    AuthService.instance.addListener(_handleAuthChanged);
+    if (AuthService.instance.isSignedIn) {
+      _load();
+    } else {
+      _loading = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    super.dispose();
+  }
+
+  void _handleAuthChanged() {
+    if (!mounted) return;
+    if (AuthService.instance.isSignedIn) {
+      _load();
+    } else {
+      setState(() {
+        _notifications = [];
+        _loading = false;
+        _error = null;
+      });
+    }
+  }
 
   Future<void> _load() async {
+    if (!AuthService.instance.isSignedIn) {
+      if (mounted) setState(() { _notifications = []; _loading = false; _error = null; });
+      return;
+    }
     setState(() { _loading = true; _error = null; });
     try {
       final rows = await _repository.fetchNotifications();
@@ -271,6 +330,18 @@ class _NotificationsTabState extends State<_NotificationsTab> {
   Widget build(BuildContext context) {
     final isZh = AppStrings.of(context).isZh;
     final hasUnread = _notifications.any((item) => !item.isRead);
+    if (!AuthService.instance.isSignedIn) {
+      return Center(child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.notifications_none, size: 48),
+          const SizedBox(height: 12),
+          Text(isZh ? '登录后查看互动通知' : 'Sign in to view activity notifications', textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: () => requireSignIn(context, reason: 'messages'), child: Text(AppStrings.of(context).login)),
+        ]),
+      ));
+    }
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_error != null && _notifications.isEmpty) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
       Text(_error!), const SizedBox(height: 12),
