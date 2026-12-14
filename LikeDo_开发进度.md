@@ -259,9 +259,9 @@
 - 现场查询确认数据库尚无订单记录，未创建测试订单或模拟支付数据；库存预留 cron 最近多次执行均为 succeeded。
 
 
-## PR #10：商城售后申请与商家审核（开发中）
+## PR #10：商城退款申请基础（开发中）
 
-- 分支：`work/commerce-after-sales`，基于 PR #9 当前修复提交。
+- 分支：`work/payment-refund-foundation`，基于 PR #9。PR #10 负责退款申请与账本安全基础；售后申请与商家审核已拆分到后续 PR #12。
 - 新增 `order_return_requests`，保存订单行、买家、商家、数量、申请金额、币种、原因、买卖双方处理状态和审核记录时间。
 - 数据库启用 RLS；买家只能读取自己的申请，商家只能读取分配给自己的申请；客户端没有直接 INSERT / UPDATE 权限，申请创建和审核均通过 JWT 验证的 Edge Function 执行。
 - 新增 `order-after-sales` Edge Function，已部署为 ACTIVE；支持买家查看 / 创建售后申请，商家查看并同意 / 拒绝申请；申请金额由服务端从订单行单价和数量计算，不接受客户端传入金额。
@@ -271,3 +271,13 @@
 - 本 PR 尚待 CI、数据库权限复核、端到端测试与设备验收。
 
 - 金额精度补强：售后申请金额改由 PostgreSQL numeric 在事务中按订单行单价 × 申请数量计算；Edge Function 不再使用 JavaScript Number 计算金额。创建函数为 SECURITY INVOKER，执行权限仅授予 service_role，已现场验证 anon / authenticated 无 EXECUTE 权限。
+
+
+## PR #12：商城售后申请与商家审核（开发中）
+
+- 分支：`work/commerce-after-sales-stacked`，基于 PR #10 的退款基础分支；PR #11 为早期重复分支，已关闭，不作为交付分支。
+- 新增买家售后申请记录、商家审核页面和 `order-after-sales` Edge Function；数据库以 RLS、服务端身份校验、唯一未结束申请索引和 PostgreSQL numeric 金额计算保护流程。
+- Supabase Edge Function 已部署 ACTIVE，JWT 验证开启；数据库权限已现场核验，anon / authenticated 无权直接写入售后申请或执行创建 RPC。
+- 修复 Edge Function Authorization Bearer 解析正则，避免登录请求头无法正确提取 token；修复提交：`fc4ffdf079d066f0227ea83cfe2c391f9d24830b`。
+- CI：原 PR #12 工作流曾排队；上述修复提交已触发新的 push 工作流 run `49185674250`，等待执行。此前 Flutter 分析和测试步骤在 PR #10 / PR #9 的相应版本上通过，但 PR #12 最新分支仍须以本次完整 CI 为准。
+- 尚未完成真实支付退款、退货物流、平台仲裁、退款 Webhook 与真机双账号端到端验收；商家同意售后申请不等于退款成功。
