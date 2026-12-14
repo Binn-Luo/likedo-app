@@ -5,6 +5,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/seller_product_repository.dart';
+import '../../../shared/utils/currency_format.dart';
 
 class SellerProductsScreen extends StatefulWidget {
   const SellerProductsScreen({super.key});
@@ -151,7 +152,7 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
               return Card(child:ListTile(
                 leading:SizedBox(width:54,height:54,child:p.coverImageUrl==null?const Icon(Icons.inventory_2_outlined):Image.network(p.coverImageUrl!,fit:BoxFit.cover,errorBuilder:(_,__,___)=>const Icon(Icons.broken_image_outlined))),
                 title:Text(p.title,maxLines:2,overflow:TextOverflow.ellipsis),
-                subtitle:Text(p.currency+' '+p.price.toStringAsFixed(2)+' · '+(zh?'库存 ':'Stock ')+p.stockQuantity.toString()+' · '+statusLabel),
+                subtitle:Text(formatCurrencyAmount(p.price, p.currency, locale: Localizations.localeOf(context).toString())+' · '+(zh?'库存 ':'Stock ')+p.stockQuantity.toString()+' · '+statusLabel),
                 onTap:()=>_edit(product:p),
                 trailing:PopupMenuButton<String>(
                   onSelected:(v) { if (v == 'variants') { context.push('/shop/seller/${p.id}/variants'); } else { _status(p,v); } },
