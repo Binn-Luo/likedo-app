@@ -17,7 +17,7 @@ String formatCurrencyAmount(
     return NumberFormat.currency(
       locale: locale,
       name: code,
-      symbol: code,
+      symbol: '$code ',
     ).format(amount);
   } on ArgumentError {
     // Unknown / newly introduced codes remain readable without silently
