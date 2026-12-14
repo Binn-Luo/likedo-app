@@ -77,7 +77,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $function$
 declare
   v_category text;
 begin
@@ -94,7 +94,7 @@ begin
   end if;
   return new;
 end;
-$;
+$function$;
 
 drop trigger if exists order_items_tax_category_snapshot on public.order_items;
 create trigger order_items_tax_category_snapshot
