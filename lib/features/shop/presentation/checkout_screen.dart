@@ -80,9 +80,30 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         addressId: addressId,
         idempotencyKey: _idempotencyKey,
       );
+      final pricedOrders = <Map<String, dynamic>>[];
+      for (final rawOrder in result) {
+        final order = Map<String, dynamic>.from(rawOrder);
+        final orderId = order['id']?.toString() ?? '';
+        if (orderId.isNotEmpty) {
+          try {
+            final quote = await _orders.finalizeOrderPricing(orderId: orderId);
+            order.addAll({
+              'pricing_status': 'finalized',
+              'subtotal': quote['subtotal'],
+              'tax_total': quote['tax_total'],
+              'shipping_total': quote['shipping_total'],
+              'discount_total': quote['discount_total'],
+              'grand_total': quote['grand_total'],
+            });
+          } catch (error) {
+            order['pricing_error'] = _pricingMessage(error.toString(), s.isZh);
+          }
+        }
+        pricedOrders.add(order);
+      }
       if (!mounted) return;
       setState(() {
-        _createdOrders = result;
+        _createdOrders = pricedOrders;
         _submitting = false;
       });
     } catch (error) {
@@ -104,6 +125,22 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _submitting = false;
       });
     }
+  }
+
+  String _pricingMessage(String raw, bool zh) {
+    if (raw.contains('CURRENCY_METADATA_NOT_CONFIGURED')) {
+      return zh ? '该币种的精度配置尚未完成，暂时无法确认最终金额。' : 'Currency precision is not configured yet; the final total is unavailable.';
+    }
+    if (raw.contains('SHIPPING_RATE_NOT_CONFIGURED')) {
+      return zh ? '商家尚未配置该收货地区的运费规则，订单暂时只能显示估算金额。' : 'The seller has not configured shipping for this destination; the order remains an estimate.';
+    }
+    if (raw.contains('TAX_RULE_NOT_CONFIGURED')) {
+      return zh ? '该地区或商品类别的税费规则尚未配置，订单暂时只能显示估算金额。' : 'Tax rules for this destination or product category are not configured; the order remains an estimate.';
+    }
+    if (raw.contains('ORDER_RESERVATION_EXPIRED')) {
+      return zh ? '库存预留已过期，请重新创建订单。' : 'The inventory reservation expired. Please create the order again.';
+    }
+    return zh ? '最终报价暂不可用，订单仍为估算金额。' : 'The final quote is unavailable; this order remains an estimate.';
   }
 
   @override
@@ -189,8 +226,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                                 style: Theme.of(context).textTheme.titleMedium),
                             const SizedBox(height: 8),
                             Text(zh
-                                ? '系统会按币种分别创建订单，并预留库存 20 分钟。当前显示的是商品金额估算，尚未计入当地税费、最终运费和折扣。支付服务商尚未配置，因此不会扣款。'
-                                : 'Orders are grouped by currency and inventory is reserved for 20 minutes. This is an item-price estimate only; local tax, final shipping and discounts are not included. No payment provider is configured, so no charge will be made.'),
+                                ? '系统会按币种创建订单并预留库存 20 分钟，随后尝试按收货地区税费和商家运费规则生成正式报价。若规则未配置，订单会保留估算金额且不能付款。支付渠道尚未配置，不会扣款。'
+                                : 'Orders are grouped by currency and inventory is reserved for 20 minutes. The app then calculates a final quote from destination tax and seller shipping rules. If rules are missing, the order remains estimate-only and cannot be paid. No payment provider is configured, so no charge will be made.'),
                           ],
                         ),
                       ),
@@ -233,18 +270,32 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         Center(
           child: Text(
             zh
-                ? '库存已临时预留 20 分钟。当前尚不能付款，不会产生扣款。'
-                : 'Inventory is reserved for 20 minutes. Payment is not enabled yet and no charge has been made.',
+                ? '库存已临时预留 20 分钟。正式报价可用时会显示确认金额；目前支付渠道尚未配置，不会产生扣款。'
+                : 'Inventory is reserved for 20 minutes. A confirmed quote is shown when pricing rules are available. Payment is not enabled yet and no charge has been made.',
             textAlign: TextAlign.center,
           ),
         ),
         const SizedBox(height: 20),
-        ...orders.map((order) => Card(
-              child: ListTile(
-                title: Text(order['order_number']?.toString() ?? ''),
-                subtitle: Text('${order['currency']} ${order['grand_total']} · ${zh ? '待付款' : 'Awaiting payment'}'),
+        ...orders.map((order) {
+          final finalized = order['pricing_status'] == 'finalized';
+          final pricingError = order['pricing_error']?.toString();
+          final currency = order['currency']?.toString() ?? '';
+          final total = order['grand_total']?.toString() ?? '--';
+          return Card(
+            child: ListTile(
+              title: Text(order['order_number']?.toString() ?? ''),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('$currency $total · ${zh ? '暂不可付款' : 'Payment unavailable'}'),
+                  Text(finalized
+                      ? (zh ? '正式报价已确认' : 'Final quote confirmed')
+                      : (pricingError ?? (zh ? '当前为估算金额' : 'Estimate only'))),
+                ],
               ),
-            )),
+            ),
+          );
+        }),
         const SizedBox(height: 12),
         OutlinedButton(
           onPressed: () => context.go('/orders'),
