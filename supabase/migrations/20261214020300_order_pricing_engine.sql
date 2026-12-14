@@ -14,7 +14,7 @@ create table if not exists public.commerce_tax_rules (
   country_code text not null check (country_code ~ '^[A-Z]{2}$'),
   region_code text,
   postal_code_prefix text,
-  tax_category text not null default 'standard',
+  tax_category text not null default 'unclassified',
   tax_rate numeric(12,8) not null check (tax_rate between 0 and 1),
   tax_shipping boolean not null default false,
   priority integer not null default 0,
@@ -59,17 +59,17 @@ alter table public.order_items
   add column if not exists tax_category_snapshot text;
 
 update public.order_items oi
-set tax_category_snapshot = coalesce(m.tax_category, 'standard')
-from public.commerce_product_tax_categories m
-where oi.product_id = m.product_id
-  and oi.tax_category_snapshot is null;
+set tax_category_snapshot = coalesce(m.tax_category, 'unclassified')
+from public.products p
+left join public.commerce_product_tax_categories m on m.product_id = p.id
+where oi.product_id = p.id;
 
 update public.order_items
-set tax_category_snapshot = 'standard'
+set tax_category_snapshot = 'unclassified'
 where tax_category_snapshot is null;
 
 alter table public.order_items
-  alter column tax_category_snapshot set default 'standard',
+  alter column tax_category_snapshot set default 'unclassified',
   alter column tax_category_snapshot set not null;
 
 create or replace function public.snapshot_order_item_tax_category()
@@ -86,11 +86,11 @@ begin
     from public.commerce_product_tax_categories m
     where m.product_id = new.product_id;
     if not found then
-      raise exception 'PRODUCT_TAX_CATEGORY_NOT_CONFIGURED' using errcode = '22023';
+      v_category := 'unclassified';
     end if;
-    new.tax_category_snapshot := v_category;
+    new.tax_category_snapshot := coalesce(v_category, 'unclassified');
   else
-    raise exception 'PRODUCT_TAX_CATEGORY_NOT_CONFIGURED' using errcode = '22023';
+    new.tax_category_snapshot := 'unclassified';
   end if;
   return new;
 end;
