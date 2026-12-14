@@ -40,6 +40,25 @@ class OrderRepository {
         .toList(growable: false);
   }
 
+  Future<Map<String, dynamic>> finalizeOrderPricing({
+    required String orderId,
+  }) async {
+    final response = await _client.functions.invoke(
+      'order-finalize-pricing',
+      body: {'order_id': orderId},
+    );
+    final payload = response.data;
+    if (response.status < 200 || response.status >= 300) {
+      throw StateError(payload is Map
+          ? (payload['error']?.toString() ?? 'ORDER_PRICING_FAILED')
+          : 'ORDER_PRICING_FAILED');
+    }
+    if (payload is! Map || payload['quote'] is! Map) {
+      throw StateError('INVALID_ORDER_PRICING_RESPONSE');
+    }
+    return Map<String, dynamic>.from(payload['quote'] as Map);
+  }
+
   Future<Map<String, dynamic>> requestRefund({
     required String orderId,
     required String paymentTransactionId,
