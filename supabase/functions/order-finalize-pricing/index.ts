@@ -90,5 +90,10 @@ Deno.serve(async (req: Request) => {
     return json({ error: "ORDER_PRICING_FAILED" }, 500);
   }
 
-  return json({ quote: data, payment_ready: true });
+  return json({
+    quote: data,
+    pricing_finalized: true,
+    payment_ready: false,
+    next_step: "PAYMENT_PROVIDER_NOT_CONFIGURED",
+  });
 });
