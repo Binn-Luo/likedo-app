@@ -608,3 +608,45 @@ https://supabase.com/docs/guides/storage/buckets/fundamentals
 ### 审计边界
 
 本轮只读取 bucket 配置、storage.objects 权限、RLS policy 和对象数量；未执行 Storage API 上传/下载/覆盖/删除测试，未修改 bucket、RLS、ACL、Auth、数据库或 Edge Function。
+
+## 26. 已部署 Edge Function 与仓库修复版本差异（2026-12-14，只读）
+
+本轮通过 Supabase Edge Function 管理接口读取当前生产部署源代码，并与 GitHub 对应功能 PR 分支的源码逐行比较。未部署、覆盖或调用任何线上函数。
+
+### 已确认的 Bearer 解析差异
+
+当前生产部署：
+
+| Function | 状态/版本 | JWT gateway verification | 部署源码中的 Bearer 正则 |
+|---|---:|---:|---|
+| customer-request-refund | ACTIVE / v1 | true | `^Bearer\\\\s+`（双反斜杠） |
+| order-after-sales | ACTIVE / v2 | true | `^Bearer\\\\s+`（双反斜杠） |
+| checkout-create-order | ACTIVE / v1 | true | `^Bearer\\s+`（单反斜杠） |
+| checkout-cancel-order | ACTIVE / v1 | true | `^Bearer\\s+`（单反斜杠） |
+| seller-orders | ACTIVE / v2 | true | `^Bearer\\s+`（单反斜杠） |
+
+在 JavaScript 正则表达式中，`\\\\s` 对应匹配字面反斜杠加 s，而不是空白字符类 `\\s`。因此当前生产部署的 customer-request-refund 与 order-after-sales 在函数内部无法按标准 `Authorization: Bearer <JWT>` 格式剥离前缀；后续 `token === authorization` 检查会返回 `AUTH_REQUIRED`。这是代码逻辑可直接推导出的请求拒绝问题，尚未通过真实 HTTP 请求/日志统计确认线上请求量或实际影响范围。
+
+### 仓库中已有的修正源码
+
+- PR #10 分支 `work/payment-refund-foundation` 的 `supabase/functions/customer-request-refund/index.ts` 使用正确的单反斜杠 `\\s+`。文件 blob：`fd9803eb18e7ef8de83e16a5405e600520bee7dd`。
+- PR #12 分支 `work/commerce-after-sales-stacked` 的 `supabase/functions/order-after-sales/index.ts` 使用正确的单反斜杠 `\\s+`。文件 blob：`e5d9d9a333fdbcc679720a09590f85a2c00e5782`。
+- PR #12 文档记录 Bearer 解析修正提交：`fc4ffdf079d066f0227ea83cfe2c391f9d24830b`。
+- PR #13 进一步增加售后累计数量保护，但该 PR 仍为 Draft/Open；其迁移未应用于生产。当前生产 order-after-sales v2 的错误码列表尚未包含 `RETURN_QUANTITY_EXCEEDS_REMAINING_PURCHASE`，与 PR #13 候选实现存在版本差异。
+
+### 影响与处置
+
+1. customer-request-refund 当前部署可能导致标准登录用户无法提交退款申请；这不代表已经发生真实退款，函数返回 `provider_refund_started: false` 的仓库逻辑仍明确不调用支付渠道。
+2. order-after-sales 当前部署可能导致买家/卖家售后列表、申请创建和卖家审核请求均被函数内部提前拒绝。
+3. checkout-create-order、checkout-cancel-order、seller-orders 的部署源码在该正则位置与仓库对应版本一致，未发现同一双反斜杠问题。
+4. 修复源码已存在于 GitHub PR 分支，但不能据此认为生产函数已修复。需要按部署顺序审查 PR、Deno 类型检查与测试，再部署正确版本并以标准 JWT 做正反向 HTTP 验证。
+5. 本轮没有部署 Edge Function、修改生产配置、读取或输出任何 secret 值，也没有创建退款/售后记录或真实资金操作。
+
+### 验收要求
+
+- 未登录请求应被 JWT gateway 拒绝。
+- 有效用户 JWT 应能通过函数内部 auth.getUser(token) 验证。
+- 无效/过期 JWT 应返回 401。
+- 用户 A 不能读取或处理用户 B 的售后记录。
+- 退款申请必须继续使用服务端验证的 user.id，不信任 body 中的 customer_id。
+- 修复部署后核对 ACTIVE 版本、源码 hash，并通过真实 HTTP 请求验证。
