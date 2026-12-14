@@ -49,7 +49,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       final channel = _channel;
       _channel = null;
       if (channel != null && AuthService.instance.isConfigured) {
-        unawaited(Supabase.instance.client.removeChannel(channel));
+        unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
       }
       setState(() {
         _messages = [];
