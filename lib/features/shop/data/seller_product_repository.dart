@@ -22,15 +22,15 @@ class SellerProduct {
 }
 
 class SellerProductVariant {
-  const SellerProductVariant({required this.id, required this.productId, required this.title, this.sku, this.price, required this.stockQuantity, required this.isActive});
-  final String id, productId, title;
+  const SellerProductVariant({required this.id, required this.productId, required this.title, required this.currency, this.sku, this.price, required this.stockQuantity, required this.isActive});
+  final String id, productId, title, currency;
   final String? sku;
   final num? price;
   final int stockQuantity;
   final bool isActive;
   factory SellerProductVariant.fromMap(Map<String,dynamic> row) => SellerProductVariant(
     id: row['id'] as String, productId: row['product_id'] as String,
-    title: row['title'] as String? ?? '', sku: row['sku'] as String?,
+    title: row['title'] as String? ?? '', currency: (row['product'] as Map<String, dynamic>?)?['currency'] as String? ?? 'USD', sku: row['sku'] as String?,
     price: row['price'] as num?, stockQuantity: row['stock_quantity'] as int? ?? 0,
     isActive: row['is_active'] as bool? ?? true,
   );
@@ -104,7 +104,7 @@ class SellerProductRepository {
 
   Future<List<SellerProductVariant>> fetchVariants(String productId) async {
     final rows = await _client.from('product_variants')
-      .select('id,product_id,title,sku,price,stock_quantity,is_active')
+      .select('id,product_id,title,sku,price,stock_quantity,is_active,product:products(currency)')
       .eq('product_id', productId).order('created_at');
     return rows.map(SellerProductVariant.fromMap).toList(growable: false);
   }
