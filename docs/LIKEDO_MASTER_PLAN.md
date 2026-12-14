@@ -296,3 +296,70 @@ Supabase 官方知识库说明：托管 Supabase 项目中，通常不能修改 
 - Supabase KB：Can't change the default privileges of supabase_admin in the public schema（说明 supabase_admin 默认 ACL 的托管限制及可控替代路径）。
 - Supabase CLI v3 breaking change（2026-11-04）：数据库命令默认面向 local stack；托管项目变更要求显式确认，不能把 CLI 命令的默认目标假定为 production。
 - PostgreSQL 17：MAINTAIN 是独立表级权限；表 owner 与 default privileges 决定对象权限初始状态。
+
+## 19. ACL 实际权限矩阵复核（2026-12-14，二次只读查询）
+
+本节补充精确到表的 has_table_privilege 结果。它比单纯读取 relacl 更接近角色的有效权限判断。未执行任何修改。
+
+### 迁移历史发现
+Supabase 当前迁移登记共 34 条，其中已登记版本 `20261212094245`，名称为 `remove_unneeded_public_table_privileges`。这说明项目迁移历史中已有一条同名权限清理迁移；但当前数据库仍存在下述多余权限。因此不能不看旧迁移内容就重复执行相同方案。旧迁移 SQL 文件本轮尚未能从仓库已知路径取回，需先定位它的实际文件/分支并审查其撤权范围、执行角色和遗漏原因。
+
+### 当前有效权限矩阵
+本次对 26 张 public 表逐一调用 `has_table_privilege`。全部表 owner 均为 postgres。
+
+**anon 与 authenticated 均仍拥有 MAINTAIN：**
+- bookmarks
+- comments
+- content_reports
+- conversation_members
+- conversations
+- follows
+- messages
+- moderation_appeals
+- notifications
+- post_likes
+- post_media
+- posts
+- product_categories
+- product_variants
+- products
+- profiles
+
+**仅 authenticated 仍拥有 MAINTAIN：**
+- cart_items
+- customer_addresses
+
+**anon/authenticated 均未拥有 MAINTAIN：**
+- moderation_actions
+- moderation_review_queue
+- order_items
+- order_return_requests
+- order_shipments
+- orders
+- payment_transactions
+- refund_records
+
+**TRUNCATE、TRIGGER、REFERENCES 仍然存在的表：**
+- post_media：anon 与 authenticated 均有三项权限。
+- product_categories：anon 与 authenticated 均有三项权限。
+- product_variants：anon 与 authenticated 均有三项权限。
+- products：anon 与 authenticated 均有三项权限。
+- cart_items：仅 authenticated 有三项权限。
+- customer_addresses：仅 authenticated 有三项权限。
+- 其余 20 张表：本次查询中 anon/authenticated 均没有这三项权限。
+
+### 与 default ACL 的关系
+- postgres 在 public schema 的 table default ACL 仍会向 anon/authenticated 授予 MAINTAIN、REFERENCES、TRIGGER、TRUNCATE。
+- supabase_admin 的 public table default ACL 仍包含上述额外权限，并包含 SELECT/INSERT/UPDATE/DELETE 等 CRUD 授权。
+- Supabase 托管环境对 supabase_admin default ACL 有平台限制；不得在普通迁移中尝试修改其默认权限。现存表 ACL、postgres 创建对象的 default ACL、supabase_admin 创建对象的默认 ACL 是三个不同层面，必须分别处理。
+- 当前 26 张表 owner 均为 postgres；这不自动证明未来每条迁移都以 postgres 身份创建对象。新建对象后必须核验实际 owner 与有效 ACL。
+
+### 下一步必须先做的核查
+1. 找到并阅读 `20261212094245_remove_unneeded_public_table_privileges` 的原始 SQL；确认其撤销了哪些表/权限，是否遗漏 PostgreSQL 17 的 MAINTAIN，是否只处理了特定对象。
+2. 对比当前有效权限与原迁移内容，形成仅覆盖残留权限的增量修复清单；不得盲目重复旧迁移。
+3. 核验 postgres default ACL 的撤权可行性、迁移执行身份，以及迁移之后新表的实际 owner/ACL。
+4. 在隔离测试环境验证所有 26 张表的 MAINTAIN/TRUNCATE/TRIGGER/REFERENCES 均不再授予 anon/authenticated，同时保留预期 CRUD 和 RLS 行为。
+5. 在找到旧迁移源码并完成上述差异审查前，不创建重复迁移、不执行生产 REVOKE/ALTER DEFAULT PRIVILEGES。
+
+### 审计边界
+本次仅调用 Supabase migration inventory 与只读 SQL 查询；没有运行 DDL、REVOKE/GRANT、数据写入、Auth 配置更改、生产迁移或 Edge Function 部署。
