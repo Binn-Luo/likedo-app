@@ -291,3 +291,14 @@
 - Edge Function 将新错误码映射为 422；买家端给出明确的数量超限提示。
 - 本次仅提交代码和迁移文件到 GitHub 分支；尚未将迁移应用到 Supabase 生产项目，也未改变现有数据。
 - 待 CI、迁移审查、权限核验及设备端双账号验收。
+
+
+## PR #14：支付渠道事件账本与服务端结算保护（开发中）
+
+- 分支：`work/payment-event-ledger`，基于 PR #13。
+- 新增 provider-neutral 的 `payment_provider_events` 事件账本：保存支付渠道、事件 ID、支付 ID、金额、币种、事件类型和原始载荷 SHA-256，不保存银行卡数据或完整 Webhook 原文。
+- 对 `(provider, provider_event_id)` 建立唯一约束，对 `(provider, provider_payment_id)` 建立唯一索引，防止重复事件和支付 ID 映射冲突。
+- 新增 `apply_verified_payment_provider_event` 服务端 RPC：仅 service_role 可执行，供未来已完成签名验真的渠道 Edge Function 调用；校验金额与币种、幂等处理重复事件、防止失败 / 取消事件覆盖已成功支付。
+- 支付成功时，仅当订单最终报价已完成、库存预留仍有效且金额 / 币种完全匹配，才将订单置为 paid；逾期、库存已释放或报价不匹配的成功扣款将进入 disputed，供人工对账，避免“钱已收但订单却正常发货”。
+- 本 PR 只建立数据库层支付事件处理基础；没有接入具体支付商、没有创建支付意图、没有真实扣款，也没有应用生产迁移。
+- 待 SQL 迁移审查、CI / 数据库分支验证、支付商选择及后续签名验真 Edge Function。
