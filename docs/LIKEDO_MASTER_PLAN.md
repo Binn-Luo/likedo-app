@@ -232,8 +232,8 @@ CI 必须按 PR 最新 head SHA 核验。历史 run 通过不代表新提交通�
 
 ### 需要修复/评估的权限硬化问题
 目录查询发现以下现存 public 表向 anon 和/或 authenticated 授予了不必要的表级权限：
-- anon：post_media、product_categories、product_variants、products 存在 TRUNCATE、TRIGGER、REFERENCES 权限。
-- authenticated：cart_items、customer_addresses、post_media、product_categories、product_variants、products 存在 TRUNCATE、TRIGGER、REFERENCES 权限。
+- anon：post_media、product_categories、product_variants、products 存在 TRUNCATE、TRIGGER、REFERENCES 权限；另有多张表带 MAINTAIN 权限。
+- authenticated：cart_items、customer_addresses、post_media、product_categories、product_variants、products 存在 TRUNCATE、TRIGGER、REFERENCES 权限；另有多张表带 MAINTAIN 权限。
 - 这些权限由 postgres 授予，且不是可授予给其他角色的 grant option。RLS 不控制 TRUNCATE、TRIGGER、REFERENCES 这类表级权限；虽然 Supabase Data API 不提供任意 SQL/DDL 执行接口，当前查询也没有证明这些权限已被利用，但不符合最小权限原则，应通过经审查的迁移撤销，并回归验证正常 SELECT/INSERT/UPDATE/DELETE 不受影响。
 - 当前有效 default privileges 显示：supabase_admin 在 public schema 新建表时默认向 anon/authenticated 授予完整表权限（包括 TRUNCATE/REFERENCES/TRIGGER）；postgres 的 public 表 default ACL 也默认授予 anon/authenticated D/TRIGGER/REFERENCES。需要确认后续迁移实际对象 owner，并收紧对应 owner 的默认权限，避免未来新表继续继承多余权限。
 - 不应盲目对所有表执行 REVOKE ALL：公开读取、用户 CRUD 和 service_role 工作流所需权限必须按表保留。修复应仅撤销多余的 TRUNCATE、TRIGGER、REFERENCES，并审查未来默认 ACL。
@@ -253,3 +253,13 @@ CI 必须按 PR 最新 head SHA 核验。历史 run 通过不代表新提交通�
 
 ### 审计边界
 本轮只读检查 PostgreSQL 函数定义、ACL、RLS policy、表列、schema 权限、default ACL、views 和 Supabase Security Advisor。没有执行 DDL、REVOKE/GRANT、Auth 配置更改、数据写入、生产迁移或 Edge Function 部署。
+
+
+### Storage policy 目录补充
+- avatars bucket：公开读取策略限定 bucket_id=avatars；上传、更新、删除按对象路径第一段等于 auth.uid() 限制。
+- post-media bucket：anon 与 authenticated 的读取策略均调用 private.can_read_post_media(name)；authenticated 另有 owner-folder 读取策略；上传/更新/删除按用户目录限制。
+- product-media bucket：上传/更新/删除按对象路径第一段等于 auth.uid() 限制。bucket 为 public，因此对象读取为公开可访问；不可将该 bucket 用于私密商品/卖家文件。
+- 这些是策略表达式目录检查，尚未用真实匿名/跨账户请求验证 CDN 缓存、签名 URL、路径碰撞、文件覆盖和删除行为。
+
+### PostgreSQL 17 MAINTAIN 权限补充
+额外查询确认，anon 与 authenticated 对多张 public 表拥有 MAINTAIN 权限（例如 bookmarks、comments、follows、messages、posts、profiles 等）。MAINTAIN 是 PostgreSQL 17 的表级维护权限，不等同于 SELECT/UPDATE；当前 Supabase Data API 并不提供任意 SQL 接口，因此目录结果本身不能证明外部用户可直接执行维护命令。但它仍是多余权限，应纳入最小权限 ACL 清理与 default privileges 收紧范围。
