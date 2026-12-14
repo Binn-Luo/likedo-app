@@ -235,7 +235,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             zh
                 ? '库存已临时预留 20 分钟。当前尚不能付款，不会产生扣款。'
                 : 'Inventory is reserved for 20 minutes. Payment is not enabled yet and no charge has been made.',
-            textAlign: TextAlign.center,
           ),
         ),
         const SizedBox(height: 20),
