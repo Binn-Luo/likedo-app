@@ -3,6 +3,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/seller_product_repository.dart';
+import '../../../shared/utils/currency_format.dart';
 
 class SellerVariantsScreen extends StatefulWidget {
   const SellerVariantsScreen({super.key, required this.productId});
@@ -104,7 +105,7 @@ class _SellerVariantsScreenState extends State<SellerVariantsScreen> {
             separatorBuilder: (_, __) => const SizedBox(height: 8),
             itemBuilder: (context, index) {
               final v = variants[index];
-              final priceText = v.price == null ? (zh ? '使用商品价格' : 'Product price') : v.price!.toStringAsFixed(2);
+              final priceText = v.price == null ? (zh ? '使用商品价格' : 'Product price') : formatCurrencyAmount(v.price!, v.currency, locale: Localizations.localeOf(context).toString());
               return Card(child: ListTile(
                 title: Text(v.title),
                 subtitle: Text('${v.sku ?? 'SKU -'} · $priceText · ${zh ? '库存 ' : 'Stock '}${v.stockQuantity} · ${v.isActive ? (zh ? '可售' : 'Active') : (zh ? '停用' : 'Inactive')}'),
