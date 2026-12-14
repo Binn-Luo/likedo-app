@@ -67,7 +67,7 @@ class _AuthDialogState extends State<AuthDialog> {
         );
 
         if (!mounted) return;
-        if (response.session != null) {
+        if (response.session != null && !_completed) {
           _completed = true;
           Navigator.of(context).pop(true);
         } else {
@@ -83,7 +83,7 @@ class _AuthDialogState extends State<AuthDialog> {
           _email.text.trim(),
           _password.text,
         );
-        if (mounted) {
+        if (mounted && !_completed) {
           _completed = true;
           Navigator.of(context).pop(true);
         }
