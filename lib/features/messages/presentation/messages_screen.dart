@@ -45,40 +45,45 @@ class _ConversationPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final strings = AppStrings.of(context);
-    final isSignedIn = AuthService.instance.isSignedIn;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.forum_outlined, size: 48),
-            const SizedBox(height: 12),
-            Text(
-              isSignedIn
-                  ? (strings.isZh ? '私信会话正在接入' : 'Private conversations are being connected')
-                  : (strings.isZh ? '登录后即可使用私信' : 'Sign in to use private messages'),
-              style: Theme.of(context).textTheme.titleMedium,
-              textAlign: TextAlign.center,
+    return AnimatedBuilder(
+      animation: AuthService.instance,
+      builder: (context, _) {
+        final strings = AppStrings.of(context);
+        final isSignedIn = AuthService.instance.isSignedIn;
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.forum_outlined, size: 48),
+                const SizedBox(height: 12),
+                Text(
+                  isSignedIn
+                      ? (strings.isZh ? '私信会话正在接入' : 'Private conversations are being connected')
+                      : (strings.isZh ? '登录后即可使用私信' : 'Sign in to use private messages'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  strings.isZh
+                      ? '你可以继续浏览其他页面；登录后即可使用私信和群聊。'
+                      : 'You can keep browsing as a guest. Sign in to use direct and group chats.',
+                  textAlign: TextAlign.center,
+                ),
+                if (!isSignedIn) ...[
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => requireSignIn(context, reason: 'messages'),
+                    child: Text(strings.login),
+                  ),
+                ],
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              strings.isZh
-                  ? '你可以继续浏览其他页面；登录后即可使用私信和群聊。'
-                  : 'You can keep browsing as a guest. Sign in to use direct and group chats.',
-              textAlign: TextAlign.center,
-            ),
-            if (!isSignedIn) ...[
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: () => requireSignIn(context, reason: 'messages'),
-                child: Text(strings.login),
-              ),
-            ],
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
