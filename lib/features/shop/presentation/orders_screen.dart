@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/order_repository.dart';
 
@@ -49,6 +50,93 @@ class _OrdersScreenState extends State<OrdersScreen> {
       'disputed': 'Disputed',
     };
     return (zh ? zhMap : enMap)[status] ?? status;
+  }
+
+
+  Future<void> _requestRefund(
+    Map<String, dynamic> order,
+    Map<String, dynamic> payment,
+    num remaining,
+  ) async {
+    final s = AppStrings.of(context);
+    final amountController = TextEditingController(text: remaining.toString());
+    final reasonController = TextEditingController(text: 'other');
+    final values = await showDialog<List<String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(s.isZh ? '申请退款' : 'Request a refund'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: amountController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: s.isZh ? '退款金额' : 'Refund amount',
+                helperText: '${payment['currency']} · ${s.isZh ? '最多可申请' : 'Available'} ${remaining}',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              maxLength: 80,
+              decoration: InputDecoration(labelText: s.isZh ? '退款原因' : 'Reason'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(s.isZh ? '取消' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, [
+              amountController.text.trim(),
+              reasonController.text.trim(),
+            ]),
+            child: Text(s.isZh ? '提交申请' : 'Submit request'),
+          ),
+        ],
+      ),
+    );
+    amountController.dispose();
+    reasonController.dispose();
+    if (values == null || !mounted) return;
+
+    final amount = num.tryParse(values[0]);
+    final reason = values[1];
+    if (amount == null || amount <= 0 || amount > remaining || reason.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.isZh ? '请检查退款金额和原因' : 'Check the refund amount and reason')),
+      );
+      return;
+    }
+
+    try {
+      await _repository.requestRefund(
+        orderId: order['id'] as String,
+        paymentTransactionId: payment['id'] as String,
+        amount: amount,
+        reasonCode: reason,
+        idempotencyKey: const Uuid().v4(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(s.isZh
+            ? '退款申请已提交，尚未向支付渠道发起退款。'
+            : 'Refund request submitted. No provider refund has been issued yet.')),
+      );
+      await _refresh();
+    } catch (error) {
+      if (!mounted) return;
+      final raw = error.toString();
+      final message = raw.contains('REFUND_AMOUNT_EXCEEDS_REMAINING')
+          ? (s.isZh ? '可退款余额已变化，请刷新订单。' : 'Refundable balance changed. Refresh and retry.')
+          : raw.contains('PAYMENT_NOT_VERIFIED')
+              ? (s.isZh ? '支付尚未完成验证，暂不能申请退款。' : 'Payment is not verified yet.')
+              : (s.isZh ? '退款申请失败，请稍后重试。' : 'Could not submit refund request.');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   Future<void> _cancel(Map<String, dynamic> order) async {
@@ -140,6 +228,30 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 final status = order['order_status'] as String? ?? '';
                 final items = order['order_items'] as List<dynamic>? ?? [];
                 final shipments = order['order_shipments'] as List<dynamic>? ?? [];
+
+                final payments = order['payment_transactions'] as List<dynamic>? ?? [];
+                final refunds = order['refund_records'] as List<dynamic>? ?? [];
+                Map<String, dynamic>? refundablePayment;
+                for (final rawPayment in payments) {
+                  final payment = rawPayment as Map<String, dynamic>;
+                  if (['succeeded', 'partially_refunded'].contains(payment['payment_status'])
+                      && payment['verified_at'] != null) {
+                    refundablePayment = payment;
+                    break;
+                  }
+                }
+                final reservedRefunds = refunds.where((raw) {
+                  final refundStatus = (raw as Map<String, dynamic>)['refund_status'];
+                  return ['requested', 'approved', 'processing', 'succeeded'].contains(refundStatus);
+                }).fold<num>(0, (sum, raw) =>
+                    sum + (((raw as Map<String, dynamic>)['amount'] as num?) ?? 0));
+                final refundableBalance = refundablePayment == null
+                    ? 0
+                    : (((refundablePayment['amount'] as num?) ?? 0) - reservedRefunds);
+                final canRequestRefund = refundablePayment != null
+                    && refundableBalance > 0
+                    && ['paid', 'processing', 'shipped', 'delivered', 'partially_refunded'].contains(status);
+
                 final estimateOnly = order['pricing_status'] == 'estimate_only';
                 final canCancel = status == 'pending_payment'
                     && order['reservation_released_at'] == null;
@@ -211,6 +323,30 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             );
                           }),
                         ],
+
+                        if (refunds.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(s.isZh ? '退款记录' : 'Refund requests',
+                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                          ...refunds.map((raw) {
+                            final refund = raw as Map<String, dynamic>;
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                '${refund['currency']} ${refund['amount']} · ${refund['refund_status']}',
+                              ),
+                            );
+                          }),
+                        ],
+                        if (canRequestRefund)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: () => _requestRefund(order, refundablePayment!, refundableBalance),
+                              child: Text(s.isZh ? '申请退款' : 'Request refund'),
+                            ),
+                          ),
+
                         if (estimateOnly)
                           Padding(
                             padding: const EdgeInsets.only(top: 6),
