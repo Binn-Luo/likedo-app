@@ -88,49 +88,27 @@ Deno.serve(async (req: Request) => {
       return json({ error: "INVALID_RETURN_REQUEST" }, 422);
     }
 
-    const { data: item, error: itemError } = await admin.from("order_items")
-      .select("id,order_id,seller_id,quantity,unit_price")
-      .eq("id", itemId)
-      .maybeSingle();
-    if (itemError || !item) return json({ error: "ORDER_ITEM_NOT_FOUND" }, 404);
-
-    const { data: order, error: orderError } = await admin.from("orders")
-      .select("id,customer_id,currency,order_status")
-      .eq("id", item.order_id)
-      .maybeSingle();
-    if (orderError || !order || order.customer_id !== userId) return json({ error: "ORDER_NOT_FOUND" }, 404);
-    if (!["paid", "processing", "shipped", "delivered", "partially_refunded"].includes(order.order_status)) {
-      return json({ error: "ORDER_NOT_ELIGIBLE_FOR_AFTER_SALES" }, 409);
-    }
-    if (quantity > item.quantity) return json({ error: "RETURN_QUANTITY_EXCEEDS_PURCHASE" }, 422);
-
-    const { data: existing, error: existingError } = await admin.from("order_return_requests")
-      .select("id")
-      .eq("order_item_id", itemId)
-      .not("request_status", "in", '("seller_rejected","rejected","refunded","closed","cancelled")')
-      .limit(1);
-    if (existingError) return json({ error: "AFTER_SALES_QUERY_FAILED" }, 500);
-    if (existing && existing.length > 0) return json({ error: "ACTIVE_REQUEST_EXISTS" }, 409);
-
-    const amount = Number(item.unit_price) * quantity;
-    const { data: created, error: createError } = await admin.from("order_return_requests")
-      .insert({
-        order_id: order.id,
-        order_item_id: item.id,
-        customer_id: userId,
-        seller_id: item.seller_id,
-        requested_quantity: quantity,
-        requested_amount: amount,
-        currency: order.currency,
-        reason_code: reason,
-        reason_details: details || null,
-        request_status: "submitted",
-      })
-      .select("id,request_number,request_status,requested_amount,currency")
-      .single();
+    const { data: created, error: createError } = await admin.rpc("create_order_return_request", {
+      p_customer_id: userId,
+      p_order_item_id: itemId,
+      p_quantity: quantity,
+      p_reason_code: reason,
+      p_reason_details: details || null,
+    });
     if (createError) {
-      if (createError.code === "23505") return json({ error: "ACTIVE_REQUEST_EXISTS" }, 409);
-      console.error("After-sales request creation failed:", createError.message);
+      const message = createError.message ?? "";
+      const known = [
+        "ACTIVE_REQUEST_EXISTS",
+        "ORDER_ITEM_NOT_FOUND",
+        "ORDER_NOT_ELIGIBLE_FOR_AFTER_SALES",
+        "RETURN_QUANTITY_EXCEEDS_PURCHASE",
+        "INVALID_RETURN_QUANTITY",
+        "INVALID_RETURN_REASON",
+        "RETURN_DETAILS_TOO_LONG",
+      ];
+      const code = known.find((candidate) => message.includes(candidate));
+      if (code) return json({ error: code }, code === "ACTIVE_REQUEST_EXISTS" ? 409 : 422);
+      console.error("After-sales request creation failed:", message);
       return json({ error: "AFTER_SALES_CREATE_FAILED" }, 500);
     }
     return json({ request: created }, 201);
