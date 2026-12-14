@@ -619,18 +619,18 @@ https://supabase.com/docs/guides/storage/buckets/fundamentals
 
 | Function | 状态/版本 | JWT gateway verification | 部署源码中的 Bearer 正则 |
 |---|---:|---:|---|
-| customer-request-refund | ACTIVE / v1 | true | `^Bearer\\\\s+`（双反斜杠） |
-| order-after-sales | ACTIVE / v2 | true | `^Bearer\\\\s+`（双反斜杠） |
-| checkout-create-order | ACTIVE / v1 | true | `^Bearer\\s+`（单反斜杠） |
-| checkout-cancel-order | ACTIVE / v1 | true | `^Bearer\\s+`（单反斜杠） |
-| seller-orders | ACTIVE / v2 | true | `^Bearer\\s+`（单反斜杠） |
+| customer-request-refund | ACTIVE / v1 | true | `^Bearer\\s+`（双反斜杠） |
+| order-after-sales | ACTIVE / v2 | true | `^Bearer\\s+`（双反斜杠） |
+| checkout-create-order | ACTIVE / v1 | true | `^Bearer\s+`（单反斜杠） |
+| checkout-cancel-order | ACTIVE / v1 | true | `^Bearer\s+`（单反斜杠） |
+| seller-orders | ACTIVE / v2 | true | `^Bearer\s+`（单反斜杠） |
 
-在 JavaScript 正则表达式中，`\\\\s` 对应匹配字面反斜杠加 s，而不是空白字符类 `\\s`。因此当前生产部署的 customer-request-refund 与 order-after-sales 在函数内部无法按标准 `Authorization: Bearer <JWT>` 格式剥离前缀；后续 `token === authorization` 检查会返回 `AUTH_REQUIRED`。这是代码逻辑可直接推导出的请求拒绝问题，尚未通过真实 HTTP 请求/日志统计确认线上请求量或实际影响范围。
+在 JavaScript 正则表达式中，`\\s` 对应匹配字面反斜杠加 s，而不是空白字符类 `\s`。因此当前生产部署的 customer-request-refund 与 order-after-sales 在函数内部无法按标准 `Authorization: Bearer <JWT>` 格式剥离前缀；后续 `token === authorization` 检查会返回 `AUTH_REQUIRED`。这是代码逻辑可直接推导出的请求拒绝问题，尚未通过真实 HTTP 请求/日志统计确认线上请求量或实际影响范围。
 
 ### 仓库中已有的修正源码
 
-- PR #10 分支 `work/payment-refund-foundation` 的 `supabase/functions/customer-request-refund/index.ts` 使用正确的单反斜杠 `\\s+`。文件 blob：`fd9803eb18e7ef8de83e16a5405e600520bee7dd`。
-- PR #12 分支 `work/commerce-after-sales-stacked` 的 `supabase/functions/order-after-sales/index.ts` 使用正确的单反斜杠 `\\s+`。文件 blob：`e5d9d9a333fdbcc679720a09590f85a2c00e5782`。
+- PR #10 分支 `work/payment-refund-foundation` 的 `supabase/functions/customer-request-refund/index.ts` 使用正确的单反斜杠 `\s+`。文件 blob：`fd9803eb18e7ef8de83e16a5405e600520bee7dd`。
+- PR #12 分支 `work/commerce-after-sales-stacked` 的 `supabase/functions/order-after-sales/index.ts` 使用正确的单反斜杠 `\s+`。文件 blob：`e5d9d9a333fdbcc679720a09590f85a2c00e5782`。
 - PR #12 文档记录 Bearer 解析修正提交：`fc4ffdf079d066f0227ea83cfe2c391f9d24830b`。
 - PR #13 进一步增加售后累计数量保护，但该 PR 仍为 Draft/Open；其迁移未应用于生产。当前生产 order-after-sales v2 的错误码列表尚未包含 `RETURN_QUANTITY_EXCEEDS_REMAINING_PURCHASE`，与 PR #13 候选实现存在版本差异。
 
