@@ -92,15 +92,7 @@ begin
       using errcode = '22023';
   end if;
 
-  select * into v_intent
-  from public.payment_intents
-  where id = p_payment_intent_id
-  for update;
-
-  if not found then
-    raise exception 'PAYMENT_INTENT_NOT_FOUND' using errcode = 'P0002';
-  end if;
-
+  -- Match the webhook ledger's lock order (transaction, then intent) to avoid deadlocks.
   select * into v_payment
   from public.payment_transactions
   where id = p_payment_transaction_id
@@ -108,6 +100,15 @@ begin
 
   if not found then
     raise exception 'PAYMENT_TRANSACTION_NOT_FOUND' using errcode = 'P0002';
+  end if;
+
+  select * into v_intent
+  from public.payment_intents
+  where id = p_payment_intent_id
+  for update;
+
+  if not found then
+    raise exception 'PAYMENT_INTENT_NOT_FOUND' using errcode = 'P0002';
   end if;
 
   if v_intent.order_id <> v_payment.order_id
