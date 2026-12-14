@@ -714,3 +714,38 @@ https://supabase.com/docs/guides/storage/buckets/fundamentals
 ### 当前整合建议
 
 按依赖顺序先审查并整合 #1，再依次处理 #2、#3、#4、#5、#6、#7、#8。每次只推进一个依赖层，合并后更新下游 PR 的 base 并重新核对最新 head SHA 与 CI；不得仅凭旧 run 或旧 SHA 放行。
+
+
+## 29. 登录验证回跳检查与修复（2026-12-14）
+
+### 已核对的代码事实
+
+- `lib/main.dart` 在 Supabase 初始化时启用 `AuthFlowType.pkce`。
+- `lib/core/config/app_config.dart` 的回调地址为 `com.example.likedo://login-callback`。
+- Android Manifest 注册了 scheme `com.example.likedo` 与 host `login-callback`。
+- iOS `Info.plist` 注册了 `com.example.likedo` URL scheme。
+- 注册请求通过 `emailRedirectTo: AppConfig.authCallback` 指定移动端回调。
+- `AuthService` 监听 `onAuthStateChange` 并通知 UI；Profile 使用 `AnimatedBuilder` 更新登录状态。
+- `requireSignIn` 只在受保护操作需要时显示可关闭的登录弹窗，路由没有全局 AuthGate，游客可继续进入五个主页面。
+
+### 本轮代码修复
+
+发现注册用户从邮箱完成确认并返回应用后，认证会话即使建立，注册弹窗也可能仍显示“请检查邮箱”提示。本轮在 `AuthDialog` 增加 `AuthService` 状态监听：检测到有效登录会话后关闭当前登录弹窗，并在 dispose 时移除监听；使用完成标记避免重复 pop。
+
+代码分支：`work/auth-and-safety-foundation`
+提交：`f0182371b89be26b6a0d182b63b591f8025a6d7a`（功能修复）；随后提交 `557015a8e076f3caaa8efc706d09c659a5673657`（格式整理）。
+
+### 尚未核实的生产配置与验收
+
+- 当前可用的 Supabase 连接器没有提供读取 Auth URL Configuration / Additional Redirect URLs 的接口，因此本轮无法独立确认生产项目是否已将精确回调 `com.example.likedo://login-callback` 加入允许列表。
+- 未读取或修改 Auth 邮件模板，无法确认当前确认邮件模板是否按该项目的实际回调配置正确生成链接。
+- 没有可用测试账号，也没有执行真实注册邮件点击、Android/iOS 系统唤起、PKCE code exchange 的端到端验证。
+- Supabase 官方 Flutter 指南要求将自定义 scheme 注册为 Additional Redirect URL，并在平台注册 deep link；`redirectTo` 必须与允许列表匹配。参考：[Flutter 指南](https://supabase.com/docs/guides/getting-started/tutorials/with-flutter)、[Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)、[Native Mobile Deep Linking](https://supabase.com/docs/guides/auth/native-mobile-deep-linking)。
+
+### CI 状态
+
+本次修复已触发 PR #1 的 GitHub Actions Flutter CI。记录该提交的最终 Analyze、Tests、Android Debug APK 结果后，才能标记 CI 通过；CI 通过仍不等于真实设备回跳验收通过。
+
+### 结论
+
+代码层的登录回跳自动收起弹窗问题已修复并等待 CI 结果。生产 Auth redirect allowlist、邮件模板和真实设备邮箱确认流程仍是阻塞验收项。不得将登录注册标记为完整生产验收通过。
