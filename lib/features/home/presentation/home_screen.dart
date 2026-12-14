@@ -31,15 +31,31 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_handleScroll);
+    AuthService.instance.addListener(_handleAuthStateChanged);
     _loadPage(reset: true);
   }
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_handleAuthStateChanged);
     _scrollController
       ..removeListener(_handleScroll)
       ..dispose();
     super.dispose();
+  }
+
+  void _handleAuthStateChanged() {
+    if (!mounted || _channel != 2 || AuthService.instance.isSignedIn) return;
+
+    // Do not leave one account's personalized feed visible after sign-out.
+    _requestToken++;
+    setState(() {
+      _posts = [];
+      _loading = false;
+      _loadingMore = false;
+      _hasMore = false;
+      _error = null;
+    });
   }
 
   void _handleScroll() {
