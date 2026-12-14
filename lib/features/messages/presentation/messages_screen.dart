@@ -15,33 +15,6 @@ class MessagesScreen extends StatelessWidget {
     return AnimatedBuilder(
       animation: AuthService.instance,
       builder: (context, _) {
-        if (!AuthService.instance.isSignedIn) {
-          return Scaffold(
-            appBar: AppBar(title: Text(strings.messages)),
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.chat_bubble_outline, size: 48),
-                    const SizedBox(height: 12),
-                    Text(
-                      strings.isZh ? '登录后查看私信和通知' : 'Sign in to view messages and notifications',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: () => requireSignIn(context, reason: 'messages'),
-                      child: Text(strings.login),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }
-
         return DefaultTabController(
           length: 2,
           child: Scaffold(
@@ -72,7 +45,8 @@ class _ConversationPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isZh = AppStrings.of(context).isZh;
+    final strings = AppStrings.of(context);
+    final isSignedIn = AuthService.instance.isSignedIn;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(28),
@@ -82,16 +56,26 @@ class _ConversationPlaceholder extends StatelessWidget {
             const Icon(Icons.forum_outlined, size: 48),
             const SizedBox(height: 12),
             Text(
-              isZh ? '私信会话正在接入' : 'Private conversations are being connected',
+              isSignedIn
+                  ? (strings.isZh ? '私信会话正在接入' : 'Private conversations are being connected')
+                  : (strings.isZh ? '登录后即可使用私信' : 'Sign in to use private messages'),
               style: Theme.of(context).textTheme.titleMedium,
+              textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
-              isZh
-                  ? '你的私信和群聊会显示在这里。'
-                  : 'Your direct and group conversations will appear here.',
+              strings.isZh
+                  ? '你可以继续浏览其他页面；登录后即可使用私信和群聊。'
+                  : 'You can keep browsing as a guest. Sign in to use direct and group chats.',
               textAlign: TextAlign.center,
             ),
+            if (!isSignedIn) ...[
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () => requireSignIn(context, reason: 'messages'),
+                child: Text(strings.login),
+              ),
+            ],
           ],
         ),
       ),
@@ -116,7 +100,31 @@ class _NotificationsTabState extends State<_NotificationsTab> {
   @override
   void initState() {
     super.initState();
-    _load();
+    AuthService.instance.addListener(_handleAuthChanged);
+    if (AuthService.instance.isSignedIn) {
+      _load();
+    } else {
+      _loading = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    super.dispose();
+  }
+
+  void _handleAuthChanged() {
+    if (!mounted) return;
+    if (AuthService.instance.isSignedIn) {
+      _load();
+    } else {
+      setState(() {
+        _notifications = [];
+        _loading = false;
+        _error = null;
+      });
+    }
   }
 
   Future<void> _load() async {
@@ -221,6 +229,30 @@ class _NotificationsTabState extends State<_NotificationsTab> {
     final strings = AppStrings.of(context);
     final isZh = strings.isZh;
     final hasUnread = _notifications.any((item) => !item.isRead);
+
+    if (!AuthService.instance.isSignedIn) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.notifications_none, size: 48),
+              const SizedBox(height: 12),
+              Text(
+                isZh ? '登录后查看互动通知' : 'Sign in to view activity notifications',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () => requireSignIn(context, reason: 'messages'),
+                child: Text(strings.login),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
