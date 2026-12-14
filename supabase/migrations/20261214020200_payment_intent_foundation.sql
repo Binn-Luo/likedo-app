@@ -6,7 +6,7 @@ create table if not exists public.payment_intents (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null references public.orders(id) on delete restrict,
   customer_id uuid not null references auth.users(id) on delete restrict,
-  amount numeric(14,2) not null check (amount > 0),
+  amount numeric not null check (amount > 0),
   currency character(3) not null check (currency ~ '^[A-Z]{3}$'),
   provider text,
   provider_intent_id text,
@@ -97,7 +97,61 @@ begin
     raise exception 'ORDER_RESERVATION_EXPIRED' using errcode = '22023';
   end if;
   if v_order.grand_total is null or v_order.grand_total <= 0
-     or v_order.currency !~ '^[A-Z]{3}$' then
+     or btrim(v_order.currency::text) !~ '^[A-Z]{3}
+    raise exception 'INVALID_ORDER_TOTAL' using errcode = '22023';
+  end if;
+
+  select * into v_intent
+  from public.payment_intents
+  where order_id = p_order_id
+    and status in ('created','requires_action','processing')
+  order by created_at desc
+  limit 1
+  for update;
+
+  if found then
+    return jsonb_build_object(
+      'payment_intent_id', v_intent.id,
+      'order_id', v_intent.order_id,
+      'amount', v_intent.amount,
+      'currency', v_intent.currency,
+      'status', v_intent.status,
+      'reused', true
+    );
+  end if;
+
+  insert into public.payment_intents (
+    order_id, customer_id, amount, currency, status, idempotency_key,
+    expires_at
+  ) values (
+    v_order.id, p_customer_id, v_order.grand_total, v_order.currency,
+    'created', btrim(p_idempotency_key), v_order.reservation_expires_at
+  )
+  returning * into v_intent;
+
+  return jsonb_build_object(
+    'payment_intent_id', v_intent.id,
+    'order_id', v_intent.order_id,
+    'amount', v_intent.amount,
+    'currency', v_intent.currency,
+    'status', v_intent.status,
+    'reused', false
+  );
+exception when unique_violation then
+  raise exception 'PAYMENT_INTENT_ALREADY_EXISTS' using errcode = '23505';
+end;
+$$;
+
+revoke all on function public.create_payment_intent(uuid, uuid, text)
+  from public, anon, authenticated;
+grant execute on function public.create_payment_intent(uuid, uuid, text)
+  to service_role;
+
+comment on table public.payment_intents is
+  'Server-managed payment attempts. A created intent is not a charge and does not mean an order is paid.';
+comment on function public.create_payment_intent(uuid, uuid, text) is
+  'Creates or reuses one active payment intent for a buyer-owned, finalized order with a live inventory reservation.';
+ then
     raise exception 'INVALID_ORDER_TOTAL' using errcode = '22023';
   end if;
 
