@@ -40,6 +40,35 @@ class OrderRepository {
         .toList(growable: false);
   }
 
+  Future<Map<String, dynamic>> requestRefund({
+    required String orderId,
+    required String paymentTransactionId,
+    required num amount,
+    required String reasonCode,
+    required String idempotencyKey,
+  }) async {
+    final response = await _client.functions.invoke(
+      'customer-request-refund',
+      body: {
+        'order_id': orderId,
+        'payment_transaction_id': paymentTransactionId,
+        'amount': amount,
+        'reason_code': reasonCode,
+        'idempotency_key': idempotencyKey,
+      },
+    );
+    final payload = response.data;
+    if (response.status < 200 || response.status >= 300) {
+      throw StateError(payload is Map
+          ? (payload['error']?.toString() ?? 'REFUND_REQUEST_FAILED')
+          : 'REFUND_REQUEST_FAILED');
+    }
+    if (payload is! Map || payload['refund'] is! Map) {
+      throw StateError('INVALID_REFUND_RESPONSE');
+    }
+    return Map<String, dynamic>.from(payload['refund'] as Map);
+  }
+
   Future<bool> cancelOrder(String orderId) async {
     final response = await _client.functions.invoke(
       'checkout-cancel-order',
