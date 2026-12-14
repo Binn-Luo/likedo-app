@@ -13,6 +13,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   final _repository = OrderRepository();
   late Future<List<Map<String, dynamic>>> _future;
   final Set<String> _cancelling = {};
+  final Map<String, String> _refundIdempotencyKeys = {};
 
   @override
   void initState() {
@@ -112,14 +113,22 @@ class _OrdersScreenState extends State<OrdersScreen> {
       return;
     }
 
+    final orderId = order['id'] as String;
+    final paymentId = payment['id'] as String;
+    final requestScope = '$orderId:$paymentId:$amount';
+    final idempotencyKey = _refundIdempotencyKeys.putIfAbsent(
+      requestScope,
+      () => const Uuid().v4(),
+    );
     try {
       await _repository.requestRefund(
-        orderId: order['id'] as String,
-        paymentTransactionId: payment['id'] as String,
+        orderId: orderId,
+        paymentTransactionId: paymentId,
         amount: amount,
         reasonCode: reason,
-        idempotencyKey: const Uuid().v4(),
+        idempotencyKey: idempotencyKey,
       );
+      _refundIdempotencyKeys.remove(requestScope);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(s.isZh
