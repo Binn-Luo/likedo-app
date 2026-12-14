@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/order_repository.dart';
 import '../data/after_sales_repository.dart';
+import '../../../shared/utils/currency_format.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
@@ -76,7 +77,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
                 labelText: s.isZh ? '退款金额' : 'Refund amount',
-                helperText: '${payment['currency']} · ${s.isZh ? '最多可申请' : 'Available'} ${remaining}',
+                helperText: '${payment['currency']} · ${s.isZh ? '最多可申请' : 'Available'} ${formatCurrencyAmount(remaining, payment['currency']?.toString() ?? '', locale: Localizations.localeOf(context).toString())}',
               ),
             ),
             const SizedBox(height: 12),
@@ -424,12 +425,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
                               : 'And ' + (items.length - 3).toString() + ' more items'),
                         const Divider(height: 20),
                         Row(children: [
-                          Text(s.isZh ? '商品金额' : 'Items subtotal'),
+                          Text(s.isZh ? '订单总额' : 'Order total'),
                           const Spacer(),
                           Text(
-                            (order['currency'] as String? ?? '')
-                                + ' '
-                                + ((order['grand_total'] as num?) ?? 0).toStringAsFixed(2),
+                            formatCurrencyAmount((order['grand_total'] as num?) ?? 0, order['currency'] as String? ?? '', locale: Localizations.localeOf(context).toString()),
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ]),
@@ -462,7 +461,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             return Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: Text(
-                                '${refund['currency']} ${refund['amount']} · ${refund['refund_status']}',
+                                '${formatCurrencyAmount((refund['amount'] as num?) ?? 0, refund['currency']?.toString() ?? '', locale: Localizations.localeOf(context).toString())} · ${refund['refund_status']}',
                               ),
                             );
                           }),
