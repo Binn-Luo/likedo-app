@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/shop_repository.dart';
+import '../../../shared/utils/currency_format.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   const ProductDetailScreen({super.key, required this.productId});
@@ -128,7 +129,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     Text(product.title, style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 10),
                     Text(
-                      product.currency + ' ' + price.toStringAsFixed(2),
+                      formatCurrencyAmount(price, product.currency, locale: Localizations.localeOf(context).toString()),
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         color: Theme.of(context).colorScheme.primary,
                         fontWeight: FontWeight.bold,
@@ -147,7 +148,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           final label = item.title
                               + (item.price == null
                                   ? ''
-                                  : ' · ' + product.currency + ' ' + item.price!.toStringAsFixed(2));
+                                  : ' · ' + formatCurrencyAmount(item.price!, product.currency, locale: Localizations.localeOf(context).toString()));
                           return ChoiceChip(
                             label: Text(label),
                             selected: selected,
