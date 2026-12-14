@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/shop_repository.dart';
+import '../../../shared/utils/currency_format.dart';
 import 'shop_search_delegate.dart';
 
 class ShopScreen extends StatefulWidget {
@@ -100,7 +101,7 @@ class _ShopScreenState extends State<ShopScreen> {
                       : Image.network(product.coverImageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.broken_image_outlined))))),
                     Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: Text(product.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
                     Padding(padding: const EdgeInsets.fromLTRB(10, 4, 10, 8), child: Row(children: [
-                      Expanded(child: Text('${product.currency} ${product.price.toStringAsFixed(2)}', style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700))),
+                      Expanded(child: Text(formatCurrencyAmount(product.price, product.currency, locale: Localizations.localeOf(context).toString()), style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700))),
                       IconButton(visualDensity: VisualDensity.compact, tooltip: s.isZh ? '加入购物车' : 'Add to cart', onPressed: product.stockQuantity > 0 ? () => _add(product) : null, icon: const Icon(Icons.add_shopping_cart, size: 20)),
                     ])),
                   ])));
