@@ -505,3 +505,55 @@ follows 表同时存在以下两个等价 CHECK 约束：
 目录检查未发现本轮覆盖的 INSERT policy 缺少 WITH CHECK、DELETE policy 缺少 USING，或 anon 获得这些业务表 INSERT/DELETE 表级权限的情况。静态策略核验不能代替真实 API 测试，仍需验证跨账户篡改身份字段、不可见内容互动、非成员发送私信、卖家越权操作等负向场景。
 
 本轮仅执行 SELECT 目录查询；未写入数据、未执行 DDL、未修改 RLS 或 GRANT/REVOKE。
+
+
+## 24. SECURITY DEFINER 函数体与执行权限复核（2026-12-14，只读）
+
+本轮继续核对 public/private schema 中 SECURITY DEFINER 函数的函数体、owner、search_path、有效 EXECUTE 权限及触发器绑定。只读查询，没有调用这些业务函数或执行数据写入。
+
+### 交易函数
+
+以下四个交易函数均由 postgres 持有，当前 EXECUTE 仅授予 postgres 与 service_role，anon/authenticated 没有执行权限：
+
+- checkout_create_orders(uuid, uuid, text)
+- customer_cancel_checkout_order(uuid, uuid)
+- customer_request_refund(uuid, uuid, uuid, numeric, text, text)
+- release_expired_checkout_reservations()
+
+函数均为 SECURITY DEFINER，search_path 设置为 public, pg_temp。其 SQL 对业务表采用 public. 显式 schema 限定。此前已核对的三个 Edge Function 会先通过 auth.getUser(token) 验证请求令牌，再从已验证用户对象取得 customer ID；这降低了客户端伪造 customer ID 的风险，但仍须在测试环境验证 Edge Function 与数据库函数之间的身份传递、错误处理、幂等、库存锁和金额边界。checkout_create_orders 的完整函数体及全部调用路径仍需单独逐段审阅，不能仅凭目录检查判定交易安全。
+
+### private schema 函数
+
+本轮读取到以下 SECURITY DEFINER 函数，均由 postgres 持有并设置空 search_path：
+
+- private.can_read_post_media(text)：按帖子作者、public 可见性或关注关系判断 post-media 对象是否可读；被 Storage 的 anon/authenticated SELECT policy 调用。
+- private.is_conversation_member(uuid)：使用 auth.uid() 检查当前用户是否为会话成员。
+- private.create_group_conversation(uuid[], text)：要求已登录；限制群标题长度和群成员数量；创建者由 auth.uid() 确定。
+- private.find_or_create_direct_conversation(uuid)：要求已登录；拒绝空接收人和给自己发消息；使用事务 advisory lock 避免重复创建双人会话。
+- private.mark_conversation_read(uuid)：要求已登录，并先验证当前用户为会话成员，再更新该会话中他人发来的未读消息。
+- private.get_profile_social_stats(uuid)：返回公开帖子/点赞/关注统计及基于 auth.uid() 的关系状态。
+
+目录权限显示 anon 与 authenticated 均有 private schema 的 USAGE；其中 can_read_post_media 与 get_profile_social_stats 授予 anon/authenticated EXECUTE，其他会话函数仅授予 authenticated EXECUTE。当前数据库查询未取得 PostgREST 实际 exposed schemas 配置（pgrst.db_schemas 未从数据库设置中读到），因此**不能据此断言 private 函数可通过 REST RPC 直接访问，也不能断言其不可访问**。必须在 Supabase Dashboard 的 Data API exposed schemas 配置中确认 private 未被暴露；如 private 被暴露，应逐个评估 RPC 是否有必要对相应角色开放，并保留 Storage policy 所需的最小执行权限。
+
+### public SECURITY DEFINER 触发器函数
+
+本轮核对到的 public SECURITY DEFINER 触发器函数均设置空 search_path，且 EXECUTE ACL 仅保留 postgres（未向 anon/authenticated/service_role 授予直接执行权限）：
+
+- bump_comment_count：comments 插入/删除后维护帖子评论计数。
+- bump_post_like_count：post_likes 插入/删除后维护点赞计数。
+- enqueue_content_report：content_reports 插入后写入 moderation_review_queue。
+- handle_new_user：auth.users 新用户创建后初始化 profiles。
+- notify_on_comment、notify_on_follow、notify_on_post_like：按互动创建通知。
+- touch_conversation：新消息插入后更新会话更新时间。
+
+这些函数通过数据库触发器运行；直接 EXECUTE 被限制是正确方向。仍需在集成测试中验证触发器不会因权限或异常导致主业务写入意外失败，并验证通知/计数不会重复或错配。
+
+### 本轮结论与待验证项
+
+- 未发现四个交易 SECURITY DEFINER 函数向 anon/authenticated 开放直接 EXECUTE。
+- private 会话函数有 auth.uid() 身份/成员校验；其余函数需结合具体 Storage/Data API 调用路径验证。
+- private schema 当前对 anon/authenticated 有 USAGE，且部分函数有 EXECUTE；必须确认 private 不在 PostgREST exposed schemas 中，或对可被 RPC 调用的函数实施最小权限限制。
+- public 触发器函数未授予普通角色直接 EXECUTE，且均设置空 search_path。
+- 本轮没有发现可据此直接认定的已利用漏洞；也没有完成真实 REST RPC、Storage API、双用户越权或交易端到端测试。
+
+本轮仅执行函数定义、ACL、schema 权限和触发器目录 SELECT 查询；未执行 DDL、REVOKE/GRANT、数据写入、Auth 配置更改、生产迁移或 Edge Function 部署。
