@@ -15,8 +15,28 @@ class SellerProductsScreen extends StatefulWidget {
 class _SellerProductsScreenState extends State<SellerProductsScreen> {
   final _repo = SellerProductRepository();
   late Future<List<SellerProduct>> _future;
+  String? _userId;
   @override
-  void initState() { super.initState(); _future = _repo.fetchMine(); }
+  void initState() {
+    super.initState();
+    _userId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_onAuthChanged);
+    _future = _repo.fetchMine();
+  }
+
+  void _onAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _userId) return;
+    _userId = nextUserId;
+    if (!mounted) return;
+    setState(() => _future = nextUserId == null ? Future.value([]) : _repo.fetchMine());
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_onAuthChanged);
+    super.dispose();
+  }
   Future<void> _reload() async { final f = _repo.fetchMine(); setState(() => _future = f); await f; }
 
   Future<void> _edit({SellerProduct? product}) async {
