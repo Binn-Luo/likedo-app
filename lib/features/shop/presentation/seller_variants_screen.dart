@@ -14,8 +14,33 @@ class SellerVariantsScreen extends StatefulWidget {
 class _SellerVariantsScreenState extends State<SellerVariantsScreen> {
   final _repo = SellerProductRepository();
   late Future<List<SellerProductVariant>> _future;
+  String? _userId;
+
   @override
-  void initState() { super.initState(); _future = _repo.fetchVariants(widget.productId); }
+  void initState() {
+    super.initState();
+    _userId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_onAuthChanged);
+    _future = AuthService.instance.isSignedIn
+        ? _repo.fetchVariants(widget.productId)
+        : Future.value([]);
+  }
+
+  void _onAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _userId) return;
+    _userId = nextUserId;
+    if (!mounted) return;
+    setState(() => _future = nextUserId == null
+        ? Future.value([])
+        : _repo.fetchVariants(widget.productId));
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_onAuthChanged);
+    super.dispose();
+  }
   Future<void> _reload() async { final next = _repo.fetchVariants(widget.productId); setState(() => _future = next); await next; }
 
   Future<void> _edit({SellerProductVariant? variant}) async {
