@@ -28,6 +28,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _search([String? value]) async {
     final term = (value ?? _controller.text).trim();
+    final token = ++_requestToken;
     if (term.isEmpty) {
       setState(() {
         _results = [];
@@ -38,7 +39,6 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
 
-    final token = ++_requestToken;
     setState(() {
       _loading = true;
       _searched = true;
@@ -194,7 +194,17 @@ class _SearchScreenState extends State<SearchScreen> {
                                   child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    if (post.mediaUrl?.isNotEmpty == true)
+                                    if (post.contentType == 'video' ||
+                                        post.contentType == 'short_video' ||
+                                        post.mediaUrl?.isNotEmpty != true)
+                                      const SizedBox(
+                                        width: 104,
+                                        height: 84,
+                                        child: Center(
+                                          child: Icon(Icons.play_circle_outline, size: 36),
+                                        ),
+                                      )
+                                    else
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(8),
                                         child: Image.network(
