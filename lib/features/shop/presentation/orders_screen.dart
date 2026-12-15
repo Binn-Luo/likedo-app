@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../../../shared/widgets/auth_dialog.dart';
 import '../data/order_repository.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -11,8 +13,29 @@ class OrdersScreen extends StatefulWidget {
 class _OrdersScreenState extends State<OrdersScreen> {
   final _repository = OrderRepository();
   late Future<List<Map<String, dynamic>>> _future;
+  String? _userId;
+
   @override
-  void initState() { super.initState(); _future = _repository.fetchMyOrders(); }
+  void initState() {
+    super.initState();
+    _userId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_onAuthChanged);
+    _future = _repository.fetchMyOrders();
+  }
+
+  void _onAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _userId) return;
+    _userId = nextUserId;
+    if (!mounted) return;
+    setState(() => _future = nextUserId == null ? Future.value([]) : _repository.fetchMyOrders());
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_onAuthChanged);
+    super.dispose();
+  }
   Future<void> _refresh() async {
     final next = _repository.fetchMyOrders();
     setState(() => _future = next);
@@ -28,6 +51,15 @@ class _OrdersScreenState extends State<OrdersScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
+    if (!AuthService.instance.isSignedIn) {
+      return Scaffold(
+        appBar: AppBar(title: Text(s.isZh ? '我的订单' : 'My orders')),
+        body: Center(child: FilledButton(
+          onPressed: () => requireSignIn(context, reason: 'orders'),
+          child: Text(s.login),
+        )),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(s.isZh ? '我的订单' : 'My orders')),
       body: FutureBuilder<List<Map<String, dynamic>>>(
