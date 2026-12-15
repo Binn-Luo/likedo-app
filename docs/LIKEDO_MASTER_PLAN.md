@@ -896,3 +896,13 @@ PR #2 当前是“可读取公开内容的首页 Feed 基础”，不是完整�
 3. 复核 anon/authenticated 表级 ACL、默认权限、Storage 文件大小与 MIME 限制，再准备独立、可回滚的安全修复迁移；生产执行前仍需单独审批。
 4. 完成 Auth 邮箱回跳、Shorts 播放、双账户消息和商城下单的真实设备 / API 验收。
 5. 支付保持不扣款，直到支付机构资格、Sandbox 交易、Webhook、对账和退款闭环均通过验证。
+
+
+## 33. 2026-12-15 模块整合推进记录
+
+本轮在不修改 main、不合并现有 PR、不触碰 Supabase 生产数据库的前提下，完成两条独立整合线：
+
+- Shorts + Home：建立整合 PR #22（`integration/shorts-home-feed-20261215`），以 Shorts 播放器为主体，带入最新 Home 页面实现，并保留 Following 频道允许 RLS 控制 followers-only 内容的查询行为。当前 PR mergeable=true。验证提交：`266b4b4a954f04fb98e053ecd453b08d2597381b`；Flutter CI run `49482634293` 已启动。
+- Messages + Notifications：建立整合 PR #23（`integration/messages-notifications-20261215`），以最新消息/通知基础分支为基线，整合私聊、群聊模型、会话仓库、会话页面和测试；保留互动通知 Tab。当前 PR mergeable=true。验证提交：`77ad5be57a69c2f7028ae5a20f522f5ab077958f`；Flutter CI run `49482655656` 已排队。
+
+注意：PR #22/#23 均为 Draft、未合并。GitHub 当前报告无合并冲突，但仍须等待 Analyze、Tests、Android Debug APK CI 结果；CI 通过也不等于真机验收。原 PR #3/#6 保留，不做强推或覆盖。下一步根据 CI 结果修复实际失败，再审查迁移历史缺口。
