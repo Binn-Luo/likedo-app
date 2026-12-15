@@ -147,6 +147,60 @@ class FeedRepository {
     }));
   }
 
+  Future<List<FeedPost>> searchPublicPosts(
+    String value, {
+    int limit = 30,
+  }) async {
+    final term = value.trim();
+    if (!AppConfig.supabaseConfigured || term.isEmpty) return [];
+    if (term.length > 80) {
+      throw ArgumentError('Search terms cannot exceed 80 characters.');
+    }
+
+    final client = Supabase.instance.client;
+    final escaped = term.replaceAll(r'\\', r'\\\\')
+        .replaceAll('%', r'\\%')
+        .replaceAll('_', r'\\_');
+    final pattern = '%$escaped%';
+
+    final resultSets = await Future.wait([
+      client.from('posts').select(_postColumns)
+          .eq('visibility', 'public')
+          .ilike('title', pattern)
+          .order('created_at', ascending: false)
+          .limit(limit),
+      client.from('posts').select(_postColumns)
+          .eq('visibility', 'public')
+          .ilike('description', pattern)
+          .order('created_at', ascending: false)
+          .limit(limit),
+    ]);
+
+    final byId = <String, Map<String, dynamic>>{};
+    for (final rows in resultSets) {
+      for (final row in rows) {
+        byId[row['id'] as String] = Map<String, dynamic>.from(row);
+      }
+    }
+    final rows = byId.values.toList()
+      ..sort((a, b) {
+        final aDate = DateTime.tryParse(a['created_at'] as String? ?? '') ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        final bDate = DateTime.tryParse(b['created_at'] as String? ?? '') ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        return bDate.compareTo(aDate);
+      });
+    final selected = rows.take(limit);
+    return Future.wait(selected.map((row) async {
+      final thumbnail = row['thumbnail_url'] as String?;
+      final path = thumbnail?.trim().isNotEmpty == true
+          ? thumbnail
+          : row['media_url'] as String?;
+      final mediaUrl = await _resolveMediaUrl(client, path);
+      return FeedPost.fromMap(row, resolvedMediaUrl: mediaUrl);
+    }));
+  }
+
   Future<bool> hasLiked(String postId) async {
     final client = _requireClient();
     final user = _requireUser(client);
