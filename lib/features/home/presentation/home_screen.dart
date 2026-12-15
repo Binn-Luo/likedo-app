@@ -475,9 +475,10 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _FeedPostCard extends StatelessWidget {
-  const _FeedPostCard({required this.post});
+  const _FeedPostCard({required this.post, this.trailingAction});
 
   final FeedPost post;
+  final Widget? trailingAction;
 
   @override
   Widget build(BuildContext context) {
@@ -528,6 +529,10 @@ class _FeedPostCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (trailingAction != null) ...[
+                  trailingAction!,
+                  const SizedBox(width: 8),
+                ],
                 Text(
                   _formatDate(post.createdAt),
                   style: theme.textTheme.bodySmall,
@@ -643,6 +648,7 @@ class _InteractiveFeedPostCard extends StatefulWidget {
 class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
   bool _liked = false;
   bool _bookmarked = false;
+  bool _following = false;
   bool _busy = false;
   late int _likeCount;
   late int _commentCount;
@@ -662,6 +668,7 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
     if (oldWidget.post.id != widget.post.id) {
       _liked = false;
       _bookmarked = false;
+      _following = false;
       _likeCount = widget.post.likeCount;
       _commentCount = widget.post.commentCount;
       _loadEngagement();
@@ -679,6 +686,7 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
     setState(() {
       _liked = false;
       _bookmarked = false;
+      _following = false;
     });
     _loadEngagement();
   }
@@ -690,11 +698,13 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
       final results = await Future.wait([
         widget.repository.hasLiked(widget.post.id),
         widget.repository.hasBookmarked(widget.post.id),
+        widget.repository.hasFollowed(widget.post.authorId),
       ]);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       setState(() {
         _liked = results[0];
         _bookmarked = results[1];
+        _following = results[2];
       });
     } catch (_) {
       // Engagement state must not prevent public feed browsing.
@@ -726,6 +736,25 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
         _liked = liked;
         _likeCount = (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31).toInt();
       });
+    } catch (_) {
+      _showActionError();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleFollow() async {
+    if (_busy || widget.post.authorId == AuthService.instance.currentUser?.id) {
+      return;
+    }
+    if (!await _ensureSignedIn('follow')) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
+    setState(() => _busy = true);
+    try {
+      final following = await widget.repository.toggleFollow(widget.post.authorId);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      setState(() => _following = following);
     } catch (_) {
       _showActionError();
     } finally {
@@ -766,7 +795,25 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _FeedPostCard(post: widget.post),
+        _FeedPostCard(
+          post: widget.post,
+          trailingAction: widget.post.authorId == AuthService.instance.currentUser?.id
+              ? null
+              : TextButton(
+                  onPressed: _busy ? null : _toggleFollow,
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    minimumSize: const Size(48, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  child: Text(
+                    _following
+                        ? (s.isZh ? '已关注' : 'Following')
+                        : (s.isZh ? '关注' : 'Follow'),
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
           child: Row(
