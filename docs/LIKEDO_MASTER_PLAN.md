@@ -918,3 +918,8 @@ PR #2 当前是“可读取公开内容的首页 Feed 基础”，不是完整�
 - `conversations`、`conversation_members`、`messages`、`notifications` 均启用 RLS；当前策略包括会话成员读取、成员发送本人消息、通知接收者读取及更新。
 - Shorts 依赖表 `posts`、`post_likes`、`bookmarks`、`comments`、`follows` 均启用 RLS；匿名用户可读取公开帖子与公开帖子评论，互动写入策略限定 authenticated 用户。
 - 以上只证明数据库对象、策略和代码调用契约存在，不代表实时双账号、推送、播放性能或端到端设备验收已完成。
+
+
+### 33.2 数据库迁移历史缺口复核
+
+再次读取 Supabase 生产迁移清单：当前共 34 条，最新为 `20261214002707 commerce_after_sales_exact_amount_rpc`。仓库各业务分支中能找到的 SQL 迁移仍只有 10 条，时间范围从 `20261214010100` 到 `20261214020400`；这些是生产当前迁移记录之后的支付/订单增量，并不包含生产已有的 34 条基础迁移源文件。main 及社交/消息基础分支没有 `supabase/migrations` 目录。不得将这 10 条增量误当成完整数据库基线，也不得仅凭迁移名称重建后直接部署。
