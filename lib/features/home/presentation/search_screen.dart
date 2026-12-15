@@ -98,7 +98,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ],
               const SizedBox(height: 12),
               Text(
-                '\${post.authorName} · @\${post.username}',
+                '${post.authorName} · @${post.username}',
                 style: Theme.of(sheetContext).textTheme.bodySmall,
               ),
               Text(
