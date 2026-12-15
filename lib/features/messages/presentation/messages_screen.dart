@@ -315,21 +315,33 @@ class _NotificationsTabState extends State<_NotificationsTab> {
   }
 
   Future<void> _markAllRead() async {
-    if (_busy || !_notifications.any((item) => !item.isRead)) return;
+    final requestedUserId = AuthService.instance.currentUser?.id;
+    if (requestedUserId == null || requestedUserId != _activeUserId ||
+        _busy || !_notifications.any((item) => !item.isRead)) return;
     setState(() => _busy = true);
     try {
       await _repository.markAllNotificationsRead();
-      if (mounted) setState(() { _notifications = _notifications.map((item) => item.copyWith(isRead: true)).toList(growable: false); });
-    } catch (_) { _showError(); }
-    finally { if (mounted) setState(() => _busy = false); }
+      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
+      setState(() { _notifications = _notifications.map((item) => item.copyWith(isRead: true)).toList(growable: false); });
+    } catch (_) {
+      if (mounted && AuthService.instance.currentUser?.id == requestedUserId) _showError();
+    } finally {
+      if (mounted && AuthService.instance.currentUser?.id == requestedUserId) {
+        setState(() => _busy = false);
+      }
+    }
   }
 
   Future<void> _markRead(AppNotification item) async {
-    if (item.isRead) return;
+    final requestedUserId = AuthService.instance.currentUser?.id;
+    if (item.isRead || requestedUserId == null || requestedUserId != _activeUserId) return;
     try {
       await _repository.markNotificationRead(item.id);
-      if (mounted) setState(() { _notifications = _notifications.map((n) => n.id == item.id ? n.copyWith(isRead: true) : n).toList(growable: false); });
-    } catch (_) { _showError(); }
+      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
+      setState(() { _notifications = _notifications.map((n) => n.id == item.id ? n.copyWith(isRead: true) : n).toList(growable: false); });
+    } catch (_) {
+      if (mounted && AuthService.instance.currentUser?.id == requestedUserId) _showError();
+    }
   }
 
   void _showError() {
