@@ -989,3 +989,11 @@ PR #2 当前是“可读取公开内容的首页 Feed 基础”，不是完整�
 1. 生产数据库 schema snapshot 尚未完整导出并提交到仓库。
 2. 主仓库缺少生产早期 34 条迁移的原始 SQL，需继续从 Git 历史、其他分支或部署归档搜寻；找不到时，以经核验的当前 schema snapshot 建立新的迁移管理起点，并清楚标记其为 snapshot baseline。
 3. 统一集成候选尚未形成，PR #22/#23 尚未合并，核心模块跨页面验收未完成。
+
+
+### 34.5 生产 Schema Snapshot 已建立
+
+- 已通过生产数据库只读 catalog 查询，导出并提交 `docs/supabase/production-schema-snapshot-2026-12-15.json`。
+- 文件包含 26 张 public 业务表的列定义、155 项约束、97 项索引、63 条 RLS policy、24 个 public/private 函数定义、9 条触发器记录、3 个 Storage bucket 元数据项，以及 378 条 public 表权限记录。
+- Snapshot commit：`adf5bfb385b30be968651fc685c01d5ffdec7460`。
+- 该文件是当前生产结构的只读证据快照，不含业务行数据，不是可直接执行的 SQL migration；后续需在独立空白 Supabase 环境验证可重建性，并逐项对比函数依赖、Storage policy、Realtime publication、默认 ACL 和项目配置。
