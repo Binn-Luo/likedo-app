@@ -64,7 +64,8 @@ class FeedRepository {
             .toList(growable: false);
         if (followedIds.isEmpty) return [];
 
-        // Let RLS decide whether followed-only posts are visible to this user.
+        // Do not force visibility=public here. RLS also allows followers-only
+        // posts from creators this account follows; it remains the authority.
         query = query.inFilter('author_id', followedIds);
     }
 
