@@ -25,16 +25,44 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool _loading = true;
   bool _submitting = false;
   String? _error;
+  String? _userId;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
     super.initState();
+    _userId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_onAuthChanged);
     _loadAddresses();
   }
 
+  void _onAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _userId) return;
+    _userId = nextUserId;
+    if (!mounted) return;
+    setState(() {
+      _items = [];
+      _selectedAddressId = null;
+      _createdOrders = null;
+      _submitting = false;
+      _error = null;
+      _loading = nextUserId != null;
+    });
+    _loadAddresses();
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_onAuthChanged);
+    _loadGeneration++;
+    super.dispose();
+  }
+
   Future<void> _loadAddresses() async {
+    final generation = ++_loadGeneration;
     if (!AuthService.instance.isSignedIn) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) setState(() { _items = []; _selectedAddressId = null; _loading = false; });
       return;
     }
     setState(() {
@@ -43,7 +71,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     });
     try {
       final rows = await _addresses.fetchAddresses();
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != _userId) return;
       setState(() {
         _items = rows;
         if (_selectedAddressId == null && rows.isNotEmpty) {
@@ -55,7 +83,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() {
+      if (mounted && generation == _loadGeneration) setState(() {
         _loading = false;
         _error = AppStrings.of(context).isZh ? '收货地址加载失败' : 'Could not load delivery addresses';
       });
@@ -70,7 +98,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Future<void> _placeOrder() async {
     final s = AppStrings.of(context);
     final addressId = _selectedAddressId;
-    if (addressId == null) return;
+    final requestUserId = AuthService.instance.currentUser?.id;
+    if (addressId == null || requestUserId == null) return;
     setState(() {
       _submitting = true;
       _error = null;
@@ -80,13 +109,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         addressId: addressId,
         idempotencyKey: _idempotencyKey,
       );
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != requestUserId) return;
       setState(() {
         _createdOrders = result;
         _submitting = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != requestUserId) return;
       final raw = error.toString();
       final message = raw.contains('INSUFFICIENT_STOCK') || raw.contains('INSUFFICIENT_VARIANT_STOCK')
           ? (s.isZh ? '部分商品库存不足，请返回购物车调整数量。' : 'Some items are out of stock. Please update your cart.')
