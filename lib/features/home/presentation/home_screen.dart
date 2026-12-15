@@ -312,7 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             IconButton(
               tooltip: s.isZh ? '搜索' : 'Search',
-              onPressed: () => _showComingSoon(s.isZh ? '搜索' : 'Search'),
+              onPressed: () => context.push('/search'),
               icon: const Icon(Icons.search, size: 21),
             ),
             IconButton(
