@@ -923,3 +923,69 @@ PR #2 当前是“可读取公开内容的首页 Feed 基础”，不是完整�
 ### 33.2 数据库迁移历史缺口复核
 
 再次读取 Supabase 生产迁移清单：当前共 34 条，最新为 `20261214002707 commerce_after_sales_exact_amount_rpc`。仓库各业务分支中能找到的 SQL 迁移仍只有 10 条，时间范围从 `20261214010100` 到 `20261214020400`；这些是生产当前迁移记录之后的支付/订单增量，并不包含生产已有的 34 条基础迁移源文件。main 及社交/消息基础分支没有 `supabase/migrations` 目录。不得将这 10 条增量误当成完整数据库基线，也不得仅凭迁移名称重建后直接部署。
+
+
+## 34. 2026-12-15 生产迁移清单与统一集成推进基线
+
+### 34.1 生产迁移清单（Supabase 实时只读读取）
+
+本轮再次从生产项目 `fjrqkucfylfxmsyvvfvq` 读取 migration history，确认共 **34 条**。以下为数据库返回的实际版本号和名称，属于当前生产已登记记录，不代表已恢复原始 SQL 文件：
+
+| Version | Migration |
+|---|---|
+| 20261212094144 | harden_post_visibility_policies |
+| 20261212094204 | optimize_rls_auth_uid_calls_part1 |
+| 20261212094210 | optimize_profile_rls_auth_uid_calls |
+| 20261212094245 | remove_unneeded_public_table_privileges |
+| 20261212095947 | harden_direct_conversation_functions |
+| 20261212100045 | isolate_security_definer_helpers |
+| 20261212101942 | add_missing_foreign_key_indexes |
+| 20261212101958 | harden_auth_profile_trigger_search_path |
+| 20261213061037 | allow_guest_read_public_post_comments |
+| 20261213061143 | enable_realtime_notifications |
+| 20261213062428 | restrict_avatar_bucket_object_listing |
+| 20261213062448 | allow_text_posts |
+| 20261213063126 | tighten_notification_follow_and_storage_permissions |
+| 20261213063216 | add_post_media_library |
+| 20261213063315 | generate_social_activity_notifications |
+| 20261213063342 | protect_post_counters_and_comment_thread_integrity |
+| 20261213063459 | add_public_profile_social_stats_rpc |
+| 20261213063543 | isolate_profile_stats_privileged_function |
+| 20261213065104 | add_content_reporting_and_moderation_foundation |
+| 20261213065334 | allow_users_to_read_own_moderation_actions |
+| 20261213105543 | harden_trigger_search_paths_and_moderation_fk_indexes |
+| 20261213153436 | add_secure_group_messaging_and_read_receipts |
+| 20261213155932 | commerce_catalog_cart_foundation |
+| 20261213160121 | commerce_cart_guest_privilege_hardening |
+| 20261213160159 | commerce_cart_stock_guard |
+| 20261213160302 | commerce_orders_payment_ledger_foundation |
+| 20261213160309 | commerce_order_rls_recursion_fix |
+| 20261213160411 | commerce_catalog_rls_policy_consolidation |
+| 20261213161513 | commerce_customer_addresses |
+| 20261213161547 | commerce_default_address_rpc |
+| 20261214002347 | commerce_after_sales_foundation |
+| 20261214002414 | commerce_after_sales_open_request_guard |
+| 20261214002425 | customer_refund_requests |
+| 20261214002707 | commerce_after_sales_exact_amount_rpc |
+
+### 34.2 本轮生产状态核对
+
+- public schema 当前可见业务表共 26 张，全部启用 RLS。
+- Security issues 当前有 1 项 warning：Supabase Auth 的 Leaked Password Protection 未启用。
+- Health issues 当前无 warning 及以上问题。
+- 本轮没有执行生产 DDL、DML、GRANT/REVOKE、Edge Function 部署或支付操作。
+- 生产 migration history 只提供版本号和名称；仍需从实际数据库 catalog 导出表结构、约束、索引、RLS policies、函数、触发器、类型和 Storage bucket 配置，形成可审计的 schema snapshot。该 snapshot 不能冒充原始 34 条迁移 SQL，也不能未经比对直接当作可重放 migration。
+
+### 34.3 集成策略调整
+
+- 不再新增平行功能 PR，优先消化现有依赖链。
+- #22 Shorts + Home、#23 Messages + Notifications 已有独立整合分支；此前 CI Analyze、Tests、Android Debug APK 均通过，但尚未完成双账户、真实设备和端到端验收。
+- #3/#4/#6 等原始分支与整合分支之间存在分叉时，保留原分支作为来源，不强推覆盖；先以文件差异和测试结果决定整合内容。
+- 不在没有显式审批的情况下合并 PR 到 main；统一集成候选分支可独立构建和验收。
+- 支付模块继续保持不发起真实扣款。真实支付开放前必须完成支付机构资质确认、Sandbox 支付、Webhook 签名与幂等、支付账本对账、退款闭环和异常恢复。
+
+### 34.4 当前阻塞项
+
+1. 生产数据库 schema snapshot 尚未完整导出并提交到仓库。
+2. 主仓库缺少生产早期 34 条迁移的原始 SQL，需继续从 Git 历史、其他分支或部署归档搜寻；找不到时，以经核验的当前 schema snapshot 建立新的迁移管理起点，并清楚标记其为 snapshot baseline。
+3. 统一集成候选尚未形成，PR #22/#23 尚未合并，核心模块跨页面验收未完成。
