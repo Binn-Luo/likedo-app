@@ -33,6 +33,32 @@ jobs:
         run: flutter analyze --no-fatal-infos
       - name: Run tests with coverage
         run: flutter test --coverage
+      - name: Preinstall Android NDK with download retries
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "sdkmanager not found under $SDK_ROOT"
+            exit 1
+          fi
+          NDK_VERSION="28.2.13676358"
+          NDK_DIR="$SDK_ROOT/ndk/$NDK_VERSION"
+          for attempt in 1 2 3; do
+            echo "Installing Android NDK $NDK_VERSION (attempt $attempt/3)"
+            if "$SDKMANAGER" --install "ndk;$NDK_VERSION" --channel=0; then
+              if [[ -f "$NDK_DIR/source.properties" ]]; then
+                cat "$NDK_DIR/source.properties"
+                exit 0
+              fi
+              echo "NDK install returned success but source.properties is missing."
+            fi
+            rm -rf "$NDK_DIR"
+            if [[ "$attempt" -lt 3 ]]; then sleep $((attempt * 10)); fi
+          done
+          echo "Android NDK installation failed after three attempts."
+          exit 1
       - name: Build Android debug APK
         run: flutter build apk --debug
       - name: Archive Android debug APK
