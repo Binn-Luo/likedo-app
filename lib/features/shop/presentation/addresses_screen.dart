@@ -14,9 +14,32 @@ class _AddressesScreenState extends State<AddressesScreen> {
   final _repository = AddressRepository();
   late Future<List<CustomerAddress>> _future;
   bool _busy = false;
+  String? _userId;
 
   @override
-  void initState() { super.initState(); _future = _repository.fetchAddresses(); }
+  void initState() {
+    super.initState();
+    _userId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_onAuthChanged);
+    _future = _repository.fetchAddresses();
+  }
+
+  void _onAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _userId) return;
+    _userId = nextUserId;
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _future = nextUserId == null ? Future.value([]) : _repository.fetchAddresses();
+    });
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_onAuthChanged);
+    super.dispose();
+  }
 
   Future<void> _reload() async {
     final next = _repository.fetchAddresses();
