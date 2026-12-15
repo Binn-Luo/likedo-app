@@ -115,16 +115,25 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   Future<void> _send() async {
+    final requestedUserId = AuthService.instance.currentUser?.id;
     final value = _composer.text.trim();
-    if (value.isEmpty || _sending) return;
+    if (requestedUserId == null || requestedUserId != _activeUserId ||
+        value.isEmpty || _sending) return;
     setState(() => _sending = true);
     try {
       await _repository.sendMessage(widget.conversationId, value);
+      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
       _composer.clear();
       await _load();
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppStrings.of(context).isZh ? '发送失败，请稍后重试。' : 'Message could not be sent. Try again.')));
-    } finally { if (mounted) setState(() => _sending = false); }
+      if (mounted && AuthService.instance.currentUser?.id == requestedUserId) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppStrings.of(context).isZh ? '发送失败，请稍后重试。' : 'Message could not be sent. Try again.')));
+      }
+    } finally {
+      if (mounted && AuthService.instance.currentUser?.id == requestedUserId) {
+        setState(() => _sending = false);
+      }
+    }
   }
 
   @override
