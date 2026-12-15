@@ -163,12 +163,14 @@ class _ProfileBodyState extends State<_ProfileBody> {
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, childAspectRatio: 1.05),
       itemBuilder: (_, index) => InkWell(
         onTap: () {
-          if (!_signedIn) {
+          // Language preferences are available to guests as well. Only
+          // account-specific destinations should require authentication.
+          if (index == 6 || index == 7) {
+            context.push('/settings');
+          } else if (!_signedIn) {
             requireSignIn(context, reason: 'profile');
           } else if (index == 0) {
             context.push('/orders');
-          } else if (index == 6 || index == 7) {
-            context.push('/settings');
           } else {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '${labels[index]}功能正在接入。' : '${labels[index]} is being connected.')));
           }
