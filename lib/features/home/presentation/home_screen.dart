@@ -802,6 +802,7 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
               : TextButton(
                   onPressed: _busy ? null : _toggleFollow,
                   style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.onSurface,
                     visualDensity: VisualDensity.compact,
                     minimumSize: const Size(48, 32),
                     padding: const EdgeInsets.symmetric(horizontal: 8),
