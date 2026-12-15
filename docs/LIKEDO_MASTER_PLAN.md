@@ -751,3 +751,62 @@ https://supabase.com/docs/guides/storage/buckets/fundamentals
 ### 结论与下一步
 
 代码层的登录回跳自动收起弹窗修复已通过当前 GitHub CI。生产 Auth redirect allowlist、邮件模板和真实设备邮箱确认流程仍未核实；登录注册不得标记为完整生产验收通过。下一步应先补充可隔离的 AuthDialog/认证状态测试，再使用专用测试账户完成 Android 与 iOS 邮箱回跳验收。
+
+
+## 30. 2026-12-15 开发状态续核（GitHub / Supabase 实际读取）
+
+本节为 2026-12-15 继续核查结果。仅记录可从当前 GitHub 与 Supabase 读取到的证据；没有合并 PR、修改数据库、部署函数或执行真实支付。
+
+### 30.1 核心客户端 PR 最新 head 与 CI
+
+| PR | 模块 | 当前 head SHA | 最新可查 Actions 结果 | 触发事件 | 状态 |
+|---:|---|---|---|---|---|
+| #1 | Auth / Safety | `d1ff266f41c63104ce5a533cf091cc11e429a3bc` | run 49349515573 success | pull_request | Analyze、Test、Android Debug APK、artifact upload 均成功 |
+| #2 | Home Feed | `5758da38fb1c142a685121a3c04e3e11b962cfcf` | run 49310149052 success | push | Analyze、Test、Android Debug APK 均成功 |
+| #3 | Shorts | `cfbce8f7d16b7a9c3251ea013cc77b638823e96a` | run 49314139224 success | push | CI 成功 |
+| #4 | Create / Publish | `ce723ceb55a9d4342a2253424a10904f40ed5dc2` | run 49123023529 success；后续 run 49123163463 cancelled | push | 有成功构建；取消 run 不作为失败或成功验收 |
+| #5 | Messages / Notifications | `1a03c9d6209be1b5fc53579d181cc111baa835aa` | run 49315060756 success | push | CI 成功 |
+| #6 | Direct / Group Messaging | `6ce8256bac70c58a985032f917cb4cdee0c3989d` | run 49337517395 success | push | CI 成功 |
+| #7 | Profile | `0f42e6ec19efdf4c6204a03fc14674baf02e228a` | run 49343321836 success | push | CI 成功 |
+| #8 | Commerce Catalog / Cart | `c3db3fc682743ff03fd16bc37c36d0c43bf09334` | run 49348270981 success | push | CI 成功 |
+
+以上 PR #1–#8 仍为 Draft/Open，且采用堆叠分支：#1 → #2 → #3 → #4 → #5 → #6 → #7 → #8。CI 成功不代表已合并；push 事件成功不应误写成 pull_request 检查。Android Debug APK 构建不代表 iOS 构建或真机验收。
+
+### 30.2 登录基础最新检查
+
+PR #1 的最新 head 已包含独立 AuthDialog widget tests 与 Settings guest test。Actions run 49349515573 的 Analyze、Run tests、Build Android debug APK、Upload Android debug APK 全部成功。测试覆盖关闭登录弹窗、无效邮箱校验、中文登录原因提示，以及游客设置页不显示退出登录入口。
+
+尚未完成专用账户的真实邮箱确认、Android/iOS Deep Link / PKCE 回跳、会话恢复与退出登录真机验收；生产 Auth Redirect URL allowlist 和邮件模板仍未通过当前连接器核实。
+
+### 30.3 首页 Feed 代码与数据库策略交叉核验
+
+PR #2 已新增 FeedPost、FeedRepository 和首页分页 UI。代码实现包括公开 posts/profile 联查、下拉刷新、分页、加载/错误/空状态、关注频道登录提示、直播频道筛选，以及对 private `post-media` bucket 创建短时 signed URL。推荐、附近和商城频道显示未接入提示，不伪装成已上线功能。
+
+本轮重新读取生产 `pg_policies`，确认：
+- anon 对 posts 的 SELECT 策略仅允许 `visibility='public'`。
+- authenticated 对 posts 的 SELECT 策略允许公开内容、本人内容，以及当前用户关注作者发布的 followers 内容。
+- anon 对 profiles 有读取策略；authenticated 可读取 profile。
+- follows 的 SELECT 策略仅授予 authenticated；用户只能以自己的 follower_id 创建/删除关注关系。
+- anon 与 authenticated 对 post-media 的 SELECT 策略均调用 `private.can_read_post_media(name)`；private bucket 仍保持 private。
+- post-media 的上传、更新、删除策略按对象路径第一段与 auth.uid() 匹配。
+
+因此 PR #2 的核心查询方向与当前 RLS / Storage 策略相符；这属于策略定义交叉核验，不等于已完成真实 anon、用户 A、用户 B 的 API 越权测试或 signed URL 端到端验收。
+
+### 30.4 Supabase 当前生产快照
+
+- 项目 `fjrqkucfylfxmsyvvfvq`（Likedo），区域 `ap-northeast-2`，状态 `ACTIVE_HEALTHY`，PostgreSQL 17.12。
+- migration history 当前返回 34 条已登记迁移。
+- public schema 当前返回 26 张表，全部显示 RLS enabled。
+- 当前只读行数快照：profiles 1 行、posts 4 行；不代表业务数据完整或内容质量验收。
+- 当前 Edge Functions：checkout-create-order v1 ACTIVE、checkout-cancel-order v1 ACTIVE、order-after-sales v4 ACTIVE、customer-request-refund v2 ACTIVE、seller-orders v2 ACTIVE；以上均 verify_jwt=true。
+- 退款与售后函数部署状态已核实，但未因此证明有效 JWT、跨账户隔离、真实售后流程或真实退款端到端测试通过。
+- Airwallex webhook adapter 仍仅在 PR #20 候选代码中，未部署；支付渠道资格、Sandbox 与真实扣款均未通过验收。
+
+### 30.5 当前执行门槛与下一步
+
+1. 不合并 PR #1–#8，直到对应代码审查、依赖链检查、最新 head CI 和 Android/iOS 真机验收完成。
+2. 继续审查 PR #2 首页数据映射、媒体访问和分页边界；以 anon、用户 A、用户 B 验证公开/关注者/私密内容隔离。
+3. 继续完成 Shorts、Create、Messages、Profile 的真实交互闭环，不以静态占位 UI 代替功能。
+4. 对登录回跳使用专用测试账户完成 Android/iOS 邮箱确认和退出登录验证。
+5. 商城支付继续保持不启用生产扣款；先完成渠道书面资格确认、Sandbox、金额币种/订单绑定和 Webhook 正反向测试。
+6. 所有生产数据库变更仍采用经审查的增量迁移；本次续核没有修改任何数据库对象或数据。
