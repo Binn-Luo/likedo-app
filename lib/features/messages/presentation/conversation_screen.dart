@@ -79,14 +79,25 @@ class _ConversationScreenState extends State<ConversationScreen> {
       if (mounted) setState(() { _messages = []; _loading = false; _error = null; });
       return;
     }
+    final requestedUserId = AuthService.instance.currentUser?.id;
+    if (requestedUserId == null) {
+      if (mounted) setState(() { _messages = []; _loading = false; _error = null; });
+      return;
+    }
     try {
       final rows = await _repository.fetchMessages(widget.conversationId);
-      if (!mounted || !AuthService.instance.isSignedIn) return;
+      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _messages = rows; _loading = false; _error = null; });
-      if (markRead || rows.isNotEmpty) await _repository.markConversationRead(widget.conversationId);
-      if (mounted && _scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      if (markRead || rows.isNotEmpty) {
+        if (AuthService.instance.currentUser?.id == requestedUserId) {
+          await _repository.markConversationRead(widget.conversationId);
+        }
+      }
+      if (mounted && AuthService.instance.currentUser?.id == requestedUserId && _scroll.hasClients) {
+        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      }
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '消息加载失败，请检查网络后重试。' : 'Could not load messages. Check your connection and retry.'; });
     }
   }
