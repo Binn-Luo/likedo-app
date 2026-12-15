@@ -279,6 +279,7 @@ class _NotificationsTabState extends State<_NotificationsTab> {
       setState(() {
         _notifications = [];
         _loading = currentUserId != null;
+        _busy = false;
         _error = null;
       });
     }
