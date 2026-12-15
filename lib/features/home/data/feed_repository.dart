@@ -158,9 +158,10 @@ class FeedRepository {
     }
 
     final client = Supabase.instance.client;
-    final escaped = term.replaceAll(r'\\', r'\\\\')
-        .replaceAll('%', r'\\%')
-        .replaceAll('_', r'\\_');
+    final escaped = term
+        .replaceAll('\\', '\\\\')
+        .replaceAll('%', '\\%')
+        .replaceAll('_', '\\_');
     final pattern = '%$escaped%';
 
     final resultSets = await Future.wait([
