@@ -15,11 +15,31 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
   final _repository = SellerOrderRepository();
   late Future<List<Map<String, dynamic>>> _future;
   final Set<String> _busy = {};
+  String? _userId;
 
   @override
   void initState() {
     super.initState();
+    _userId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_onAuthChanged);
     _future = _repository.fetchMine();
+  }
+
+  void _onAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _userId) return;
+    _userId = nextUserId;
+    if (!mounted) return;
+    setState(() {
+      _busy.clear();
+      _future = nextUserId == null ? Future.value([]) : _repository.fetchMine();
+    });
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_onAuthChanged);
+    super.dispose();
   }
 
   Future<void> _reload() async {
