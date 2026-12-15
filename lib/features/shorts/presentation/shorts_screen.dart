@@ -168,6 +168,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AuthService.instance.addListener(_handleAuthStateChanged);
     _appIsResumed =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _likeCount = widget.post.likeCount;
@@ -184,14 +185,38 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     }
   }
 
+  void _handleAuthStateChanged() {
+    if (!mounted) return;
+
+    if (!AuthService.instance.isSignedIn) {
+      setState(() {
+        _isLiked = false;
+        _isBookmarked = false;
+      });
+      return;
+    }
+
+    _loadEngagementState();
+  }
+
   Future<void> _loadEngagementState() async {
-    if (!AuthService.instance.isSignedIn) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) {
+      if (mounted) {
+        setState(() {
+          _isLiked = false;
+          _isBookmarked = false;
+        });
+      }
+      return;
+    }
+
     try {
       final results = await Future.wait([
         _repository.hasLiked(widget.post.id),
         _repository.hasBookmarked(widget.post.id),
       ]);
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       setState(() {
         _isLiked = results[0];
         _isBookmarked = results[1];
@@ -245,6 +270,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_handleAuthStateChanged);
     WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     super.dispose();
