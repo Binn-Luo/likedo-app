@@ -305,10 +305,13 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
   Future<void> _toggleLike() async {
     if (_interactionBusy || !await _ensureSignedIn('like')) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
+
     setState(() => _interactionBusy = true);
     try {
       final liked = await _repository.toggleLike(widget.post.id);
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       setState(() {
         _isLiked = liked;
         _likeCount = (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31).toInt();
@@ -322,10 +325,13 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
   Future<void> _toggleBookmark() async {
     if (_interactionBusy || !await _ensureSignedIn('bookmark')) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
+
     setState(() => _interactionBusy = true);
     try {
       final bookmarked = await _repository.toggleBookmark(widget.post.id);
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       setState(() => _isBookmarked = bookmarked);
     } catch (_) {
       _showActionError();
