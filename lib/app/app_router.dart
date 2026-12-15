@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/home/presentation/home_screen.dart';
+import '../features/home/presentation/search_screen.dart';
 import '../features/shorts/presentation/shorts_screen.dart';
 import '../features/create/presentation/create_screen.dart';
 import '../features/messages/presentation/messages_screen.dart';
@@ -134,6 +135,11 @@ final appRouter = GoRouter(
           builder: (context, state) => const CheckoutScreen(),
         ),
       ],
+    ),
+    GoRoute(
+      path: '/search',
+      parentNavigatorKey: _rootNavigatorKey,
+      builder: (context, state) => const SearchScreen(),
     ),
     GoRoute(
       path: '/settings',
