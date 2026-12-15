@@ -153,6 +153,24 @@ jobs:
         with:
           name: likedo-android-debug-${{ github.sha }}
           path: artifacts
+      - name: Reclaim runner disk space for Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Disk space before cleanup:"
+          df -h /
+          # This job only installs and launches an already-built APK. These
+          # preinstalled toolchains are unrelated to Android emulator runtime.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          rm -rf "$SDK_ROOT/ndk" "$SDK_ROOT/cmake" "$SDK_ROOT/sources" "$SDK_ROOT/docs"
+          echo "Disk space after cleanup:"
+          df -h /
+          AVAILABLE_KB="$(df -Pk / | awk 'NR==2 {print $4}')"
+          if [[ "$AVAILABLE_KB" -lt 9000000 ]]; then
+            echo "Insufficient free disk space for emulator userdata: ${AVAILABLE_KB} KB"
+            exit 1
+          fi
       - name: Boot Android emulator and launch LikeDo
         uses: reactivecircus/android-emulator-runner@v2
         with:
