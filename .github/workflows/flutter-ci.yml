@@ -46,7 +46,7 @@ jobs:
   android-emulator-smoke:
     name: Android emulator launch smoke test
     needs: validate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - name: Download debug APK
@@ -57,12 +57,18 @@ jobs:
       - name: Boot Android emulator and launch LikeDo
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 34
+          target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_2
+          cores: 2
+          ram-size: 2048M
           disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           script: |
             mkdir -p test-output
+            adb devices -l
             adb install -r artifacts/app-debug.apk
             adb logcat -c
             adb shell am force-stop com.example.likedo
