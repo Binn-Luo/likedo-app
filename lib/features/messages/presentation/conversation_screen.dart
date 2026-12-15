@@ -27,10 +27,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _loading = true;
   bool _sending = false;
   String? _error;
+  String? _activeUserId;
 
   @override
   void initState() {
     super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
     AuthService.instance.addListener(_handleAuthChanged);
     if (AuthService.instance.isSignedIn) {
       _load();
@@ -42,18 +44,28 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   void _handleAuthChanged() {
     if (!mounted) return;
-    if (AuthService.instance.isSignedIn) {
-      _subscribe();
-      _load();
-    } else {
+    final currentUserId = AuthService.instance.currentUser?.id;
+    final accountChanged = currentUserId != _activeUserId;
+    if (accountChanged) {
+      _activeUserId = currentUserId;
       final channel = _channel;
       _channel = null;
       if (channel != null && AuthService.instance.isConfigured) {
         unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
       }
-      // Do not carry a private draft across account sign-out or account changes.
+      // Never display one account's private conversation data to another account.
       _composer.clear();
       _sending = false;
+      setState(() {
+        _messages = [];
+        _loading = currentUserId != null;
+        _error = null;
+      });
+    }
+    if (currentUserId != null) {
+      _subscribe();
+      _load();
+    } else if (!accountChanged) {
       setState(() {
         _messages = [];
         _loading = false;
