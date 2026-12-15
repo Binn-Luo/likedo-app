@@ -195,8 +195,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     if (post.contentType == 'video' ||
-                                        post.contentType == 'short_video' ||
-                                        post.mediaUrl?.isNotEmpty != true)
+                                        post.contentType == 'short_video')
                                       const SizedBox(
                                         width: 104,
                                         height: 84,
@@ -204,7 +203,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                           child: Icon(Icons.play_circle_outline, size: 36),
                                         ),
                                       )
-                                    else
+                                    else if (post.mediaUrl?.isNotEmpty == true)
                                       ClipRRect(
                                         borderRadius: BorderRadius.circular(8),
                                         child: Image.network(
