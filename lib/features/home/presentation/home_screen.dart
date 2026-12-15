@@ -7,6 +7,7 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/feed_post.dart';
 import '../data/feed_repository.dart';
+import '../../shorts/data/shorts_comment.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -466,7 +467,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Center(child: CircularProgressIndicator()),
             );
           }
-          return _FeedPostCard(post: _posts[index]);
+          return _InteractiveFeedPostCard(post: _posts[index], repository: _repository);
         },
       ),
     );
@@ -610,31 +611,7 @@ class _FeedPostCard extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(
-                  Icons.favorite_border,
-                  size: 17,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 5),
-                Text('${post.likeCount}'),
-                const SizedBox(width: 18),
-                Icon(
-                  Icons.mode_comment_outlined,
-                  size: 17,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 5),
-                Text('${post.commentCount}'),
-                const Spacer(),
-                Text(
-                  _contentTypeLabel(post.contentType),
-                  style: theme.textTheme.labelSmall,
-                ),
-              ],
-            ),
+
           ],
         ),
       ),
@@ -669,6 +646,366 @@ class _FeedPostCard extends StatelessWidget {
       default:
         return 'Post';
     }
+  }
+}
+
+
+class _InteractiveFeedPostCard extends StatefulWidget {
+  const _InteractiveFeedPostCard({required this.post, required this.repository});
+  final FeedPost post;
+  final FeedRepository repository;
+  @override
+  State<_InteractiveFeedPostCard> createState() => _InteractiveFeedPostCardState();
+}
+
+class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
+  bool _liked = false;
+  bool _bookmarked = false;
+  bool _busy = false;
+  late int _likeCount;
+  late int _commentCount;
+
+  @override
+  void initState() {
+    super.initState();
+    _likeCount = widget.post.likeCount;
+    _commentCount = widget.post.commentCount;
+    AuthService.instance.addListener(_handleAuthChanged);
+    _loadEngagement();
+  }
+
+  @override
+  void didUpdateWidget(covariant _InteractiveFeedPostCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.post.id != widget.post.id) {
+      _liked = false;
+      _bookmarked = false;
+      _likeCount = widget.post.likeCount;
+      _commentCount = widget.post.commentCount;
+      _loadEngagement();
+    }
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    super.dispose();
+  }
+
+  void _handleAuthChanged() {
+    if (!mounted) return;
+    setState(() {
+      _liked = false;
+      _bookmarked = false;
+    });
+    _loadEngagement();
+  }
+
+  Future<void> _loadEngagement() async {
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null || !AppConfig.supabaseConfigured) return;
+    try {
+      final results = await Future.wait([
+        widget.repository.hasLiked(widget.post.id),
+        widget.repository.hasBookmarked(widget.post.id),
+      ]);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      setState(() {
+        _liked = results[0];
+        _bookmarked = results[1];
+      });
+    } catch (_) {
+      // Engagement state must not prevent public feed browsing.
+    }
+  }
+
+  Future<bool> _ensureSignedIn(String reason) async {
+    if (AuthService.instance.isSignedIn) return true;
+    return requireSignIn(context, reason: reason);
+  }
+
+  void _showActionError() {
+    if (!mounted) return;
+    final isZh = AppStrings.of(context).isZh;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(isZh ? '操作失败，请稍后重试。' : 'Could not complete the action. Try again.')),
+    );
+  }
+
+  Future<void> _toggleLike() async {
+    if (_busy || !await _ensureSignedIn('like')) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
+    setState(() => _busy = true);
+    try {
+      final liked = await widget.repository.toggleLike(widget.post.id);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      setState(() {
+        _liked = liked;
+        _likeCount = (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31).toInt();
+      });
+    } catch (_) {
+      _showActionError();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleBookmark() async {
+    if (_busy || !await _ensureSignedIn('bookmark')) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
+    setState(() => _busy = true);
+    try {
+      final saved = await widget.repository.toggleBookmark(widget.post.id);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      setState(() => _bookmarked = saved);
+    } catch (_) {
+      _showActionError();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openComments() async {
+    final created = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (_) => _HomeCommentsSheet(postId: widget.post.id, repository: widget.repository),
+    );
+    if (created == true && mounted) setState(() => _commentCount += 1);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _FeedPostCard(post: widget.post),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+          child: Row(
+            children: [
+              _FeedEngagementButton(
+                icon: _liked ? Icons.favorite : Icons.favorite_border,
+                label: '$_likeCount',
+                color: _liked ? Colors.redAccent : theme.colorScheme.onSurfaceVariant,
+                onPressed: _busy ? null : _toggleLike,
+              ),
+              const SizedBox(width: 22),
+              _FeedEngagementButton(
+                icon: Icons.mode_comment_outlined,
+                label: '$_commentCount',
+                onPressed: _openComments,
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: s.isZh ? '收藏' : 'Save',
+                visualDensity: VisualDensity.compact,
+                onPressed: _busy ? null : _toggleBookmark,
+                icon: Icon(
+                  _bookmarked ? Icons.bookmark : Icons.bookmark_border,
+                  color: _bookmarked ? Colors.amber.shade700 : theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              Text(s.isZh ? '收藏' : 'Save', style: theme.textTheme.labelSmall),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FeedEngagementButton extends StatelessWidget {
+  const _FeedEngagementButton({required this.icon, required this.label, required this.onPressed, this.color});
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 19, color: color ?? theme.colorScheme.onSurfaceVariant),
+            const SizedBox(width: 6),
+            Text(label, style: theme.textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeCommentsSheet extends StatefulWidget {
+  const _HomeCommentsSheet({required this.postId, required this.repository});
+  final String postId;
+  final FeedRepository repository;
+  @override
+  State<_HomeCommentsSheet> createState() => _HomeCommentsSheetState();
+}
+
+class _HomeCommentsSheetState extends State<_HomeCommentsSheet> {
+  final _controller = TextEditingController();
+  final _focusNode = FocusNode();
+  List<ShortsComment> _comments = [];
+  bool _loading = true;
+  bool _sending = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadComments();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadComments() async {
+    try {
+      final comments = await widget.repository.fetchShortsComments(widget.postId);
+      if (!mounted) return;
+      setState(() {
+        _comments = comments;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = AppStrings.of(context).isZh ? '评论暂时无法加载。' : 'Comments could not be loaded.';
+      });
+    }
+  }
+
+  Future<void> _sendComment() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _sending) return;
+    if (!AuthService.instance.isSignedIn) {
+      final allowed = await requireSignIn(context, reason: 'comment');
+      if (!allowed || !mounted) return;
+    }
+    setState(() => _sending = true);
+    try {
+      await widget.repository.addShortsComment(widget.postId, text);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.of(context).isZh ? '评论发送失败，请稍后重试。' : 'Comment could not be sent. Try again.')),
+      );
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isZh = AppStrings.of(context).isZh;
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 180),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: MediaQuery.sizeOf(context).height * 0.72,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(isZh ? '评论' : 'Comments', style: Theme.of(context).textTheme.titleMedium)),
+                    IconButton(onPressed: () => Navigator.of(context).pop(false), icon: const Icon(Icons.close)),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _error != null
+                        ? Center(child: Text(_error!))
+                        : _comments.isEmpty
+                            ? Center(child: Text(isZh ? '还没有评论，来发表第一条吧。' : 'No comments yet. Start the conversation.'))
+                            : ListView.separated(
+                                padding: const EdgeInsets.all(16),
+                                itemCount: _comments.length,
+                                separatorBuilder: (_, __) => const SizedBox(height: 16),
+                                itemBuilder: (context, index) {
+                                  final comment = _comments[index];
+                                  return Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 18,
+                                        backgroundImage: comment.avatarUrl == null ? null : NetworkImage(comment.avatarUrl!),
+                                        child: comment.avatarUrl == null ? const Icon(Icons.person_outline, size: 18) : null,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(comment.displayName.isEmpty ? '@\${comment.username}' : comment.displayName, style: Theme.of(context).textTheme.labelMedium),
+                                            const SizedBox(height: 4),
+                                            Text(comment.content),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                },
+                              ),
+              ),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        focusNode: _focusNode,
+                        minLines: 1,
+                        maxLines: 4,
+                        maxLength: 3000,
+                        decoration: InputDecoration(
+                          hintText: isZh ? '说点什么...' : 'Write a comment...',
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(22)),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          counterText: '',
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _sending ? null : _sendComment,
+                      icon: _sending ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
