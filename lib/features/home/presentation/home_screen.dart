@@ -629,24 +629,6 @@ class _FeedPostCard extends StatelessWidget {
     return '${local.month}/${local.day}';
   }
 
-  String _contentTypeLabel(String type) {
-    switch (type) {
-      case 'short_video':
-        return 'Shorts';
-      case 'image_text':
-        return '图文';
-      case 'live':
-        return 'LIVE';
-      case 'collection':
-        return '合集';
-      case 'product':
-        return '商品';
-      case 'video':
-        return 'Video';
-      default:
-        return 'Post';
-    }
-  }
 }
 
 
@@ -962,7 +944,7 @@ class _HomeCommentsSheetState extends State<_HomeCommentsSheet> {
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Text(comment.displayName.isEmpty ? '@\${comment.username}' : comment.displayName, style: Theme.of(context).textTheme.labelMedium),
+                                            Text(comment.displayName.isEmpty ? '@${comment.username}' : comment.displayName, style: Theme.of(context).textTheme.labelMedium),
                                             const SizedBox(height: 4),
                                             Text(comment.content),
                                           ],
