@@ -906,3 +906,15 @@ PR #2 当前是“可读取公开内容的首页 Feed 基础”，不是完整�
 - Messages + Notifications：建立整合 PR #23（`integration/messages-notifications-20261215`），以最新消息/通知基础分支为基线，整合私聊、群聊模型、会话仓库、会话页面和测试；保留互动通知 Tab。当前 PR mergeable=true。验证提交：`77ad5be57a69c2f7028ae5a20f522f5ab077958f`；Flutter CI run `49482655656` 已排队。
 
 注意：PR #22/#23 均为 Draft、未合并。GitHub 当前报告无合并冲突，但仍须等待 Analyze、Tests、Android Debug APK CI 结果；CI 通过也不等于真机验收。原 PR #3/#6 保留，不做强推或覆盖。下一步根据 CI 结果修复实际失败，再审查迁移历史缺口。
+
+
+### 33.1 Supabase 生产环境只读核验（消息与 Shorts 依赖）
+
+本轮只执行只读 catalog 查询，未执行任何 DDL、DML、GRANT、REVOKE 或函数部署：
+
+- 消息 RPC 已存在：`public.find_or_create_direct_conversation(uuid)`、`public.create_group_conversation(uuid[], text)`、`public.mark_conversation_read(uuid)`；对应内部实现位于 `private` schema。
+- 三个内部函数均为 SECURITY DEFINER、空 search_path，并在函数体中验证 `auth.uid()`；群聊限制 2–50 人，私聊禁止给自己发消息，已读操作验证会话成员身份。
+- 上述 public RPC 对 authenticated 可执行；客户端消息仓库使用的 RPC 名称与参数键和数据库签名匹配。
+- `conversations`、`conversation_members`、`messages`、`notifications` 均启用 RLS；当前策略包括会话成员读取、成员发送本人消息、通知接收者读取及更新。
+- Shorts 依赖表 `posts`、`post_likes`、`bookmarks`、`comments`、`follows` 均启用 RLS；匿名用户可读取公开帖子与公开帖子评论，互动写入策略限定 authenticated 用户。
+- 以上只证明数据库对象、策略和代码调用契约存在，不代表实时双账号、推送、播放性能或端到端设备验收已完成。
