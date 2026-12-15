@@ -83,6 +83,48 @@ class FeedRepository {
     }));
   }
 
+  Future<bool> hasFollowed(String authorId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    if (user.id == authorId) return false;
+    final row = await client
+        .from('follows')
+        .select('following_id')
+        .eq('follower_id', user.id)
+        .eq('following_id', authorId)
+        .maybeSingle();
+    return row != null;
+  }
+
+  Future<bool> toggleFollow(String authorId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    if (user.id == authorId) {
+      throw StateError('You cannot follow your own account.');
+    }
+    final existing = await client
+        .from('follows')
+        .select('following_id')
+        .eq('follower_id', user.id)
+        .eq('following_id', authorId)
+        .maybeSingle();
+
+    if (existing != null) {
+      await client
+          .from('follows')
+          .delete()
+          .eq('follower_id', user.id)
+          .eq('following_id', authorId);
+      return false;
+    }
+
+    await client.from('follows').insert({
+      'follower_id': user.id,
+      'following_id': authorId,
+    });
+    return true;
+  }
+
   Future<List<FeedPost>> fetchShortsPage({required int offset}) async {
     if (!AppConfig.supabaseConfigured) return [];
 
