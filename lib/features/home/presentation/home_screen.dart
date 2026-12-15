@@ -31,15 +31,31 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_handleScroll);
+    AuthService.instance.addListener(_handleAuthStateChanged);
     _loadPage(reset: true);
   }
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_handleAuthStateChanged);
     _scrollController
       ..removeListener(_handleScroll)
       ..dispose();
     super.dispose();
+  }
+
+  void _handleAuthStateChanged() {
+    if (!mounted || _channel != 2 || AuthService.instance.isSignedIn) return;
+
+    // Do not leave one account's personalized feed visible after sign-out.
+    _requestToken++;
+    setState(() {
+      _posts = [];
+      _loading = false;
+      _loadingMore = false;
+      _hasMore = false;
+      _error = null;
+    });
   }
 
   void _handleScroll() {
@@ -516,33 +532,56 @@ class _FeedPostCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(post.description!),
             ],
-            if (hasMedia && !isVideo) ...[
+            if (hasMedia) ...[
               const SizedBox(height: 12),
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
                 child: AspectRatio(
-                  aspectRatio: (isTextOnly || post.contentType == 'image_text') ? 4 / 3 : 16 / 9,
-                  child: Image.network(
-                    post.mediaUrl!,
-                    fit: BoxFit.cover,
-                    loadingBuilder: (context, child, progress) {
-                      if (progress == null) return child;
-                      return const ColoredBox(
-                        color: Color(0x11000000),
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    },
-                    errorBuilder: (_, __, ___) => const ColoredBox(
-                      color: Color(0x11000000),
-                      child: Center(
-                        child: Icon(Icons.broken_image_outlined, size: 38),
+                  aspectRatio: (isTextOnly || post.contentType == 'image_text')
+                      ? 4 / 3
+                      : 16 / 9,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Positioned.fill(
+                        child: Image.network(
+                          post.mediaUrl!,
+                          fit: BoxFit.cover,
+                          loadingBuilder: (context, child, progress) {
+                            if (progress == null) return child;
+                            return const ColoredBox(
+                              color: Color(0x11000000),
+                              child: Center(child: CircularProgressIndicator()),
+                            );
+                          },
+                          errorBuilder: (_, __, ___) => const ColoredBox(
+                            color: Color(0x11000000),
+                            child: Center(
+                              child: Icon(Icons.broken_image_outlined, size: 38),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      if (isVideo)
+                        DecoratedBox(
+                          decoration: const BoxDecoration(
+                            color: Color(0x66000000),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Padding(
+                            padding: EdgeInsets.all(8),
+                            child: Icon(
+                              Icons.play_arrow_rounded,
+                              color: Colors.white,
+                              size: 38,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
-            ] else if (post.contentType == 'video' ||
-                post.contentType == 'short_video') ...[
+            ] else if (isVideo) ...[
               const SizedBox(height: 12),
               AspectRatio(
                 aspectRatio: 16 / 9,
