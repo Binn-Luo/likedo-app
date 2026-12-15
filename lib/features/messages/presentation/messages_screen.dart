@@ -158,13 +158,18 @@ class _ConversationsTabState extends State<_ConversationsTab> {
       if (mounted) setState(() { _items = []; _loading = false; _error = null; });
       return;
     }
+    final requestedUserId = AuthService.instance.currentUser?.id;
+    if (requestedUserId == null) {
+      if (mounted) setState(() { _items = []; _loading = false; _error = null; });
+      return;
+    }
     setState(() { _loading = true; _error = null; });
     try {
       final rows = await _repository.fetchConversations();
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _items = rows; _loading = false; });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '会话暂时无法加载。' : 'Conversations could not be loaded.'; });
     }
   }
@@ -271,13 +276,18 @@ class _NotificationsTabState extends State<_NotificationsTab> {
       if (mounted) setState(() { _notifications = []; _loading = false; _error = null; });
       return;
     }
+    final requestedUserId = AuthService.instance.currentUser?.id;
+    if (requestedUserId == null) {
+      if (mounted) setState(() { _notifications = []; _loading = false; _error = null; });
+      return;
+    }
     setState(() { _loading = true; _error = null; });
     try {
       final rows = await _repository.fetchNotifications();
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _notifications = rows; _loading = false; });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '通知暂时无法加载。' : 'Notifications could not be loaded.'; });
     }
   }
