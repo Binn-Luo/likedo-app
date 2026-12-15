@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../../../shared/widgets/auth_dialog.dart';
 import '../data/chat_models.dart';
 import '../data/messages_repository.dart';
 
@@ -28,10 +29,41 @@ class _ConversationScreenState extends State<ConversationScreen> {
   String? _error;
 
   @override
-  void initState() { super.initState(); _load(); _subscribe(); }
+  void initState() {
+    super.initState();
+    AuthService.instance.addListener(_handleAuthChanged);
+    if (AuthService.instance.isSignedIn) {
+      _load();
+      _subscribe();
+    } else {
+      _loading = false;
+    }
+  }
+
+  void _handleAuthChanged() {
+    if (!mounted) return;
+    if (AuthService.instance.isSignedIn) {
+      _subscribe();
+      _load();
+    } else {
+      final channel = _channel;
+      _channel = null;
+      if (channel != null && AuthService.instance.isConfigured) {
+        unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
+      }
+      // Do not carry a private draft across account sign-out or account changes.
+      _composer.clear();
+      _sending = false;
+      setState(() {
+        _messages = [];
+        _loading = false;
+        _error = null;
+      });
+    }
+  }
 
   void _subscribe() {
-    if (!AuthService.instance.isConfigured) return;
+    if (!AuthService.instance.isConfigured || !AuthService.instance.isSignedIn || _channel != null) return;
     _channel = Supabase.instance.client.channel('conversation:${widget.conversationId}')
       .onPostgresChanges(
         event: PostgresChangeEvent.insert,
@@ -43,9 +75,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   Future<void> _load({bool markRead = false}) async {
+    if (!AuthService.instance.isSignedIn) {
+      if (mounted) setState(() { _messages = []; _loading = false; _error = null; });
+      return;
+    }
     try {
       final rows = await _repository.fetchMessages(widget.conversationId);
-      if (!mounted) return;
+      if (!mounted || !AuthService.instance.isSignedIn) return;
       setState(() { _messages = rows; _loading = false; _error = null; });
       if (markRead || rows.isNotEmpty) await _repository.markConversationRead(widget.conversationId);
       if (mounted && _scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
@@ -70,6 +106,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
     _composer.dispose();
     _scroll.dispose();
     final channel = _channel;
@@ -86,7 +123,18 @@ class _ConversationScreenState extends State<ConversationScreen> {
         Text(widget.title),
         Text(widget.isGroup ? (isZh ? '群聊' : 'Group conversation') : (isZh ? '私信' : 'Direct message'), style: Theme.of(context).textTheme.labelSmall),
       ])),
-      body: Column(children: [
+      body: !AuthService.instance.isSignedIn
+          ? Center(child: Padding(
+              padding: const EdgeInsets.all(28),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.lock_outline, size: 40),
+                const SizedBox(height: 12),
+                Text(isZh ? '登录后继续查看这段对话' : 'Sign in to continue this conversation', textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                FilledButton(onPressed: () => requireSignIn(context, reason: 'messages'), child: Text(isZh ? '登录' : 'Sign in')),
+              ]),
+            ))
+          : Column(children: [
         Expanded(child: _loading ? const Center(child: CircularProgressIndicator())
           : _error != null && _messages.isEmpty
               ? Center(
