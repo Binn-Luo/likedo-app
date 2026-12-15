@@ -16,18 +16,47 @@ class _CartScreenState extends State<CartScreen> {
   final _repository = ShopRepository();
   List<ShopCartItem> _items = [];
   bool _loading = true;
+  String? _userId;
+  int _loadGeneration = 0;
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _userId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_onAuthChanged);
+    _load();
+  }
+
+  void _onAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _userId) return;
+    _userId = nextUserId;
+    if (!mounted) return;
+    setState(() => _items = []);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_onAuthChanged);
+    _loadGeneration++;
+    super.dispose();
+  }
 
   Future<void> _load() async {
-    if (!AuthService.instance.isSignedIn) { setState(() => _loading = false); return; }
+    final generation = ++_loadGeneration;
+    if (!AuthService.instance.isSignedIn) {
+      if (mounted) setState(() { _items = []; _loading = false; });
+      return;
+    }
     setState(() => _loading = true);
     try {
       final items = await _repository.fetchCart();
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != _userId) return;
       setState(() { _items = items; _loading = false; });
-    } catch (_) { if (mounted) setState(() => _loading = false); }
+    } catch (_) {
+      if (mounted && generation == _loadGeneration) setState(() { _items = []; _loading = false; });
+    }
   }
 
   Future<void> _change(ShopCartItem item, int quantity) async {
