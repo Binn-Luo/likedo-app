@@ -50,10 +50,22 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Prepare Android emulator with bounded userdata
+        shell: bash
         run: |
-          yes | sdkmanager --licenses > /dev/null
-          sdkmanager --install 'platform-tools' 'platforms;android-34' 'emulator' 'system-images;android-34;google_apis;x86_64' --channel=0 > /dev/null
-          echo no | avdmanager create avd --force -n test --package 'system-images;android-34;google_apis;x86_64' --device 'pixel_2'
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          AVDMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name avdmanager -print -quit)"
+          if [[ -z "$SDKMANAGER" || -z "$AVDMANAGER" ]]; then
+            echo "Android command-line tools not found under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 4 -type f \( -name sdkmanager -o -name avdmanager \) -print || true
+            exit 1
+          fi
+          SDK_TOOLS_DIR="$(dirname "$SDKMANAGER")"
+          export PATH="$SDK_ROOT/platform-tools:$SDK_TOOLS_DIR:$PATH"
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          "$SDKMANAGER" --install 'platform-tools' 'platforms;android-34' 'emulator' 'system-images;android-34;google_apis;x86_64' --channel=0 > /dev/null
+          echo no | "$AVDMANAGER" create avd --force -n test --package 'system-images;android-34;google_apis;x86_64' --device 'pixel_2'
           printf '\ndisk.dataPartition.size=2048M\nhw.cpu.ncore=2\nhw.ramSize=2048M\n' >> "${HOME}/.android/avd/test.avd/config.ini"
           grep -E 'disk.dataPartition.size|hw.cpu.ncore|hw.ramSize' "${HOME}/.android/avd/test.avd/config.ini"
       - name: Download debug APK
