@@ -62,6 +62,56 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  Future<void> _openPost(FeedPost post) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (post.mediaUrl?.isNotEmpty == true) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    post.mediaUrl!,
+                    width: double.infinity,
+                    height: 220,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(
+                      height: 120,
+                      child: Center(child: Icon(Icons.broken_image_outlined)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (post.title.isNotEmpty)
+                Text(post.title, style: Theme.of(sheetContext).textTheme.titleLarge),
+              if (post.description?.isNotEmpty == true) ...[
+                const SizedBox(height: 8),
+                Text(post.description!),
+              ],
+              const SizedBox(height: 12),
+              Text(
+                '\${post.authorName} · @\${post.username}',
+                style: Theme.of(sheetContext).textTheme.bodySmall,
+              ),
+              Text(
+                _timeLabel(post.createdAt),
+                style: Theme.of(sheetContext).textTheme.labelSmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   String _timeLabel(DateTime value) {
     final date = value.toLocal();
     return '${date.year}/${date.month}/${date.day}';
@@ -137,9 +187,11 @@ class _SearchScreenState extends State<SearchScreen> {
                             final post = _results[index];
                             return Card(
                               clipBehavior: Clip.antiAlias,
-                              child: Padding(
-                                padding: const EdgeInsets.all(12),
-                                child: Row(
+                              child: InkWell(
+                                onTap: () => _openPost(post),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     if (post.mediaUrl?.isNotEmpty == true)
@@ -210,6 +262,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                       ),
                                     ),
                                   ],
+                                  ),
                                 ),
                               ),
                             );
