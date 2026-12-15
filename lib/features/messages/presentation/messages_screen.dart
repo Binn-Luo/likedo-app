@@ -122,10 +122,12 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   List<ConversationSummary> _items = [];
   bool _loading = true;
   String? _error;
+  String? _activeUserId;
 
   @override
   void initState() {
     super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
     AuthService.instance.addListener(_handleAuthChanged);
     if (AuthService.instance.isSignedIn) {
       _load();
@@ -142,7 +144,16 @@ class _ConversationsTabState extends State<_ConversationsTab> {
 
   void _handleAuthChanged() {
     if (!mounted) return;
-    if (AuthService.instance.isSignedIn) {
+    final currentUserId = AuthService.instance.currentUser?.id;
+    if (currentUserId != _activeUserId) {
+      _activeUserId = currentUserId;
+      setState(() {
+        _items = [];
+        _loading = currentUserId != null;
+        _error = null;
+      });
+    }
+    if (currentUserId != null) {
       _load();
     } else {
       setState(() {
@@ -240,10 +251,12 @@ class _NotificationsTabState extends State<_NotificationsTab> {
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  String? _activeUserId;
 
   @override
   void initState() {
     super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
     AuthService.instance.addListener(_handleAuthChanged);
     if (AuthService.instance.isSignedIn) {
       _load();
@@ -260,7 +273,16 @@ class _NotificationsTabState extends State<_NotificationsTab> {
 
   void _handleAuthChanged() {
     if (!mounted) return;
-    if (AuthService.instance.isSignedIn) {
+    final currentUserId = AuthService.instance.currentUser?.id;
+    if (currentUserId != _activeUserId) {
+      _activeUserId = currentUserId;
+      setState(() {
+        _notifications = [];
+        _loading = currentUserId != null;
+        _error = null;
+      });
+    }
+    if (currentUserId != null) {
       _load();
     } else {
       setState(() {
