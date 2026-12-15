@@ -88,7 +88,12 @@ jobs:
           fi
           SDK_TOOLS_DIR="$(dirname "$SDKMANAGER")"
           export PATH="$SDK_ROOT/platform-tools:$SDK_TOOLS_DIR:$PATH"
+          # sdkmanager exits after accepting the available licenses, which can
+          # close the producer side of the yes pipe early. Keep pipefail for the
+          # rest of this script, but use the final command's status here.
+          set +o pipefail
           yes | "$SDKMANAGER" --licenses > /dev/null
+          set -o pipefail
           "$SDKMANAGER" --install 'platform-tools' 'platforms;android-34' 'emulator' 'system-images;android-34;google_apis;x86_64' --channel=0 > /dev/null
           echo no | "$AVDMANAGER" create avd --force -n test --package 'system-images;android-34;google_apis;x86_64' --device 'pixel_2'
           printf '\ndisk.dataPartition.size=2048M\nhw.cpu.ncore=2\nhw.ramSize=2048M\n' >> "${HOME}/.android/avd/test.avd/config.ini"
