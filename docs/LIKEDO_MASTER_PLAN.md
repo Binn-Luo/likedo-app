@@ -997,3 +997,26 @@ PR #2 当前是“可读取公开内容的首页 Feed 基础”，不是完整�
 - 文件包含 26 张 public 业务表的列定义、155 项约束、97 项索引、63 条 RLS policy、24 个 public/private 函数定义、9 条触发器记录、3 个 Storage bucket 元数据项，以及 378 条 public 表权限记录。
 - Snapshot commit：`adf5bfb385b30be968651fc685c01d5ffdec7460`。
 - 该文件是当前生产结构的只读证据快照，不含业务行数据，不是可直接执行的 SQL migration；后续需在独立空白 Supabase 环境验证可重建性，并逐项对比函数依赖、Storage policy、Realtime publication、默认 ACL 和项目配置。
+
+
+## 35. 统一候选版本工程化改进（2026-12-15）
+
+### 35.1 自动化构建交付
+- Flutter CI 已增加 `integration/**` 分支 push 触发和手动触发入口。
+- 自动化测试改为 `flutter test --coverage`，保留覆盖率输出供后续质量门槛评估。
+- Android Debug APK 构建成功后，使用 GitHub Actions Artifact 归档，保留 14 天；未完成本次运行前不宣称已有新 APK 工件。
+- CI 最新改动提交：`d247d25225eb37ee08f2199600fd0682fa2556fb`；后续 Home 修复提交：`66369548f30c261ca3181e5cb286193372cfcff5`。
+- 最新候选 CI run：`49489652344`，截至本节记录时处于运行中；Analyze、测试、APK 构建和工件归档均须以该 SHA 的最终 job 结果为准。
+
+### 35.2 Home 导航行为修正
+- 首页「商城」频道现在导航到既有商城目录路由 `/shop`，不再停留在“商城正在接入”的提示页面。
+- 游客点击「关注」频道时，先展示可关闭登录弹窗；关闭后继续留在首页，登录成功后再加载关注内容。
+- 未修改数据库、RLS、Storage 或生产支付配置。
+- 代码提交：`66369548f30c261ca3181e5cb286193372cfcff5`。
+- 该修正仍需通过最新 CI，并进行真实导航/游客登录流程验收。
+
+### 35.3 当前质量缺口
+- 当前自动化测试文件覆盖 feed model、shorts comment、messages model/notification、shop model/repository 和货币格式；认证路由、Create 发布、Profile 状态、购物车到结账的端到端覆盖仍不足。
+- 首页投屏、搜索、扫码入口目前仍为功能提示，不能标记为已完成。
+- 推荐、附近、直播仍未形成完整业务闭环；首页明确展示未接入状态。
+- CI 的 Debug APK 是测试构建，不是签名发布包，也不代表 iOS/Android 真机验收。
