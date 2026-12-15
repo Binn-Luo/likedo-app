@@ -846,3 +846,53 @@ PR #2 已新增 FeedPost、FeedRepository 和首页分页 UI。代码实现包�
 ### 代码审查结论
 
 PR #2 当前是“可读取公开内容的首页 Feed 基础”，不是完整的社交首页闭环。其 CI 成功且主要 RLS 查询方向与当前策略相符；点赞、评论、关注、作者导航、实际视频播放、分类筛选与系统工具入口仍待实现和验收。
+
+
+## 32. 2026-12-15 第二轮续核：CI、分支与迁移源文件（只读核验）
+
+本节记录本轮重新读取到的 GitHub Actions、PR 元数据、Supabase migration history 与仓库目录结果。没有合并 PR，没有修改生产数据库、Auth 设置、Storage、Edge Functions 或支付状态。
+
+### 32.1 最新 CI 与制品
+
+| PR | head SHA | Actions run | 触发事件 | 结果 |
+|---:|---|---:|---|---|
+| #1 Auth / Safety | `d1ff266f41c63104ce5a533cf091cc11e429a3bc` | `49349515573` | pull_request | Analyze、Tests、Android Debug APK、artifact upload 全部 success |
+| #8 Commerce Catalog / Cart | `0381fa87c9df727dacb40171b1fa6d48fdea8103` | `49471876696` | push | Analyze、Tests、Android Debug APK、artifact upload 全部 success |
+
+- PR #1 制品：`likedo-android-debug-apk`，artifact ID `16790812113`，大小 87,361,136 bytes，GitHub 显示有效期至 2026-12-28。
+- PR #8 制品：`likedo-android-debug-apk`，artifact ID `16847982282`，大小 88,433,529 bytes，GitHub 显示有效期至 2026-12-22。
+- 两者均为 CI 生成的 Android Debug APK，不是签名 Release APK，也没有进行设备安装或真实设备验收。
+- PR #1、#8 仍为 Draft/Open/未合并；CI success 不代表进入 main。
+
+### 32.2 分支冲突与整合状态
+
+- PR #3 Shorts：base `work/home-feed-foundation`，head `work/shorts-player-foundation`；比较结果 `diverged`，head 相对 merge base 有 16 个提交，base 有 3 个提交未包含在 head；GitHub PR 元数据当前 `mergeable=false`。
+- PR #6 Direct / Group Messaging：base `work/messages-notifications-foundation`，head `work/direct-and-group-messaging`；比较结果 `diverged`，head 相对 merge base 有 12 个提交，base 有 2 个提交未包含在 head；GitHub PR 元数据当前 `mergeable=false`。
+- PR #21 主规划文档：与 main 的比较结果为 `ahead`、`behind_by=0`，刷新 PR 元数据后 `mergeable=true`；仍为 Draft/Open/未合并。
+- 本轮未强行合并或重写 #3、#6 的历史，避免覆盖共享数据层和消息逻辑。
+
+### 32.3 Supabase migration source-of-truth 缺口
+
+- 当前生产项目 migration history 返回 34 条已登记迁移，最后一条为 `20261214002707 commerce_after_sales_exact_amount_rpc`。
+- 仓库 main 分支没有 `supabase/` 目录。
+- `work/airwallex-webhook-verification` 分支的 `supabase/migrations/` 目录只有 10 个 SQL 文件，时间范围从 `20261214010100` 到 `20261214020400`；这 10 个文件属于后续 checkout / after-sales / payment 阶段。
+- 因此，生产 34 条 migration history 与仓库现有 10 个 SQL migration 文件不能一一对应；此前已经部署的基础 Auth、Feed、Messaging、Commerce catalog/cart 等迁移源文件没有在当前检查的主分支或该支付分支目录中找到。
+- 当前检查的 main 与 `work/airwallex-webhook-verification` 分支均未找到 `supabase/config.toml`。
+- Supabase migration list 只返回版本号和名称，不包含原始 SQL 正文。不能仅凭迁移名称重建历史 SQL，也不能把一份新建的空白 baseline 冒充原始迁移。
+
+**处理门槛：** 在任何新增生产 DDL、GRANT/REVOKE 或迁移部署之前，先从可信备份、原始开发环境、历史提交/分支或部署归档恢复并核对全部 34 条迁移的真实 SQL；逐项与生产 schema 对照后，再建立可重复的迁移基线。不得重新执行已经在生产运行过的迁移，也不得用猜测 SQL 填补缺失历史。
+
+### 32.4 本轮 Supabase Advisor
+
+- 当前项目状态：`ACTIVE_HEALTHY`，PostgreSQL 17.12。
+- Security Advisor 当前返回 1 条 warning：Leaked Password Protection Disabled。文档建议启用泄露密码检测；本轮没有更改 Auth 配置。
+- Performance Advisor 当前返回 0 条 warning 及以上级别 issue。
+- Advisor 当前无性能告警，不代表之前记录的表权限过宽、Storage 限制不足等人工审查项已自动修复；这些仍需独立核对，不能仅凭 Advisor 无告警结案。
+
+### 32.5 下一步执行顺序
+
+1. 先恢复 34 条生产迁移的真实 SQL 与配置来源，建立可复现的数据库迁移历史。
+2. 对 PR #3、#6 建立临时整合分支，按文件逐项解决冲突并重新跑最新 CI；不直接覆盖原功能分支。
+3. 复核 anon/authenticated 表级 ACL、默认权限、Storage 文件大小与 MIME 限制，再准备独立、可回滚的安全修复迁移；生产执行前仍需单独审批。
+4. 完成 Auth 邮箱回跳、Shorts 播放、双账户消息和商城下单的真实设备 / API 验收。
+5. 支付保持不扣款，直到支付机构资格、Sandbox 交易、Webhook、对账和退款闭环均通过验证。
