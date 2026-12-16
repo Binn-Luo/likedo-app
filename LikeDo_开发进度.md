@@ -1192,3 +1192,15 @@
 
 - 本轮仅检查生产 Edge Function 源码、生产数据库函数定义 / 约束 / 索引及候选分支 Flutter / SQL 文件；没有调用任何订单、物流或退款写接口，没有执行生产 DDL / DML，也没有部署函数。
 - 本轮未创建收费 Supabase 分支；未运行 Flutter Analyze / Tests / Build，未进行设备验收或支付服务商沙箱测试。
+
+
+## 2026-12-16：集成分支冗余文档清理
+- 删除重复产品规划副本 `docs/LIKEDO_MASTER_PLAN.md`，统一以根目录 `LikeDo_总产品规划与开发主文档_v1.0.md` 作为产品决定基准；详细进度以本文件为准，架构与交付审计以 `docs/ARCHITECTURE_AUDIT_2026-12-16.md` 为准。
+- 删除过期的 `docs/BUILD_PLAN.md`，其里程碑状态停留在早期骨架阶段，与当前代码模块不一致。
+- 删除失效的 `docs/LOCAL_INSTALL_NOTES.md`，该文件引用仓库中不存在的 `install_clean_on_mac.sh`，并包含当前远程协作流程不再使用的清空安装说明。
+- 删除重复摘要 `docs/PRODUCT_BASELINE.md`，产品决定已完整纳入唯一产品基准。
+- 更新 `README.md`，修正“空骨架”描述，明确当前候选版本、模块结构、生产部署边界和 CI 验证状态。
+- 静态检查了 51 个 `lib/**/*.dart` 文件的 import 关系；当前没有发现可仅凭无引用证据安全删除的 Dart 源文件。因此本轮不删除任何客户端功能代码或测试。
+- 未删除 Supabase 候选迁移、Edge Function 源码、Android/iOS 平台文件、测试文件或生产 Schema Snapshot。
+- 当前集成分支文件树由 262 项减少为 258 项（目录项计数包含文件与目录）；PR #24 仍 Draft / Open / 未合并，mergeable=false。
+- 本轮所有删除仅作用于 GitHub 集成分支，不触及用户 Mac 本地项目，也未改动生产 Supabase。
