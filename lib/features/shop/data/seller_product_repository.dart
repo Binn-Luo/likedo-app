@@ -39,10 +39,11 @@ class SellerProductVariant {
 class SellerProductRepository {
   SupabaseClient get _client => Supabase.instance.client;
   Future<List<SellerProduct>> fetchMine() async {
-    if (!AppConfig.supabaseConfigured || _client.auth.currentUser == null) return [];
+    final user = _client.auth.currentUser;
+    if (!AppConfig.supabaseConfigured || user == null) return [];
     final rows = await _client.from('products')
       .select('id,title,description,currency,price,stock_quantity,status,cover_image_url,category_id,image_urls')
-      .eq('seller_id', _client.auth.currentUser!.id)
+      .eq('seller_id', user.id)
       .order('created_at', ascending: false).limit(100);
     return rows.map(SellerProduct.fromMap).toList(growable: false);
   }
@@ -103,6 +104,14 @@ class SellerProductRepository {
   }
 
   Future<List<SellerProductVariant>> fetchVariants(String productId) async {
+    final user = _client.auth.currentUser;
+    if (user == null || !AppConfig.supabaseConfigured) return [];
+    final ownedProduct = await _client.from('products')
+        .select('id')
+        .eq('id', productId)
+        .eq('seller_id', user.id)
+        .maybeSingle();
+    if (ownedProduct == null || _client.auth.currentUser?.id != user.id) return [];
     final rows = await _client.from('product_variants')
       .select('id,product_id,title,sku,price,stock_quantity,is_active,product:products(currency)')
       .eq('product_id', productId).order('created_at');
@@ -110,6 +119,16 @@ class SellerProductRepository {
   }
 
   Future<void> saveVariant({String? id, required String productId, required String title, String? sku, num? price, required int stockQuantity, required bool isActive}) async {
+    final user = _client.auth.currentUser;
+    if (user == null) throw StateError('Sign in required');
+    final ownedProduct = await _client.from('products')
+        .select('id')
+        .eq('id', productId)
+        .eq('seller_id', user.id)
+        .maybeSingle();
+    if (ownedProduct == null || _client.auth.currentUser?.id != user.id) {
+      throw StateError('PRODUCT_NOT_OWNED');
+    }
     final values = {
       'title': title.trim(), 'sku': sku?.trim().isEmpty == true ? null : sku?.trim(),
       'price': price, 'stock_quantity': stockQuantity, 'is_active': isActive,
@@ -122,7 +141,18 @@ class SellerProductRepository {
   }
 
   Future<void> deleteVariant({required String id, required String productId}) async {
-    await _client.from('product_variants').delete().eq('id', id).eq('product_id', productId);
+    final user = _client.auth.currentUser;
+    if (user == null) throw StateError('Sign in required');
+    final ownedProduct = await _client.from('products')
+        .select('id')
+        .eq('id', productId)
+        .eq('seller_id', user.id)
+        .maybeSingle();
+    if (ownedProduct == null || _client.auth.currentUser?.id != user.id) {
+      throw StateError('PRODUCT_NOT_OWNED');
+    }
+    await _client.from('product_variants').delete()
+        .eq('id', id).eq('product_id', productId);
   }
 
   Future<void> setStatus(String id, String status) async {
