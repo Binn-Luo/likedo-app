@@ -12,6 +12,7 @@ class FeedPost {
     required this.username,
     required this.avatarUrl,
     required this.mediaUrl,
+    this.mediaUrls = const [],
   });
 
   final String id;
@@ -26,10 +27,12 @@ class FeedPost {
   final String username;
   final String? avatarUrl;
   final String? mediaUrl;
+  final List<String> mediaUrls;
 
   factory FeedPost.fromMap(
     Map<String, dynamic> map, {
     String? resolvedMediaUrl,
+    List<String> resolvedMediaUrls = const [],
   }) {
     final author = map['author'] is Map<String, dynamic>
         ? map['author'] as Map<String, dynamic>
@@ -51,6 +54,11 @@ class FeedPost {
       username: author['username'] as String? ?? '',
       avatarUrl: author['avatar_url'] as String?,
       mediaUrl: resolvedMediaUrl,
+      mediaUrls: List.unmodifiable(
+        resolvedMediaUrls.isEmpty && resolvedMediaUrl != null
+            ? [resolvedMediaUrl]
+            : resolvedMediaUrls,
+      ),
     );
   }
 }
