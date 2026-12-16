@@ -41,10 +41,11 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
   Future<void> _load() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final rows = await _repository.fetchEligiblePosts(_type);
       final existing = widget.collectionId == null
           ? null
           : await _repository.fetch(widget.collectionId!);
+      final loadType = existing?.collectionType ?? _type;
+      final rows = await _repository.fetchEligiblePosts(loadType);
       if (!mounted) return;
       setState(() {
         _available = rows;
