@@ -76,7 +76,7 @@ class _CartScreenState extends State<CartScreen> {
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       await _load();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       final zh = AppStrings.of(context).isZh;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(zh ? '更新购物车失败，请重试' : 'Could not update cart. Try again.'),
@@ -92,7 +92,7 @@ class _CartScreenState extends State<CartScreen> {
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       await _load();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       final zh = AppStrings.of(context).isZh;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(zh ? '移除商品失败，请重试' : 'Could not remove item. Try again.'),
