@@ -1040,7 +1040,7 @@
 
 - 生产 products 的 authenticated SELECT policy 目前只允许读取在售商品或卖家自己的商品。购物车客户端通过 products inner join 读取商品；当卖家下架商品后，买家虽然仍拥有 cart_items 行，但商品行会被 RLS 隐藏，inner join 可能使购物车项目无法显示，也就无法从界面正常移除。
 - 候选迁移 `20261216110000_allow_cart_owners_to_read_unavailable_products.sql` 为 products 增加“当前用户自己的购物车商品可读”条件，能解决父商品被隐藏的问题；该迁移未应用生产，必须先隔离验证。
-- 候选迁移尚未同步扩展 product_variants 的读取策略。商品下架或 SKU 停用后，买家购物车中的 SKU 详情仍可能被 variant RLS 隐藏；客户端会把缺失 SKU 识别为不可用并允许移除，但可能无法显示原规格名称。可在隔离环境验证后，考虑增加仅允许购物车所有者读取其 cart_items 所引用 SKU 的 SELECT 条件，保持其他买家数据隔离。
+- 已补充候选迁移：product_variants 的 authenticated SELECT policy 允许购物车所有者读取自己 cart_items 所引用的 SKU，即使商品已下架或该 SKU 已停用；其他买家仍不能读取非公开 SKU。该策略通过 cart_items 的 owner-scoped SELECT 关系判断，不读取其他用户购物车。迁移仍未应用生产，必须在隔离环境验证 RLS 递归 / 查询行为后再考虑上线。
 
 ### SKU 删除与订单历史
 
