@@ -32,8 +32,29 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   Future<void> _change(ShopCartItem item, int quantity) async {
-    await _repository.setQuantity(item.id, quantity);
-    await _load();
+    try {
+      await _repository.setQuantity(item.id, quantity);
+      await _load();
+    } catch (_) {
+      if (!mounted) return;
+      final zh = AppStrings.of(context).isZh;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(zh ? '更新购物车失败，请重试' : 'Could not update cart. Try again.'),
+      ));
+    }
+  }
+
+  Future<void> _remove(ShopCartItem item) async {
+    try {
+      await _repository.removeFromCart(item.id);
+      await _load();
+    } catch (_) {
+      if (!mounted) return;
+      final zh = AppStrings.of(context).isZh;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(zh ? '移除商品失败，请重试' : 'Could not remove item. Try again.'),
+      ));
+    }
   }
 
   @override
@@ -44,6 +65,7 @@ class _CartScreenState extends State<CartScreen> {
       totals.update(item.product.currency, (value) => value + item.unitPrice * item.quantity,
           ifAbsent: () => item.unitPrice * item.quantity);
     }
+    final hasUnavailableItems = _items.any((item) => item.variantUnavailable || item.quantity > item.stockQuantity);
     return Scaffold(
       appBar: AppBar(title: Text(s.isZh ? '购物车' : 'Shopping cart'), actions: [
         TextButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AddressesScreen())), icon: const Icon(Icons.location_on_outlined), label: Text(s.isZh ? '地址' : 'Addresses')),
@@ -69,10 +91,11 @@ class _CartScreenState extends State<CartScreen> {
                   if (item.variantSku != null && item.variantSku!.isNotEmpty) 'SKU ${item.variantSku}',
                   if (item.variantUnavailable) s.isZh ? '规格已下架，请移除' : 'SKU unavailable, remove it',
                 ].join(' · ')),
-                trailing: SizedBox(width: 116, child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                trailing: SizedBox(width: 150, child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                   IconButton(visualDensity: VisualDensity.compact, onPressed: () => _change(item, item.quantity - 1), icon: const Icon(Icons.remove_circle_outline)),
                   Text('${item.quantity}'),
                   IconButton(visualDensity: VisualDensity.compact, onPressed: item.quantity < item.stockQuantity ? () => _change(item, item.quantity + 1) : null, icon: const Icon(Icons.add_circle_outline)),
+                  IconButton(visualDensity: VisualDensity.compact, tooltip: s.isZh ? '移除' : 'Remove', onPressed: () => _remove(item), icon: const Icon(Icons.delete_outline)),
                 ])),
               );
             },
@@ -88,8 +111,13 @@ class _CartScreenState extends State<CartScreen> {
             ]),
           )),
           const SizedBox(height: 10),
+          if (hasUnavailableItems)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(s.isZh ? '部分商品或规格缺货，请调整数量或移除后再结算。' : 'Some items are unavailable or exceed stock. Adjust quantities or remove them before checkout.', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
           SizedBox(width: double.infinity, child: FilledButton(
-            onPressed: () => context.push('/shop/checkout'),
+            onPressed: hasUnavailableItems ? null : () => context.push('/shop/checkout'),
             child: Text(s.isZh ? '继续结算' : 'Continue to checkout'),
           )),
         ]),
