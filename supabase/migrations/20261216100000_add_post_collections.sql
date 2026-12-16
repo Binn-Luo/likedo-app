@@ -116,6 +116,7 @@ create policy "owners manage collection items"
   with check (
     exists (
       select 1 from public.post_collections c
+      join public.posts cp on cp.id = c.post_id
       join public.posts ip on ip.id = item_post_id
       where c.post_id = collection_id
         and c.owner_id = (select auth.uid())
