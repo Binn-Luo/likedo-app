@@ -321,16 +321,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       : Theme.of(context).colorScheme.onSurfaceVariant,
                                 ),
                               ),
-                              const SizedBox(height: 5),
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 160),
-                                height: 2,
-                                width: selected ? 18 : 0,
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.onSurface,
-                                  borderRadius: BorderRadius.circular(2),
-                                ),
-                              ),
+
                             ],
                           ),
                         ),
