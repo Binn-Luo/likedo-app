@@ -551,6 +551,17 @@ class _FeedPostCard extends StatelessWidget {
               const SizedBox(height: 6),
               Text(post.description!),
             ],
+            if (post.contentType == 'collection') ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => context.push('/collections/${post.id}'),
+                  icon: const Icon(Icons.collections_bookmark_outlined),
+                  label: Text(AppStrings.of(context).isZh ? '打开合集' : 'Open collection'),
+                ),
+              ),
+            ],
             if (hasMedia) ...[
               const SizedBox(height: 12),
               ClipRRect(
