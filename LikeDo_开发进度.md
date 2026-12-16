@@ -467,3 +467,15 @@
 - 最新代码提交为 `e318492c863f90bcce0b39c25d0cb35823673a12`；随后进度文档提交为 `69db8be6ecca48a9f252ca550bd3d311f52d69c6`。
 - PR #24 当前仍 open / Draft，GitHub 当前报告 mergeable=true；仍未合并。
 - 对应代码 CI run `49736101630` 的 validate job 失败且 steps=null，iOS 与 Android jobs skipped。未获得编译器输出，因此不能判断是否存在 Dart 编译错误，也不能报告测试通过。
+
+
+
+### 2026-12-16：密码恢复冷启动事件订阅修正与 Storage 复核
+
+- 复核 Supabase Flutter SDK 当前深链接实现：SDK 在 `Supabase.initialize()` 完成后异步处理启动时收到的 Auth 回调；应用应在初始化 Future 完成后立即订阅 `onAuthStateChange`。原实现直到 Flutter 首帧构建 GoRouter 时才惰性创建 AuthService，存在错过冷启动 `passwordRecovery` 事件的时序窗口。
+- 已在候选分支 `lib/main.dart` 中，于 `Supabase.initialize()` 完成后、`runApp()` 之前主动访问 `AuthService.instance`，确保恢复事件监听器提前注册。提交：`4302ccd7e984382074d6c7b388e320a64a2a884e`。该修复缩小并针对性解决订阅时序问题，但仍需 Android / iOS 冷启动邮件链接实机验证。
+- 生产 Storage 只读复查：`post-media` 当前仅有 2 个对象，Storage 元数据 MIME 均为 `image/png`，合计 118,272 bytes；`post_media` 表对应 2 行均为 image，但数据库 MIME / 文件大小字段为空。未发现现有视频对象，因此未来可在完整验证兼容性后对当前 bucket 设置服务器端允许类型；但还需确认 HEIC 与视频容器在客户端解码 / 播放链路中的实际支持，不能仅依据扩展名开放。
+- 生产 bucket 配置再次确认：`post-media` 为 private，文件大小限制与 MIME allow-list 均未设置；`product-media` 已设置 10 MiB 与 JPEG / PNG / WebP allow-list。当前没有可用的 Supabase Storage bucket 更新工具，因此没有直接改生产配置，也没有绕过迁移 / 部署审查。
+- Security Advisor 最新检查仍提示 Auth 泄露密码保护未开启；`moderation_review_queue` 无 RLS policy 的提示仍保留，该表此前已确认无 anon / authenticated 表权限，是服务端专用队列，不应为了消除提示开放客户端访问。
+- Performance Advisor 报告 42 个未使用索引。项目目前处于早期 / 低流量阶段，未使用不等于冗余；未删除索引，需结合查询计划、外键约束和未来负载再评估。
+- 本轮只修改候选分支客户端启动订阅时序并执行生产只读审计；未修改生产 Auth / Storage 配置、数据库结构、数据或 Edge Functions。PR #24 保持 Draft，未合并；本次提交尚未完成 Flutter Analyze / Tests / 构建验证。
