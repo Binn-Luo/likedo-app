@@ -385,3 +385,14 @@
 - 已在个人页“我的作品”区域之后增加登录态专属“退出登录”操作，包含二次确认、调用 Supabase Auth signOut 和失败提示。
 - 提交：`d0c62da99db690262d597d4d06ae569bd4658beb`。
 - 尚待 Flutter Analyze / widget test 与实际登录态设备验证；当前不宣称该改动已通过 CI。
+
+### 2026-12-16 追加：生产权限与支付迁移静态审查
+
+- 复核 Supabase Security Advisor 的 `moderation_review_queue` 无策略提示：该表确实启用 RLS 且无 policy，但当前表级权限仅授予 `postgres` 与 `service_role`，未授予 `anon` / `authenticated`。因此它是后台服务专用队列，不应为消除 Advisor 提示而开放客户端策略；保留现状并记录为预期的 service-only 设计。
+- 复核 `profiles`：匿名读取权限仅覆盖 id、username、display_name、avatar_url、bio、created_at、updated_at；表中没有 email、手机号等字段。匿名读取策略当前为全行可读，适用于公开资料展示；未来若增加隐私字段，应改为公开资料视图或列级授权，不要直接扩展匿名 SELECT。
+- 复核生产 public SECURITY DEFINER 函数的 ACL：订单创建 / 取消、退款申请、过期库存释放等敏感 RPC 的执行权限限制为 service_role（触发器函数仅 postgres）；未发现这些敏感 RPC 对 anon / authenticated 开放。相关函数仍需结合函数体和调用 Edge Function 持续审查。
+- 静态审查候选分支支付迁移：支付事件账本、支付意图及其关联表均启用 RLS，并撤销 public / anon / authenticated 表权限，仅授予 service_role；关键 RPC 显式撤销客户端 EXECUTE 权限。支付事件处理校验支付金额 / 币种与账本一致，并按 provider + event ID 幂等。
+- 定价引擎按订单地址、币种、卖家、税务分类匹配生效中的运费和税率；缺少配置时失败关闭，不填入臆测税费或运费。当前迁移尚未应用到生产，以上为源码审查结论，不是生产联调验收。
+- 发现支付接入仍处于基础设施阶段：`payment-intent-create` 只建立内部支付意图并返回 `payment_ready=false`；Webhook 与支付相关函数尚未部署生产，且真实支付服务商配置、密钥、商户开户与回调联调未完成。商城不能标记为已具备真实收款能力。
+- Security Advisor 的 `moderation_review_queue` 项属于无客户端策略的后台专用表提示；`auth_leaked_password_protection` 仍是实际待处理的 Auth 安全设置。未擅自修改生产 Auth 配置。
+- 本轮为只读生产权限检查与候选迁移源码审查；没有执行 DDL、部署函数、创建订单或触发支付。PR #24 继续保持 Draft / Open，未合并。
