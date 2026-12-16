@@ -346,7 +346,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           .single();
       postId = inserted['id'] as String;
 
-      if (objectPath != null && _media != null) {
+      if (objectPath != null) {
         await client.from('post_media').insert({
           'post_id': postId,
           'owner_id': currentUser.id,
