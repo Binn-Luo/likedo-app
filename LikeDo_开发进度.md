@@ -704,3 +704,8 @@
 - 对生产 Supabase 做只读 RLS 审计：products 的公开读取仅限 active 商品，authenticated 可读取自己的商品；product_variants 的 anon 读取仅限 active SKU，authenticated 可读取 active SKU 或本人商品的 SKU；SKU 新增、更新、删除策略均要求父商品 seller_id = auth.uid()；cart_items 的读取、更新、删除均按 user_id = auth.uid() 限定，插入和更新还验证商品状态及库存/SKU 可售状态。没有执行任何生产 DDL/DML 或权限变更。
 - 最新代码提交：`17fd611729e55d97bd53dbfac01b57acfffd00a7`、`703c1eedee597e2e12538aaa303c9b290e7672f7`。
 - CI 状态仍为失败且日志不可读取：最新可见 PR run #771 的 validate job failed，iOS/Android 后续任务 skipped；未获得任何可证实的 analyze/test/build 通过结果。PR #24 继续保持 Draft、未合并。
+
+
+- 商城数据仓库进一步收紧：购物车更新在查询阶段捕获用户 ID 后，更新 SQL 也显式追加 `user_id = captured_user_id`；卖家商品列表只读取一次当前用户；SKU 管理先核验父商品归属，客户端检查作为数据库 RLS 之外的纵深防护。
+- CI 可观测性改进：为依赖安装、Flutter analyze、测试、Android NDK 安装及 APK 构建保存日志，并在 validate job 成功或失败时尝试上传 diagnostics artifact。此改动是为解决当前 GitHub Actions 日志下载返回 BlobNotFound 的排障盲区，不代表 CI 已通过。
+- 相关提交：`17fd611729e55d97bd53dbfac01b57acfffd00a7`、`703c1eedee597e2e12538aaa303c9b290e7672f7`、`50efdf0c9e870ee17087fe70f6c882d4765c262e`、`f187cd5b9126e64fdcd1363d092952fd4ed07ed9`。
