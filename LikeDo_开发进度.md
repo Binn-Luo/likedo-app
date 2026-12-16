@@ -689,3 +689,8 @@
 - GitHub Flutter CI 曾对提交 `950f5eecb46981e40cdace32f8c82fa86ed3d82d` 报告 validate job failure；重跑后仍失败。该 run 的日志下载接口返回 BlobNotFound，无法确认失败发生于 analyze、test、NDK 还是 APK build 阶段，因此不臆测原因。新提交将触发后续 CI 检查。
 - 本轮未执行真实订单支付、退款、发货或生产数据库写入；PR #24 仍保持 Draft，未合并。
 - 代码提交：`47067ca88fbd04f66e4bda19d2ec67bdbd5a846f`、`058dd38917a49247e41e78cfa65f43e130ce186f`、`03c2fb6430a5d6e65fe35ee636a3dda2a55d945d`。
+
+
+- 商城操作链路继续补强：收货地址的编辑、保存、设为默认、删除均绑定发起时的用户身份；买家订单的取消、退款申请、售后申请增加身份复核；商品详情和商城列表的加入购物车操作在异步完成后复核当前账号，避免旧账号操作在新账号界面显示成功/失败提示。
+- 最新代码提交：`47067ca88fbd04f66e4bda19d2ec67bdbd5a846f`（地址）、`058dd38917a49247e41e78cfa65f43e130ce186f`（购物车提示）、`03c2fb6430a5d6e65fe35ee636a3dda2a55d945d`（订单操作）、`f32cefbbaaf59dba7c585f7f598d0465e9ad8101`（商品详情）、`e52b16c19ff40a761a5c3697c06e5e99a560c413`（商城列表）。
+- CI 复核：提交 `03c2fb6430a5d6e65fe35ee636a3dda2a55d945d` 的 Flutter CI validate job 再次失败，日志接口仍返回 BlobNotFound，job step 明细为空，当前无法判断具体失败步骤。不能据此认定本轮代码本身导致失败，也不能认定代码通过。待后续可访问的 CI 结果或本地 Flutter SDK 验证。
