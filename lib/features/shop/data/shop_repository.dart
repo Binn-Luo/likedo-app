@@ -137,7 +137,6 @@ class ShopRepository {
         .select('id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en),product_variants(id,title,sku,price,stock_quantity,is_active)')
         .eq('id', productId)
         .eq('status', 'active')
-        .eq('product_variants.is_active', true)
         .maybeSingle();
     return row == null ? null : ShopProduct.fromMap(row);
   }
