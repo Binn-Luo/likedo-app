@@ -750,3 +750,10 @@
 - 已在商家商品管理页顶部加入「订单管理」入口，在卖家订单页顶部加入「售后处理」入口；沿用既有路由和登录态，不新增数据库权限或服务端行为。
 - 修改文件：`lib/features/shop/presentation/seller_products_screen.dart`、`lib/features/shop/presentation/seller_orders_screen.dart`。
 - 本轮仅提交候选分支；尚未运行 Flutter Analyze / Tests / 设备验收。生产 Supabase 未作任何写操作，未触发真实发货或退款。
+
+
+## GitHub Actions 免费额度核实（2026-12-16）
+- 仓库元数据确认 `Binn-Luo/likedo-app` 当前为 Private 仓库，适用 GitHub Actions 私有仓库免费计算额度与存储配额规则；本轮没有访问到账单/用量明细，因此不能确认本月额度是否耗尽。
+- 最新候选分支 push run #795（run id `49751007104`）中，`validate` 与独立 `GitHub runner availability probe` 均以 failure 结束，GitHub 返回两个 job 的 `steps=null`、`logs_url=null`；日志下载返回 `BlobNotFound`，artifacts 为空。run #791 同样出现该现象。
+- 由于没有可用 job 日志、step 元数据或账单用量证据，当前不能把失败定性为超出免费额度，也不能排除额度/计费限制、Actions 服务/runner 调度或仓库设置因素。不得据此宣称 Flutter Analyze、Tests 或 APK 构建成功/失败。
+- 候选 workflow 与 main 的差异目前仅涉及 `.github/workflows/flutter-ci.yml`：候选分支增加了 runner-health 探针及 Flutter 命令诊断日志上传。main 相对共同基点的 8 个提交也只改动该 workflow；PR #24 仍因同一路径两侧均新增而报告 mergeable=false。尚未执行合并、强推或覆盖 main。
