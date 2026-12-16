@@ -141,10 +141,10 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
           'stock_quantity': int.parse(stock.text), 'cover_image_url': image.text.trim().isEmpty ? null : image.text.trim(),
           'category_id': categoryId,
         });
-        if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+        if (!mounted || AuthService.instance.currentUser?.id != userId) { for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); } return; }
         if (selectedImages.isNotEmpty) {
           final uploadedUrls = await _repo.uploadProductImages(productId: productId, files: selectedImages);
-          if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+          if (!mounted || AuthService.instance.currentUser?.id != userId) { for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); } return; }
           final allImageUrls = [...?product?.imageUrls, ...uploadedUrls];
           await _repo.saveImageUrls(
             productId: productId,
@@ -154,7 +154,7 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
                 : null,
           );
         }
-        if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+        if (!mounted || AuthService.instance.currentUser?.id != userId) { for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); } return; }
         await _reload();
       } catch (_) { if (mounted && AuthService.instance.currentUser?.id == userId) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '保存失败，请检查商品信息' : 'Could not save product'))); }
     }
