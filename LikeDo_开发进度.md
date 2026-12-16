@@ -198,7 +198,6 @@
 
 
 ### 本轮补充验收记录
-
 - 收货地址表权限已现场查询：RLS 开启；anon SELECT=false；authenticated SELECT / INSERT / UPDATE / DELETE=true。
 - 默认地址 RPC 的 `prosecdef=false`，即 SECURITY INVOKER；仅授予 authenticated 执行。
 - 商家商品管理基于既有 products RLS：SELECT 仅销售中目录或本人商品；INSERT / UPDATE 校验 seller_id 属于当前 auth.uid()。
@@ -398,7 +397,6 @@
 - 本轮为只读生产权限检查与候选迁移源码审查；没有执行 DDL、部署函数、创建订单或触发支付。PR #24 继续保持 Draft / Open，未合并。
 
 ### 2026-12-16 追加：生产商城 Edge Function 逐项复核
-
 - 生产 `checkout-create-order`：要求 Bearer token 并通过 Supabase Auth `getUser` 验证真实用户；RPC 参数中的 customer_id 来自已验证用户，不接受客户端指定买家身份；服务端创建订单并明确返回 `pricing_status=estimate_only`。
 - 生产 `checkout-cancel-order`：同样先验证 JWT，再以当前用户 ID 调用取消 RPC；数据库函数按订单 customer_id 锁定订单，并只允许取消尚未付款且库存预留未释放的订单。
 - 生产 `customer-request-refund`：JWT 验证后以当前用户 ID 调用退款申请 RPC；数据库再次校验订单、支付交易归属、支付已验证状态、币种及剩余可退款金额，并以幂等键防止重复申请。该接口只创建 `requested` 退款记录，Edge Function 明确返回 `provider_refund_started=false`，不代表已向支付渠道发起退款。
@@ -545,3 +543,13 @@
 
 - 后续边界修正：草稿编辑更新若记录已不存在或不属于当前用户，现在会明确报错；发布草稿会将已有媒体正确登记进 `post_media`，并区分新上传对象与草稿原对象，避免失败回滚时误删草稿媒体。媒体清理失败按非阻断清理处理。补充提交：`a2dbc27`、`288e499`、`64d93d9`、`47bfd91`。
 - 最新候选提交 `a2dbc270eeb29fd71899cf7ea97871b8ed00d7cc` 的 CI run `49739323412` 仍失败，`validate` job `steps=null`、无日志，iOS / Android job skipped。此结果不是代码测试失败的证据，也不是通过证据；当前无法实际执行 Flutter analyze / tests。
+
+
+### 2026-12-16：图文多图读取与首页轮播（候选，未部署）
+
+- 只读核验生产 `post_media`：现有字段包含 `sort_order`、`is_primary`、`object_path`、`media_type`；匿名 SELECT 仅允许关联公开帖子，authenticated SELECT 按公开、本人或关注关系可见策略控制。未修改生产 RLS 或 Storage。
+- 候选分支的 FeedRepository 现在按帖子 ID 批量读取 `post_media`，依 `sort_order` 排序并优先使用 `is_primary` 媒体；每个对象仍通过 private `post-media` bucket 创建短时签名 URL。旧帖子在没有 `post_media` 行时回退到原有 `thumbnail_url / media_url`。
+- FeedPost 新增有序 `mediaUrls`；首页图文卡片支持左右滑动多图、页码和圆点指示。Shorts 和搜索读取也复用相同媒体解析逻辑，视频仍以主媒体 URL 播放。
+- 新增 FeedPost 多图映射测试。相关提交：`8a23efb351248d98283fe0f3c2586bfc87826893`、`07252c33014e714f71cbd276d28eeef30e8dec27`、`e61c797e0f1c9d16e22b46d003e08464e4ddff92`、`c8b393873ef54b17ff6d38cb6b83db6cd384a9df`、`f7c11083d558882d5d668941745a98f725429285`、`0278a76acfd2e2d3fcc7f63dd5248a5a5b52dec3`。
+- 验证边界：GitHub 最近可读取的 Actions run `49740015117` 在 Runner steps 尚未生成时失败，`steps=null`，iOS / Android jobs skipped；这不是 Flutter 分析或测试结果。最新提交尚未获得有效 CI 结果；未在本地运行 Flutter。未创建测试帖子、未上传媒体、未修改生产数据库。
+- 尚未完成：Create 编辑器的多图选择 / 上传 / 草稿媒体集合持久化；当前 Create 草稿仍只保存单个媒体对象。该功能不能标记为多图发布已完成。
