@@ -592,7 +592,7 @@ class _FeedPostCard extends StatelessWidget {
                           children: [
                             Positioned.fill(
                               child: Image.network(
-                                previewUrl!,
+                                previewUrl,
                                 fit: BoxFit.cover,
                                 loadingBuilder: (context, child, progress) {
                                   if (progress == null) return child;
