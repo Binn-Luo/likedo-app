@@ -195,9 +195,6 @@ jobs:
           export ANDROID_USER_HOME="${HOME}/.android"
           export ANDROID_AVD_HOME="${ANDROID_USER_HOME}/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          # sdkmanager exits after accepting the available licenses, which can
-          # close the producer side of the yes pipe early. Keep pipefail for the
-          # rest of this script, but use the final command's status here.
           set +o pipefail
           yes | "$SDKMANAGER" --licenses > /dev/null
           set -o pipefail
@@ -235,8 +232,6 @@ jobs:
           set -euo pipefail
           echo "Disk space before cleanup:"
           df -h /
-          # This job only installs and launches an already-built APK. These
-          # preinstalled toolchains are unrelated to Android emulator runtime.
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           rm -rf "$SDK_ROOT/ndk" "$SDK_ROOT/cmake" "$SDK_ROOT/sources" "$SDK_ROOT/docs"
@@ -250,7 +245,6 @@ jobs:
       - name: Boot Android emulator and launch LikeDo
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          # GitHub-hosted Linux runners disable KVM; explicitly allow the emulator's TCG fallback.
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
@@ -271,15 +265,12 @@ jobs:
             adb logcat -c
             adb shell am force-stop com.example.likedo
             adb shell am start -n com.example.likedo/.MainActivity
-            sleep 25
+            sleep 75
             adb shell pidof com.example.likedo
             adb shell screencap -p /sdcard/likedo-home.png
             adb pull /sdcard/likedo-home.png test-output/likedo-home.png
-            adb logcat -d -t 5000 > test-output/logcat.txt
-            if grep -E "FATAL EXCEPTION|Process: com.example.likedo, PID:" test-output/logcat.txt; then
-              echo "LikeDo crashed during emulator launch."
-              exit 1
-            fi
+            adb logcat -d -t 8000 > test-output/logcat.txt
+            python3 -c 'import pathlib,sys; s=pathlib.Path("test-output/logcat.txt").read_text(errors="replace"); bad=("FATAL EXCEPTION" in s or "Process: com.example.likedo, PID:" in s); print("LikeDo fatal crash signature found." if bad else "No LikeDo fatal crash signature found."); sys.exit(1 if bad else 0)'
       - name: Archive emulator evidence
         if: always()
         uses: actions/upload-artifact@v4
