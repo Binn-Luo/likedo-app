@@ -1055,3 +1055,12 @@
 - **库存语义：** SKU 库存编辑已明确为可售库存（不含预留），现有扣减 / 返还逻辑与该语义一致；无规格商品提示需补齐。当前没有库存流水，不适合支持复杂仓库盘点与审计。
 - 本轮只读检查候选客户端 / SQL、生产 RLS、外键与函数定义；没有修改生产数据库、商品、SKU、购物车、订单或库存，没有部署 Edge Function，也没有执行真实结账。
 - 未创建收费 Supabase 分支。由于没有隔离数据库和生产样本，本轮不能声称并发库存、下架后购物车、SKU 删除或价格变更流程已通过集成测试；Flutter Analyze / Tests / Build 与设备验收仍未执行。
+
+
+### 本轮候选修正与 CI 状态（2026-12-16）
+
+- 候选分支已将无规格商品库存字段改为“可售库存（不含已预留订单）”，并补充中英文说明，明确待付款预留在取消 / 超时后返还，避免卖家把仓库实物总量误填为可售量。
+- 候选迁移 `20261216110000_allow_cart_owners_to_read_unavailable_products.sql` 已扩展 product_variants SELECT policy：购物车所有者可读取自己购物车引用的 SKU，即使商品已下架或 SKU 已停用；其他用户仍不能读取非公开 SKU。此迁移只更新候选代码，未应用生产，尚未经过隔离环境 RLS 测试。
+- 上述代码和文档变更已推送 PR #24。最新候选 head：`9e64cd3f300d4d0ac7229a6f941e4829efa35913`。
+- 最新 push Actions run #842（`49771259312`）中，`validate` 与独立 runner probe 均失败，GitHub jobs API 返回两者 steps 为空；Android emulator smoke test 与 iOS simulator build 均 skipped。该运行没有提供 Flutter Analyze / Tests / Build 的结果，不能归因为源码失败，也不能视为通过。
+- PR #24 仍为 Draft、未合并，GitHub 当前报告 `mergeable=false`。未执行合并、生产迁移或部署。
