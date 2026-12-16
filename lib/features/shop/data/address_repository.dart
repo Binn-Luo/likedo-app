@@ -38,10 +38,11 @@ class AddressRepository {
   SupabaseClient get _client => Supabase.instance.client;
 
   Future<List<CustomerAddress>> fetchAddresses() async {
-    if (!AppConfig.supabaseConfigured || _client.auth.currentUser == null) return [];
+    final user = _client.auth.currentUser;
+    if (!AppConfig.supabaseConfigured || user == null) return [];
     final rows = await _client.from('customer_addresses')
       .select('id,recipient_name,phone,country_code,state_region,city,district,address_line1,address_line2,postal_code,delivery_notes,is_default')
-      .eq('user_id', _client.auth.currentUser!.id)
+      .eq('user_id', user.id)
       .order('is_default', ascending: false).order('updated_at', ascending: false);
     return rows.map(CustomerAddress.fromMap).toList(growable: false);
   }
