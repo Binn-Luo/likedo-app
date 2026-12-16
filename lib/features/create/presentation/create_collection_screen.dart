@@ -70,6 +70,17 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
       setState(() => _error = s.isZh ? '一个合集最多 50 件作品。' : 'A collection can contain up to 50 posts.');
       return;
     }
+    final selectedPosts = _available.where((post) => _selected.contains(post.id));
+    final visibilityConflict = selectedPosts.any((post) =>
+        _visibility == 'public'
+            ? post.visibility != 'public'
+            : _visibility == 'followers' && post.visibility == 'private');
+    if (visibilityConflict) {
+      setState(() => _error = s.isZh
+          ? '合集中的作品可见范围不能比合集本身更严格。请调整作品或合集的可见范围。'
+          : 'An item cannot be more restricted than its collection. Adjust the item or collection visibility.');
+      return;
+    }
     setState(() { _saving = true; _error = null; });
     try {
       final id = await _repository.save(
