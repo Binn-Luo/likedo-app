@@ -450,3 +450,12 @@
 - 上传前检查文件可读取且非空；元数据中的 MIME 与文件大小复用同一轮校验结果。
 - 新增纯单元测试覆盖支持类型、通用 MIME 声明、未知格式和类型冲突。
 - 这属于客户端输入校验，不是安全边界；生产 Storage bucket 仍缺服务端文件大小 / MIME 限制，不能据此宣称上传安全策略已经闭环。未改动生产 Storage。
+
+
+### 2026-12-16：媒体上传限制与生产 Storage 复核
+
+- 客户端新增 45 MiB 上传上限，低于 Supabase 文档所述 Free 项目 50 MB 全局上限，避免客户端先上传后才收到全局大小拒绝；该值只是客户端预检。
+- 生产数据库只读核实：`post-media` 是私有 bucket，`file_size_limit` 与 `allowed_mime_types` 均为 NULL；现有 Storage RLS 的上传策略要求对象路径第一段等于当前 `auth.uid()`，访客只有公开媒体读取策略。
+- 当前 `post_media` 表有 2 条媒体记录，均为 `image` 类型，但 `mime_type` 与 `file_size_bytes` 均为空；没有其他 bucket 的记录。此次只读检查没有修改记录或对象。
+- Feed 目前通过固定 bucket `post-media` 生成签名 URL，因此不能只把媒体拆分到多个 bucket 而不同时改造 Feed、Shorts 和媒体元数据解析。下一步服务端限额应优先在现有私有 bucket 上落地，再评估分桶。
+- Supabase 官方文档明确支持 bucket 级 `fileSizeLimit` 与 `allowedMimeTypes`，并说明 bucket 限制不能高于项目全局限制；生产配置尚未更改。需要通过经过审查的迁移/部署流程实施，并在实施前确认项目全局限额。
