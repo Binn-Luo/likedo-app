@@ -743,3 +743,10 @@
 - 对 run #788 的失败任务执行了一次 GitHub 原生 rerun；重跑后 `runner-health` 与 `validate` 仍均在无 steps / 无日志的状态下失败，iOS/Android 后续任务跳过。当前不是可定位的 Flutter analyzer/test 错误；需待 Actions job 能正常启动并提供日志后再继续源码级 CI 修复。
 
 - 最新 head `139fdeb` 对应 CI run #791 再次失败：独立 runner-health 和 validate 两个 job 均无 steps 记录，iOS/Android job 跳过。该现象重复出现，当前无法通过现有 GitHub Actions 连接器取得底层日志；不应把失败归咎于具体 Dart/Flutter 文件。
+
+
+## 商家中心导航补齐（2026-12-16）
+- 代码审查发现：已登录商家进入商品管理页后，原先没有进入卖家订单列表的入口；进入卖家订单列表后，也没有进入卖家售后处理页的入口。路由本身已存在，属于页面导航缺口。
+- 已在商家商品管理页顶部加入「订单管理」入口，在卖家订单页顶部加入「售后处理」入口；沿用既有路由和登录态，不新增数据库权限或服务端行为。
+- 修改文件：`lib/features/shop/presentation/seller_products_screen.dart`、`lib/features/shop/presentation/seller_orders_screen.dart`。
+- 本轮仅提交候选分支；尚未运行 Flutter Analyze / Tests / 设备验收。生产 Supabase 未作任何写操作，未触发真实发货或退款。
