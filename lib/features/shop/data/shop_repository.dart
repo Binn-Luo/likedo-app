@@ -148,7 +148,7 @@ class ShopRepository {
   Future<List<ShopProduct>> searchProducts(String queryText) async {
     if (!AppConfig.supabaseConfigured || queryText.trim().isEmpty) return [];
     final rows = await _client.from('products')
-        .select('id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en)')
+        .select('id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en),product_variants(id,title,sku,price,stock_quantity,is_active)')
         .eq('status', 'active')
         .ilike('title', '%${queryText.trim()}%')
         .order('created_at', ascending: false)
