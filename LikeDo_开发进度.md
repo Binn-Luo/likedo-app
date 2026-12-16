@@ -493,9 +493,10 @@
 ### 2026-12-16：商城 SKU 可售状态一致性修正（候选分支）
 
 - 复核商品详情与购物车的 SKU 读取后，发现客户端此前没有读取 product_variants.is_active：商家停用某个 SKU 后，商品详情仍可能显示该规格；已加入购物车的停用 SKU 也可能仍显示旧库存，直到结账时才被服务端拒绝。
-- 已扩展 ShopProductVariant / ShopCartItem 映射，商品详情查询仅返回 active SKU；购物车查询读取 SKU 的 is_active，并将停用或缺失规格标记为不可购买、可用库存视为 0。
+- 已扩展 ShopProductVariant / ShopCartItem 映射；商品详情保留 SKU 的 is_active 状态并仅允许选择 active 且有库存的规格，避免将全部停用 SKU 误判为无规格商品；购物车查询读取 SKU 的 is_active，并将停用或缺失规格标记为不可购买、可用库存视为 0。
 - 新增单元测试覆盖停用 SKU 的购物车状态，并补充 active SKU 状态断言。
 - 代码提交：2447c9649bc31c60667900410df44dba2a528ef5、a868ae8555087ca0263b427c94c063077a03d65a、feb4b11be572613d0c792e0a10fd7ad876e47cf0。
 - 当前 PR #24 仍为 Draft / Open，未合并 main；最新候选 head 为 feb4b11be572613d0c792e0a10fd7ad876e47cf0。本轮尚未运行 Flutter Analyze / Tests，不能标记测试通过；生产 Supabase 未修改，未创建订单、扣款或退款。
 - 商城当前具备目录、分类、搜索、商品详情、SKU、购物车、地址、订单预留 / 报价、卖家商品与订单基础页面；但生产支付渠道未配置，税费 / 运费地区规则需完整配置，Airwallex 资格与沙盒端到端仍未完成。因此商城交易闭环仍未达到上线标准。
 - **CI 最新核验补充（2026-12-16）：** 提交 f273503361c43c3d2b945bbefa18723692983999 对应 Actions run 49737425523 / 49737420864；两个 validate job 均 failure，读取到的 steps 均为空，iOS / Android job 均 skipped。失败发生在 Runner 执行步骤之前，未得到 Flutter 编译或测试日志，不能据此判定代码通过或失败。
+- **后续边界修正：** 为避免商品所有 SKU 均停用时，过滤后的空列表被误当成“无规格商品”并回退到商品主库存，详情查询改为保留全部 SKU 状态；详情页只允许选择 active SKU，若商品有 SKU 但没有可售规格，加入购物车按钮保持禁用。补充 inactive SKU 状态映射测试。对应提交：7bfd5a29c1ce2247863d18ecceafb402a5318be2、03394fd6b5141accd493e34185a05cd2e26dea01、d131dcc66382168138780147a1f5ed68ef49e2af。
