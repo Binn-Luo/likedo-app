@@ -19,32 +19,57 @@ class CheckoutScreen extends StatefulWidget {
 class _CheckoutScreenState extends State<CheckoutScreen> {
   final _addresses = AddressRepository();
   final _orders = OrderRepository();
-  final _idempotencyKey = const Uuid().v4();
+  String _idempotencyKey = const Uuid().v4();
   List<CustomerAddress> _items = [];
   String? _selectedAddressId;
   List<Map<String, dynamic>>? _createdOrders;
   bool _loading = true;
   bool _submitting = false;
   String? _error;
+  int _requestGeneration = 0;
+  String? _activeUserId;
 
   @override
   void initState() {
     super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_handleAuthChanged);
     _loadAddresses();
   }
 
+  void _handleAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _activeUserId) return;
+    _activeUserId = nextUserId;
+    _requestGeneration++;
+    _idempotencyKey = const Uuid().v4();
+    if (!mounted) return;
+    setState(() {
+      _items = [];
+      _selectedAddressId = null;
+      _createdOrders = null;
+      _submitting = false;
+      _loading = nextUserId != null;
+      _error = null;
+    });
+    if (nextUserId != null) _loadAddresses();
+  }
+
   Future<void> _loadAddresses() async {
-    if (!AuthService.instance.isSignedIn) {
-      if (mounted) setState(() => _loading = false);
+    final userId = AuthService.instance.currentUser?.id;
+    final generation = ++_requestGeneration;
+    if (userId == null) {
+      if (mounted) setState(() { _items = []; _loading = false; });
       return;
     }
-    setState(() {
+    if (mounted) setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final rows = await _addresses.fetchAddresses();
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration ||
+          AuthService.instance.currentUser?.id != userId) return;
       setState(() {
         _items = rows;
         if (_selectedAddressId == null && rows.isNotEmpty) {
@@ -56,11 +81,19 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() {
+      if (mounted && generation == _requestGeneration &&
+          AuthService.instance.currentUser?.id == userId) setState(() {
         _loading = false;
         _error = AppStrings.of(context).isZh ? '收货地址加载失败' : 'Could not load delivery addresses';
       });
     }
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    _requestGeneration++;
+    super.dispose();
   }
 
   Future<void> _addAddress() async {
@@ -71,7 +104,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Future<void> _placeOrder() async {
     final s = AppStrings.of(context);
     final addressId = _selectedAddressId;
-    if (addressId == null) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (addressId == null || userId == null) return;
+    final generation = ++_requestGeneration;
     setState(() {
       _submitting = true;
       _error = null;
@@ -81,6 +116,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         addressId: addressId,
         idempotencyKey: _idempotencyKey,
       );
+      if (!mounted || generation != _requestGeneration ||
+          AuthService.instance.currentUser?.id != userId) return;
       final pricedOrders = <Map<String, dynamic>>[];
       for (final rawOrder in result) {
         final order = Map<String, dynamic>.from(rawOrder);
@@ -88,6 +125,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         if (orderId.isNotEmpty) {
           try {
             final quote = await _orders.finalizeOrderPricing(orderId: orderId);
+            if (!mounted || generation != _requestGeneration ||
+                AuthService.instance.currentUser?.id != userId) return;
             order.addAll({
               'pricing_status': 'finalized',
               'subtotal': quote['subtotal'],
@@ -102,13 +141,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         }
         pricedOrders.add(order);
       }
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration ||
+          AuthService.instance.currentUser?.id != userId) return;
       setState(() {
         _createdOrders = pricedOrders;
         _submitting = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration ||
+          AuthService.instance.currentUser?.id != userId) return;
       final raw = error.toString();
       final message = raw.contains('INSUFFICIENT_STOCK') || raw.contains('INSUFFICIENT_VARIANT_STOCK')
           ? (s.isZh ? '部分商品库存不足，请返回购物车调整数量。' : 'Some items are out of stock. Please update your cart.')
