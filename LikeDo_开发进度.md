@@ -849,3 +849,14 @@
 - 当前候选分支没有可确认已接通的真实支付渠道创建 / 扣款流程；Webhook 需要先有服务端创建的 provider payment transaction 记录才能匹配事件。不得将支付意图记录视为真实支付。
 - 待沙盒联调前处理：明确 Webhook 状态机对乱序的 requires_action / processing / failed 事件的转换规则；补齐金额精度、退款与订单状态的端到端测试；验证迟到成功事件的对账 / 人工处理流程。
 - 本轮未部署 Edge Function、未写生产支付账本、未执行支付 / 退款；所有结论来自候选代码静态读取。隔离数据库和支付沙盒验证仍未完成。
+
+
+## 草稿、多媒体上传与作品合集安全复核（2026-12-16）
+
+- 静态审查 `post_drafts` / `post_draft_media`：草稿表按 author_id 限制本人读写；多媒体记录要求 author_id 为当前用户，并验证 draft_id 指向当前用户自己的草稿；对象路径第一段必须是用户 UUID。单媒体旧草稿通过迁移回填到多媒体表。
+- 修复单文件草稿上传校验缺口：`create_draft_repository.dart` 原先在多图路径校验了文件大小和扩展名 / MIME，但单文件路径未统一校验。现在复用 `MediaUploadPolicy`，按帖子类型校验扩展名与 MIME，核对真实文件大小与元数据，并限制在 45 MiB。修复提交：`4063e9fde07caa3d083a824cf001f40a6c262dbf`。
+- 只读检查生产 Storage：`post-media` bucket 当前为 private，上传 / 更新 / 删除策略均按对象路径第一段匹配 auth.uid()；访客与登录用户读取策略通过 `private.can_read_post_media(name)` 控制。生产 bucket 的 `file_size_limit` 和 `allowed_mime_types` 当前均为 NULL，因此应用层限制可被绕过，服务端尚未强制大小 / MIME。
+- 已在候选迁移 `20261216090000_add_multi_media_post_drafts.sql` 增加 Storage 服务端配置：45 MiB 上限及与 `MediaUploadPolicy` 一致的 JPEG / PNG / WebP / HEIC / MP4 / MOV / M4V / WebM / MKV MIME 白名单；若目标 bucket 不存在则迁移失败关闭。候选提交：`7ff20b0a520b54648b4efa8cb3e5bbfdc7816819`。未应用到生产。
+- 作品合集迁移复核：合集及条目读取同时检查合集本身和每个条目的可见性；写入通过校验当前用户拥有条目、类型、数量（1-50）、封面归属及可见性规则的 SECURITY DEFINER RPC。将该 RPC 的 search_path 收紧为空，避免依赖可写 schema 的对象解析。候选提交：`7b04115cb86229ae8eb0a40b80dc662dfe0251d5`。
+- 当前仍需隔离环境验证：Storage bucket 配置迁移兼容性、旧对象 MIME / 大小、视频上传及 signed URL、RLS 对 anon / authenticated / owner / non-owner 的行为、合集创建编辑和删除级联。生产 bucket 当前未更改。
+- 本轮生产数据库仅执行只读 SELECT；未修改 Storage bucket、RLS、表或函数，未上传 / 删除对象。Flutter Analyze / Tests / build 和设备验收未执行。
