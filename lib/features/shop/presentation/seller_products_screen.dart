@@ -188,7 +188,10 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
       body:Center(child:FilledButton(onPressed:()=>requireSignIn(context,reason:'seller_products'),child:Text(s.login))),
     );
     return Scaffold(
-      appBar:AppBar(title:Text(zh?'商家商品管理':'Seller products')),
+      appBar:AppBar(
+        title:Text(zh?'商家商品管理':'Seller products'),
+        actions:[IconButton(tooltip:zh?'订单管理':'Orders',onPressed:()=>context.push('/shop/seller/orders'),icon:const Icon(Icons.receipt_long_outlined))],
+      ),
       floatingActionButton:FloatingActionButton.extended(onPressed:()=>_edit(),icon:const Icon(Icons.add),label:Text(zh?'新增商品':'Add product')),
       body:FutureBuilder<List<SellerProduct>>(
         future:_future,
