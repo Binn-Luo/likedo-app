@@ -728,3 +728,6 @@
 
 
 - Supabase 线上 Edge Functions 只读核对：生产项目当前已存在 ACTIVE 的 `seller-orders` v2（verify_jwt=true）与 `order-after-sales` v4（verify_jwt=true）。线上代码通过 JWT 校验并按 seller/customer UUID 过滤数据；售后创建 RPC 仅授予 service_role 执行权限，Edge Function 验证用户后才以 service role 代入真实 user UUID 调用。候选分支对 seller-orders 的状态更新错误处理补丁尚未部署，线上函数仍是 v2 原代码。本轮没有部署、替换或调用真实发货/售后写操作。
+
+
+- CI 排障新增独立 `runner-health` job（ubuntu-24.04），只执行 runner 元信息、磁盘空间和 Git 版本探测，不依赖 Flutter validate。目的在于区分 GitHub runner 启动/基础环境故障与 Flutter 依赖、分析、测试或构建失败；等待本次 workflow 结果后再判断，不预设原因。
