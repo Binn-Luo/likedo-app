@@ -90,7 +90,7 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
             const SizedBox(width: 8),
             SizedBox(width: 82, child: _field(currency, 'ISO', required: true, maxLength: 3)),
           ]),
-          _field(stock, zh ? '库存数量' : 'Stock quantity', required: true, keyboard: TextInputType.number),
+          _field(stock, zh ? '基础库存（无规格商品使用）' : 'Base stock (used only without variants)', required: true, keyboard: TextInputType.number),
           _field(image, zh ? '封面图片 URL（可选）' : 'Cover image URL (optional)'),
           if (product?.imageUrls.isNotEmpty == true)
             Padding(padding: const EdgeInsets.only(bottom: 8), child: Wrap(
