@@ -143,7 +143,25 @@ class CreateDraftRepository {
     }
   }
 
-  Future<void> removeAfterPublish(String id) async {
-    await _client.from('post_drafts').delete().eq('id', id).eq('author_id', _userId);
+  Future<void> removeAfterPublish(
+    String id, {
+    String? keepMediaPath,
+  }) async {
+    final userId = _userId;
+    final row = await _client
+        .from('post_drafts')
+        .select('media_object_path')
+        .eq('id', id)
+        .eq('author_id', userId)
+        .maybeSingle();
+    await _client
+        .from('post_drafts')
+        .delete()
+        .eq('id', id)
+        .eq('author_id', userId);
+    final oldPath = row?['media_object_path'] as String?;
+    if (oldPath != null && oldPath != keepMediaPath) {
+      await _client.storage.from('post-media').remove([oldPath]);
+    }
   }
 }
