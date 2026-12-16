@@ -377,3 +377,11 @@
 
 - 本轮只读检查 GitHub 分支源码和 Supabase 生产元数据；没有应用生产数据库迁移、部署 Edge Function、创建测试订单或触发真实支付。
 - PR #24 保持 Draft，未合并到 main。
+
+
+### 2026-12-16 追加：Profile 退出登录
+
+- 复核整合分支 `ProfileScreen` 后发现虽已有 `AuthService.signOut()`，但个人页没有可见的退出登录入口。
+- 已在个人页“我的作品”区域之后增加登录态专属“退出登录”操作，包含二次确认、调用 Supabase Auth signOut 和失败提示。
+- 提交：`d0c62da99db690262d597d4d06ae569bd4658beb`。
+- 尚待 Flutter Analyze / widget test 与实际登录态设备验证；当前不宣称该改动已通过 CI。
