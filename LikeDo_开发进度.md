@@ -424,3 +424,14 @@
 - 点赞通知仅在点赞者不是作品作者时发给作者；关注通知仅在 follower_id 与 following_id 不相同时发送。
 - 新消息触发会话 updated_at 更新，支撑消息列表排序。
 - 以上为生产数据库触发器源码静态复核，未执行真实点赞、评论、关注或私信操作。
+
+
+## 2026-12-16：密码找回与恢复回跳（候选分支）
+
+- 登录弹窗新增「忘记密码？」入口；仅要求有效邮箱，不要求用户先填写密码。
+- 通过 Supabase Auth `resetPasswordForEmail` 发送重置邮件，回跳地址复用已配置的 `com.example.likedo://login-callback` PKCE 回调。
+- AuthService 监听 `AuthChangeEvent.passwordRecovery`，维护独立的密码恢复状态；GoRouter 仅在收到恢复事件后进入 `/reset-password`，不会把普通登录或游客浏览重定向到登录页。
+- 新增双语重设密码页面，校验新密码长度和二次确认，通过 Supabase `updateUser(UserAttributes(password: ...))` 更新密码。
+- 新增密码重设表单 Widget Test，并扩展登录弹窗测试检查忘记密码入口。
+- 本次变更仅提交到 `integration/likedo-release-candidate-20261215`，PR #24 仍为 Draft，未合并 main。
+- **未验证事项**：GitHub Actions Runner 当前存在分配前失败，尚未运行本轮 Flutter Analyze / Tests / Android APK；Supabase Auth Redirect URL 白名单、邮件模板实际跳转、Android/iOS 真机回跳和真实邮箱重置仍需设备验收。代码接入不等于邮件链路已完成。
