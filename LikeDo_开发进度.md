@@ -713,3 +713,7 @@
 
 - 商城商品图片存储只读审计：生产 `product-media` bucket 为 public，限制 10 MiB，MIME 白名单为 JPEG / PNG / WebP；上传、更新、删除策略按对象路径首段的 seller UUID 限定。卖家端使用 public URL 与当前 bucket 配置一致。本轮在客户端补充 10 MiB 文件大小上限校验，避免上传明显超限文件；没有修改 bucket 或 Storage policies。
 - 图片上传校验提交：`f7b6bc7f838f524a4bc5350550d31a546cad20ae`。
+
+
+- CI 诊断归档方案已提交，但最新 run #783（head `a19ca5a`）仍在 validate job 失败，且 GitHub 未提供 job steps、日志或 diagnostics artifact。因此失败点仍无法定位，不能宣称 Flutter 分析、测试或构建通过；该诊断归档方案也尚未得到验证。
+- 当前 PR 元数据报告 mergeable=false，继续保持 Draft / 未合并；需先解决 CI 与潜在分支冲突，再做整体验收。
