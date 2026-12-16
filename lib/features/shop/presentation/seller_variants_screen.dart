@@ -15,11 +15,52 @@ class SellerVariantsScreen extends StatefulWidget {
 class _SellerVariantsScreenState extends State<SellerVariantsScreen> {
   final _repo = SellerProductRepository();
   late Future<List<SellerProductVariant>> _future;
+  int _requestGeneration = 0;
+  String? _activeUserId;
+
   @override
-  void initState() { super.initState(); _future = _repo.fetchVariants(widget.productId); }
-  Future<void> _reload() async { final next = _repo.fetchVariants(widget.productId); setState(() => _future = next); await next; }
+  void initState() {
+    super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_handleAuthChanged);
+    _future = _loadVariants();
+  }
+
+  void _handleAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _activeUserId) return;
+    _activeUserId = nextUserId;
+    _requestGeneration++;
+    if (!mounted) return;
+    setState(() => _future = _loadVariants());
+  }
+
+  Future<List<SellerProductVariant>> _loadVariants() async {
+    final userId = AuthService.instance.currentUser?.id;
+    final generation = ++_requestGeneration;
+    if (userId == null) return [];
+    final rows = await _repo.fetchVariants(widget.productId);
+    if (!mounted || generation != _requestGeneration ||
+        AuthService.instance.currentUser?.id != userId) return [];
+    return rows;
+  }
+
+  Future<void> _reload() async {
+    final next = _loadVariants();
+    setState(() => _future = next);
+    await next;
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    _requestGeneration++;
+    super.dispose();
+  }
 
   Future<void> _edit({SellerProductVariant? variant}) async {
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
     final s = AppStrings.of(context); final zh = s.isZh;
     final title = TextEditingController(text: variant?.title ?? '');
     final sku = TextEditingController(text: variant?.sku ?? '');
@@ -47,16 +88,17 @@ class _SellerVariantsScreenState extends State<SellerVariantsScreen> {
         ],
       ),
     ));
-    if (saved == true && mounted) {
+    if (saved == true && mounted && AuthService.instance.currentUser?.id == userId) {
       try {
         await _repo.saveVariant(
           id: variant?.id, productId: widget.productId, title: title.text,
           sku: sku.text, price: price.text.trim().isEmpty ? null : num.parse(price.text),
           stockQuantity: int.parse(stock.text), isActive: active,
         );
+        if (!mounted || AuthService.instance.currentUser?.id != userId) return;
         await _reload();
       } catch (_) {
-        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '规格保存失败' : 'Could not save variant')));
+        if (mounted && AuthService.instance.currentUser?.id == userId) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '规格保存失败' : 'Could not save variant')));
       }
     }
     for (final controller in [title, sku, price, stock]) { controller.dispose(); }
@@ -70,6 +112,8 @@ class _SellerVariantsScreenState extends State<SellerVariantsScreen> {
     ));
 
   Future<void> _delete(SellerProductVariant variant) async {
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
     final s = AppStrings.of(context);
     final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: Text(s.isZh ? '删除规格？' : 'Delete variant?'),
@@ -78,9 +122,13 @@ class _SellerVariantsScreenState extends State<SellerVariantsScreen> {
         FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(s.isZh ? '删除' : 'Delete')),
       ],
     ));
-    if (confirmed != true) return;
-    try { await _repo.deleteVariant(id: variant.id, productId: widget.productId); await _reload(); }
-    catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.isZh ? '删除失败' : 'Could not delete variant'))); }
+    if (confirmed != true || !mounted || AuthService.instance.currentUser?.id != userId) return;
+    try {
+      await _repo.deleteVariant(id: variant.id, productId: widget.productId);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      await _reload();
+    }
+    catch (_) { if (mounted && AuthService.instance.currentUser?.id == userId) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.isZh ? '删除失败' : 'Could not delete variant'))); }
   }
 
   @override
