@@ -391,14 +391,14 @@ class _HomeScreenState extends State<HomeScreen> {
     for (var index = 0; index < regularPosts.length; index++) {
       entries.add(regularPosts[index]);
       if ((index + 1) % 3 == 0 && shortOffset < shortPosts.length) {
-        final end = (shortOffset + 4).clamp(0, shortPosts.length);
+        final end = (shortOffset + 4).clamp(0, shortPosts.length).toInt();
         entries.add(shortPosts.sublist(shortOffset, end));
         shortOffset = end;
       }
     }
 
     while (shortOffset < shortPosts.length) {
-      final end = (shortOffset + 4).clamp(0, shortPosts.length);
+      final end = (shortOffset + 4).clamp(0, shortPosts.length).toInt();
       entries.add(shortPosts.sublist(shortOffset, end));
       shortOffset = end;
     }
@@ -548,8 +548,6 @@ class _ShortsShelf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (posts.isEmpty) return const SizedBox.shrink();
-    final isZh = AppStrings.of(context).isZh;
-
     return Padding(
       padding: const EdgeInsets.only(top: 18, bottom: 14),
       child: Column(
@@ -562,7 +560,7 @@ class _ShortsShelf extends StatelessWidget {
                 const Icon(Icons.play_arrow_rounded, size: 19),
                 const SizedBox(width: 5),
                 Text(
-                  isZh ? 'Shorts' : 'Shorts',
+                  'Shorts',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
