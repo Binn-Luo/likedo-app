@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/app_notification.dart';
 import '../data/chat_models.dart';
@@ -128,6 +129,7 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
+    TabRefreshController.listenable(3).addListener(_handleTabReselected);
     AuthService.instance.addListener(_handleAuthChanged);
     if (AuthService.instance.isSignedIn) {
       _load();
@@ -139,7 +141,12 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   @override
   void dispose() {
     AuthService.instance.removeListener(_handleAuthChanged);
+    TabRefreshController.listenable(3).removeListener(_handleTabReselected);
     super.dispose();
+  }
+
+  void _handleTabReselected() {
+    if (mounted) _load();
   }
 
   void _handleAuthChanged() {
@@ -257,6 +264,7 @@ class _NotificationsTabState extends State<_NotificationsTab> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
+    TabRefreshController.listenable(3).addListener(_handleTabReselected);
     AuthService.instance.addListener(_handleAuthChanged);
     if (AuthService.instance.isSignedIn) {
       _load();
@@ -268,7 +276,12 @@ class _NotificationsTabState extends State<_NotificationsTab> {
   @override
   void dispose() {
     AuthService.instance.removeListener(_handleAuthChanged);
+    TabRefreshController.listenable(3).removeListener(_handleTabReselected);
     super.dispose();
+  }
+
+  void _handleTabReselected() {
+    if (mounted) _load();
   }
 
   void _handleAuthChanged() {
