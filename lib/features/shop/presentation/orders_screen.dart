@@ -427,7 +427,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           Chip(label: Text(_status(status, s.isZh))),
                         ]),
                         const SizedBox(height: 8),
-                        ...items.take(3).map((raw) {
+                        ...items.map((raw) {
                           final item = raw as Map<String, dynamic>;
                           final title = item['product_title_snapshot'] as String? ?? '';
                           final variant = item['variant_title_snapshot'] as String?;
@@ -458,10 +458,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             ),
                           );
                         }),
-                        if (items.length > 3)
-                          Text(s.isZh
-                              ? '另有 ' + (items.length - 3).toString() + ' 件商品'
-                              : 'And ' + (items.length - 3).toString() + ' more items'),
                         const Divider(height: 20),
                         Row(children: [
                           Text(s.isZh ? '订单总额' : 'Order total'),
