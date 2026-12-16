@@ -42,39 +42,6 @@ create policy "visible post collections are readable"
     )
   ));
 
-drop policy if exists "owners manage post collections" on public.post_collections;
-create policy "owners manage post collections"
-  on public.post_collections for all to authenticated
-  using (owner_id = (select auth.uid()))
-  with check (
-    owner_id = (select auth.uid())
-    and exists (
-      select 1 from public.posts p
-      where p.id = post_id and p.author_id = (select auth.uid())
-        and p.content_type = 'collection'
-    )
-    and (
-      cover_post_id is null
-      or exists (
-        select 1 from public.post_collection_items i
-        where i.collection_id = post_id and i.item_post_id = cover_post_id
-      )
-    )
-    and not exists (
-      select 1
-      from public.post_collection_items i
-      join public.posts ip on ip.id = i.item_post_id
-      join public.posts cp on cp.id = post_id
-      where i.collection_id = post_id
-        and (
-          (collection_type = 'videos' and ip.content_type not in ('video', 'short_video'))
-          or (collection_type = 'works' and ip.content_type not in ('video', 'short_video', 'image_text', 'text', 'live', 'product'))
-          or (cp.visibility = 'public' and ip.visibility <> 'public')
-          or (cp.visibility = 'followers' and ip.visibility = 'private')
-        )
-    )
-  );
-
 drop policy if exists "visible collection items are readable" on public.post_collection_items;
 create policy "visible collection items are readable"
   on public.post_collection_items for select to anon, authenticated
@@ -106,36 +73,8 @@ create policy "visible collection items are readable"
     )
   );
 
-drop policy if exists "owners manage collection items" on public.post_collection_items;
-create policy "owners manage collection items"
-  on public.post_collection_items for all to authenticated
-  using (exists (
-    select 1 from public.post_collections c
-    where c.post_id = collection_id and c.owner_id = (select auth.uid())
-  ))
-  with check (
-    exists (
-      select 1 from public.post_collections c
-      join public.posts cp on cp.id = c.post_id
-      join public.posts ip on ip.id = item_post_id
-      where c.post_id = collection_id
-        and c.owner_id = (select auth.uid())
-        and ip.author_id = (select auth.uid())
-        and (
-          (c.collection_type = 'videos' and ip.content_type in ('video', 'short_video'))
-          or (c.collection_type = 'works' and ip.content_type in ('video', 'short_video', 'image_text', 'text', 'live', 'product'))
-        )
-        and (
-          cp.visibility = 'private'
-          or (cp.visibility = 'followers' and ip.visibility in ('public', 'followers'))
-          or (cp.visibility = 'public' and ip.visibility = 'public')
-        )
-    )
-  );
-
 revoke all on public.post_collections, public.post_collection_items from anon, authenticated;
 grant select on public.post_collections, public.post_collection_items to anon, authenticated;
-grant insert, update, delete on public.post_collections, public.post_collection_items to authenticated;
 
 create or replace function public.save_post_collection(
   p_collection_id uuid,
@@ -147,8 +86,8 @@ create or replace function public.save_post_collection(
   p_cover_post_id uuid default null
 ) returns uuid
 language plpgsql
-security invoker
-set search_path = public
+security definer
+set search_path = public, pg_temp
 as $$
 declare
   v_user_id uuid := auth.uid();
