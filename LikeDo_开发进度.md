@@ -646,3 +646,12 @@
 - 本轮未修改生产数据库、未创建真实会话或发送消息。
 - 验证边界：未运行 Flutter analyze / tests / build，未完成两账号设备实测。仍需验证账号快速切换、实时订阅重连、跨成员消息隔离、群聊已读语义和大量会话下的最后消息预览完整性。PR #24 继续保持 Draft，未合并。
 - 代码提交：f1ec6c0664b58637b6ecc6adf6602273b1cc1ba2、225d641dc8d9f602050834d8e40af69657d9f4f6。
+
+### 2026-12-16：游客路由与登录态切换复核（候选）
+
+- 复核主路由：五个底部主页面均由 StatefulShellRoute 提供，未设置全局登录重定向；登录弹窗可关闭，访客可以继续停留在原页面。发布、点赞、评论、关注、私信、收藏等操作按需触发登录门槛。
+- Create 页面访客可浏览内容类型入口；打开编辑器、草稿箱和创建合集时才要求登录。Profile 访客可浏览个人主页外壳与语言/设置入口；账户资料、作品数据和账户功能按登录状态处理。Messages 访客看到登录提示，不会被全局 AuthGate 拦截。
+- Android Manifest 与 iOS Info.plist 均注册 `com.example.likedo` 自定义 URL scheme；Supabase Flutter 使用 PKCE，注册、密码重置复用 `com.example.likedo://login-callback`。但 Supabase Dashboard 的 Redirect URLs 白名单及真实邮件回跳仍未实测。
+- 修复首页 Following 动态的账号切换边界：原处理只在退出登录时清空列表，已登录账号直接变更时可能保留前一账号的关注动态。现在按用户 ID 变化使旧请求失效、清空旧列表，并在新账号登录时重新加载。
+- 未修改生产 Supabase；未发送验证邮件或创建测试账号。Flutter analyze / tests / build 与 Android/iOS 深链真机验收尚未执行。
+- 代码提交：`61adf29eafba7e317f83ed9094dbeb1bb6af1904`。
