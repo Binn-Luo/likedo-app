@@ -78,7 +78,7 @@ Deno.serve(async (req: Request) => {
     const known = [
       "ADDRESS_REQUIRED", "ADDRESS_NOT_FOUND", "INVALID_IDEMPOTENCY_KEY",
       "CART_EMPTY", "PRODUCT_UNAVAILABLE", "PRODUCT_CURRENCY_CHANGED", "VARIANT_UNAVAILABLE",
-      "INSUFFICIENT_STOCK", "INSUFFICIENT_VARIANT_STOCK",
+      "INSUFFICIENT_STOCK", "INSUFFICIENT_VARIANT_STOCK", "VARIANT_REQUIRED",
     ];
     const code = known.find((candidate) => message.includes(candidate));
     if (code) return json({ error: code }, code === "CART_EMPTY" ? 409 : 422);
