@@ -668,7 +668,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                           ? (isZh ? '封面' : 'Cover')
                           : (isZh ? '第 ${index + 1} 张' : 'Image ${index + 1}')),
                       trailing: SizedBox(
-                        width: 104,
+                        width: 144,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.end,
                           children: [
@@ -678,6 +678,13 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                                   ? null
                                   : () => _moveImage(index, -1),
                               icon: const Icon(Icons.arrow_upward),
+                            ),
+                            IconButton(
+                              tooltip: isZh ? '下移' : 'Move down',
+                              onPressed: _busy || index == _images.length - 1
+                                  ? null
+                                  : () => _moveImage(index, 1),
+                              icon: const Icon(Icons.arrow_downward),
                             ),
                             IconButton(
                               tooltip: isZh ? '移除' : 'Remove',
