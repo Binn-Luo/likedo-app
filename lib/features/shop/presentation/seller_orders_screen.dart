@@ -240,7 +240,9 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
                 final items = order['items'] as List<dynamic>? ?? [];
                 final shipment = order['shipment'] as Map<String, dynamic>?;
                 final address = order['shipping_address_snapshot'];
-                final canFulfill = status == 'paid' || status == 'processing';
+                final shipmentStatus = shipment?['shipment_status']?.toString() ?? '';
+                final alreadyShipped = shipmentStatus == 'shipped' || shipmentStatus == 'delivered';
+                final canFulfill = (status == 'paid' || status == 'processing') && !alreadyShipped;
                 return Card(
                   child: Padding(
                     padding: const EdgeInsets.all(14),
@@ -285,6 +287,11 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
                           ),
                         ],
                         const SizedBox(height: 8),
+                        if (alreadyShipped)
+                          Text(
+                            zh ? '该订单商品已发出，物流信息已锁定。' : 'This seller shipment has been dispatched. Tracking is locked.',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                         if (status == 'pending_payment')
                           Text(
                             zh ? '买家尚未付款，暂不能处理或发货。' : 'Awaiting buyer payment. Fulfillment is locked.',
