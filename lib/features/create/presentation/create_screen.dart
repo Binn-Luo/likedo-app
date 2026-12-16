@@ -10,6 +10,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/media_upload_policy.dart';
 import '../data/create_draft_repository.dart';
+import 'create_collection_screen.dart';
 import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 
@@ -62,8 +63,9 @@ class _CreateScreenState extends State<CreateScreen> {
         contentType: 'text',
       ),
       _CreateOption(
-        label: strings.isZh ? '作品集' : 'Collection',
+        label: strings.isZh ? '作品集 / 视频合集' : 'Collections',
         icon: Icons.collections_outlined,
+        isCollection: true,
       ),
       _CreateOption(
         label: strings.isZh ? '开启直播' : 'Go live',
@@ -105,6 +107,14 @@ class _CreateScreenState extends State<CreateScreen> {
       );
       return;
     }
+    if (option.isCollection) {
+      final signedIn = await requireSignIn(context, reason: 'create');
+      if (!signedIn || !context.mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const CreateCollectionScreen()),
+      );
+      return;
+    }
     final contentType = option.contentType;
     if (contentType == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -143,12 +153,14 @@ class _CreateOption {
     required this.icon,
     this.contentType,
     this.isDrafts = false,
+    this.isCollection = false,
   });
 
   final String label;
   final IconData icon;
   final String? contentType;
   final bool isDrafts;
+  final bool isCollection;
 }
 
 class _CreatePostEditor extends StatefulWidget {
