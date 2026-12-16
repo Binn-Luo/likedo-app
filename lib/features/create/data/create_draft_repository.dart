@@ -139,7 +139,11 @@ class CreateDraftRepository {
     final userId = _userId;
     await _client.from('post_drafts').delete().eq('id', draft.id).eq('author_id', userId);
     if (draft.mediaObjectPath != null) {
-      await _client.storage.from('post-media').remove([draft.mediaObjectPath!]);
+      try {
+        await _client.storage.from('post-media').remove([draft.mediaObjectPath!]);
+      } catch (_) {
+        // The private draft row is removed; stale storage objects need later cleanup.
+      }
     }
   }
 
@@ -161,7 +165,11 @@ class CreateDraftRepository {
         .eq('author_id', userId);
     final oldPath = row?['media_object_path'] as String?;
     if (oldPath != null && oldPath != keepMediaPath) {
-      await _client.storage.from('post-media').remove([oldPath]);
+      try {
+        await _client.storage.from('post-media').remove([oldPath]);
+      } catch (_) {
+        // Draft deletion must not roll back an already-published post.
+      }
     }
   }
 }
