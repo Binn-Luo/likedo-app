@@ -16,11 +16,52 @@ class SellerProductsScreen extends StatefulWidget {
 class _SellerProductsScreenState extends State<SellerProductsScreen> {
   final _repo = SellerProductRepository();
   late Future<List<SellerProduct>> _future;
+  int _requestGeneration = 0;
+  String? _activeUserId;
+
   @override
-  void initState() { super.initState(); _future = _repo.fetchMine(); }
-  Future<void> _reload() async { final f = _repo.fetchMine(); setState(() => _future = f); await f; }
+  void initState() {
+    super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_handleAuthChanged);
+    _future = _loadProducts();
+  }
+
+  void _handleAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _activeUserId) return;
+    _activeUserId = nextUserId;
+    _requestGeneration++;
+    if (!mounted) return;
+    setState(() => _future = _loadProducts());
+  }
+
+  Future<List<SellerProduct>> _loadProducts() async {
+    final userId = AuthService.instance.currentUser?.id;
+    final generation = ++_requestGeneration;
+    if (userId == null) return [];
+    final rows = await _repo.fetchMine();
+    if (!mounted || generation != _requestGeneration ||
+        AuthService.instance.currentUser?.id != userId) return [];
+    return rows;
+  }
+
+  Future<void> _reload() async {
+    final f = _loadProducts();
+    setState(() => _future = f);
+    await f;
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    _requestGeneration++;
+    super.dispose();
+  }
 
   Future<void> _edit({SellerProduct? product}) async {
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
     final s = AppStrings.of(context); final zh = s.isZh;
     final title = TextEditingController(text: product?.title ?? '');
     final desc = TextEditingController(text: product?.description ?? '');
@@ -31,6 +72,10 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
     final selectedImages = <XFile>[];
     List<Map<String,dynamic>> categories = [];
     try { categories = await _repo.fetchCategories(); } catch (_) {}
+    if (!mounted || AuthService.instance.currentUser?.id != userId) {
+      for (final c in [title, desc, price, stock, currency, image]) { c.dispose(); }
+      return;
+    }
     String? categoryId = product?.categoryId;
     if (categoryId == null && categories.isNotEmpty) categoryId = categories.first['id'] as String;
     final form = GlobalKey<FormState>();
@@ -88,7 +133,7 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
         ],
       ),
     ));
-    if (saved == true && mounted) {
+    if (saved == true && mounted && AuthService.instance.currentUser?.id == userId) {
       try {
         final productId = await _repo.save(id: product?.id, values: {
           'title': title.text.trim(), 'description': desc.text.trim(),
@@ -96,8 +141,10 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
           'stock_quantity': int.parse(stock.text), 'cover_image_url': image.text.trim().isEmpty ? null : image.text.trim(),
           'category_id': categoryId,
         });
+        if (!mounted || AuthService.instance.currentUser?.id != userId) return;
         if (selectedImages.isNotEmpty) {
           final uploadedUrls = await _repo.uploadProductImages(productId: productId, files: selectedImages);
+          if (!mounted || AuthService.instance.currentUser?.id != userId) return;
           final allImageUrls = [...?product?.imageUrls, ...uploadedUrls];
           await _repo.saveImageUrls(
             productId: productId,
@@ -107,8 +154,9 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
                 : null,
           );
         }
+        if (!mounted || AuthService.instance.currentUser?.id != userId) return;
         await _reload();
-      } catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '保存失败，请检查商品信息' : 'Could not save product'))); }
+      } catch (_) { if (mounted && AuthService.instance.currentUser?.id == userId) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '保存失败，请检查商品信息' : 'Could not save product'))); }
     }
     for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); }
   }
@@ -122,8 +170,14 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
 
   Future<void> _status(SellerProduct p, String status) async {
     final s = AppStrings.of(context);
-    try { await _repo.setStatus(p.id,status); await _reload(); }
-    catch (_) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s.isZh?'操作失败':'Action failed'))); }
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
+    try {
+      await _repo.setStatus(p.id,status);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      await _reload();
+    }
+    catch (_) { if(mounted && AuthService.instance.currentUser?.id == userId) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s.isZh?'操作失败':'Action failed'))); }
   }
 
   @override
