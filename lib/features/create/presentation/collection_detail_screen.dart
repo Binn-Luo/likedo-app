@@ -106,6 +106,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                   (context, index) {
                     final post = collection.items[index];
                     return ListTile(
+                      onTap: () => context.push('/posts/${post.id}'),
                       leading: post.thumbnailUrl == null
                           ? CircleAvatar(child: Text('${index + 1}'))
                           : ClipRRect(
