@@ -694,3 +694,13 @@
 - 商城操作链路继续补强：收货地址的编辑、保存、设为默认、删除均绑定发起时的用户身份；买家订单的取消、退款申请、售后申请增加身份复核；商品详情和商城列表的加入购物车操作在异步完成后复核当前账号，避免旧账号操作在新账号界面显示成功/失败提示。
 - 最新代码提交：`47067ca88fbd04f66e4bda19d2ec67bdbd5a846f`（地址）、`058dd38917a49247e41e78cfa65f43e130ce186f`（购物车提示）、`03c2fb6430a5d6e65fe35ee636a3dda2a55d945d`（订单操作）、`f32cefbbaaf59dba7c585f7f598d0465e9ad8101`（商品详情）、`e52b16c19ff40a761a5c3697c06e5e99a560c413`（商城列表）。
 - CI 复核：提交 `03c2fb6430a5d6e65fe35ee636a3dda2a55d945d` 的 Flutter CI validate job 再次失败，日志接口仍返回 BlobNotFound，job step 明细为空，当前无法判断具体失败步骤。不能据此认定本轮代码本身导致失败，也不能认定代码通过。待后续可访问的 CI 结果或本地 Flutter SDK 验证。
+
+
+### 2026-12-16：商城数据仓库与商品 SKU 权限复核
+
+- 购物车更新现同时按捕获的用户 ID 限定行，不只依赖购物车查询阶段的用户过滤。
+- 商家商品仓库的商品列表读取改为一次捕获 seller ID，消除连续读取 currentUser 的空引用/身份切换窗口。
+- 商家 SKU 列表读取、新增/编辑/删除前增加商品归属核验；数据库 RLS 仍是最终权限边界，客户端核验仅作纵深防护。
+- 对生产 Supabase 做只读 RLS 审计：products 的公开读取仅限 active 商品，authenticated 可读取自己的商品；product_variants 的 anon 读取仅限 active SKU，authenticated 可读取 active SKU 或本人商品的 SKU；SKU 新增、更新、删除策略均要求父商品 seller_id = auth.uid()；cart_items 的读取、更新、删除均按 user_id = auth.uid() 限定，插入和更新还验证商品状态及库存/SKU 可售状态。没有执行任何生产 DDL/DML 或权限变更。
+- 最新代码提交：`17fd611729e55d97bd53dbfac01b57acfffd00a7`、`703c1eedee597e2e12538aaa303c9b290e7672f7`。
+- CI 状态仍为失败且日志不可读取：最新可见 PR run #771 的 validate job failed，iOS/Android 后续任务 skipped；未获得任何可证实的 analyze/test/build 通过结果。PR #24 继续保持 Draft、未合并。
