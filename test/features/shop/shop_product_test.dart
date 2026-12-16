@@ -65,12 +65,41 @@ void main() {
           'sku': 'TS-S-BLK',
           'price': 22,
           'stock_quantity': 4,
+          'is_active': true,
         },
       });
       expect(item.variantTitle, 'Small / Black');
       expect(item.variantSku, 'TS-S-BLK');
       expect(item.unitPrice, 22);
       expect(item.stockQuantity, 4);
+      expect(item.variantUnavailable, isFalse);
+    });
+
+    test('marks inactive SKU cart items unavailable', () {
+      final item = ShopCartItem.fromMap({
+        'id': 'cart-inactive',
+        'quantity': 1,
+        'variant_id': 'variant-old',
+        'products': {
+          'id': 'product-2',
+          'title': 'T-shirt',
+          'description': '',
+          'currency': 'USD',
+          'price': 20,
+          'stock_quantity': 100,
+        },
+        'product_variants': {
+          'id': 'variant-old',
+          'title': 'Old SKU',
+          'sku': 'OLD-1',
+          'price': 22,
+          'stock_quantity': 8,
+          'is_active': false,
+        },
+      });
+
+      expect(item.variantUnavailable, isTrue);
+      expect(item.stockQuantity, 0);
     });
   });
 }
