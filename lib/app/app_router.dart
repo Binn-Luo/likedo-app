@@ -2,6 +2,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/auth/auth_service.dart';
+
 import '../features/home/presentation/home_screen.dart';
 import '../features/home/presentation/search_screen.dart';
 import '../features/shorts/presentation/shorts_screen.dart';
@@ -19,6 +21,7 @@ import '../features/shop/presentation/seller_variants_screen.dart';
 import '../features/shop/presentation/seller_orders_screen.dart';
 import '../features/shop/presentation/after_sales_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/auth/presentation/reset_password_screen.dart';
 import 'main_shell.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -30,6 +33,17 @@ final _profileNavigatorKey = GlobalKey<NavigatorState>();
 
 final appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
+  refreshListenable: AuthService.instance,
+  redirect: (context, state) {
+    final recovering = AuthService.instance.isPasswordRecoveryPending;
+    if (recovering && state.matchedLocation != '/reset-password') {
+      return '/reset-password';
+    }
+    if (!recovering && state.matchedLocation == '/reset-password') {
+      return '/home';
+    }
+    return null;
+  },
   initialLocation: '/home',
   routes: [
     StatefulShellRoute.indexedStack(
@@ -159,6 +173,12 @@ final appRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       pageBuilder: (context, state) =>
           _cupertinoPage(state, const SearchScreen()),
+    ),
+    GoRoute(
+      path: '/reset-password',
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const ResetPasswordScreen()),
     ),
     GoRoute(
       path: '/settings',
