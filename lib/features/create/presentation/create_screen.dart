@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../data/media_upload_policy.dart';
 import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 
@@ -191,29 +192,6 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
     }
   }
 
-  String _mimeType(XFile file) {
-    final declared = file.mimeType;
-    if (declared != null && declared.isNotEmpty) return declared;
-
-    final extension = file.name.contains('.')
-        ? file.name.split('.').last.toLowerCase()
-        : '';
-    const types = {
-      'jpg': 'image/jpeg',
-      'jpeg': 'image/jpeg',
-      'png': 'image/png',
-      'webp': 'image/webp',
-      'heic': 'image/heic',
-      'mp4': 'video/mp4',
-      'mov': 'video/quicktime',
-      'm4v': 'video/x-m4v',
-      'webm': 'video/webm',
-      'mkv': 'video/x-matroska',
-    };
-    return types[extension] ??
-        (_needsVideo ? 'video/mp4' : 'image/jpeg');
-  }
-
   Future<void> _publish() async {
     final strings = AppStrings.of(context);
     final title = _titleController.text.trim();
@@ -245,6 +223,31 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
     final currentUser = AuthService.instance.currentUser;
     if (currentUser == null) return;
 
+    final mediaMimeType = _media == null
+        ? null
+        : MediaUploadPolicy.mimeTypeFor(
+            fileName: _media!.name,
+            declaredMimeType: _media!.mimeType,
+            isVideo: _needsVideo,
+          );
+    if (_media != null && mediaMimeType == null) {
+      setState(() {
+        _error = strings.isZh
+            ? '暂不支持该媒体格式，请选择 JPG、PNG、WebP、HEIC、MP4、MOV、M4V、WebM 或 MKV 文件。'
+            : 'This media format is not supported. Choose JPG, PNG, WebP, HEIC, MP4, MOV, M4V, WebM or MKV.';
+      });
+      return;
+    }
+    final mediaFileSize = _media == null
+        ? null
+        : await File(_media!.path).length();
+    if (mediaFileSize == 0) {
+      setState(() {
+        _error = strings.isZh ? '所选文件为空，请重新选择。' : 'The selected file is empty. Choose another file.';
+      });
+      return;
+    }
+
     setState(() {
       _busy = true;
       _error = null;
@@ -264,7 +267,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
               objectPath,
               file,
               fileOptions: FileOptions(
-                contentType: _mimeType(_media!),
+                contentType: mediaMimeType!,
                 upsert: false,
               ),
             );
@@ -291,8 +294,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           'bucket_id': 'post-media',
           'object_path': objectPath,
           'media_type': _needsVideo ? 'video' : 'image',
-          'mime_type': _mimeType(_media!),
-          'file_size_bytes': await File(_media!.path).length(),
+          'mime_type': mediaMimeType!,
+          'file_size_bytes': mediaFileSize,
           'is_primary': true,
         });
       }
