@@ -725,3 +725,6 @@
 - 修复备货与发货流程中忽略订单主状态更新错误的问题：若 shipment 写入后订单状态同步失败，函数现在返回明确的 `ORDER_STATUS_UPDATE_FAILED`，并记录服务端错误，不再错误地向客户端报告完整成功。该函数尚未部署到生产，真实发货未执行。
 - 代码提交：`c877bae207bb4aba25fa27c80a0145f70c26a88e`。
 - 分支同步审计：PR #24 候选分支相对 main 为 ahead 473 / behind 8，GitHub 当前报告 mergeable=false。main 后续 8 个提交涉及 CI workflow、AuthService、HomeScreen、ProfileScreen 以及一项随后被撤销的测试文件；候选分支这些页面/服务已包含更完整的 LikeDo 集成实现。尚未执行合并或强推，避免覆盖 main 上的更新。
+
+
+- Supabase 线上 Edge Functions 只读核对：生产项目当前已存在 ACTIVE 的 `seller-orders` v2（verify_jwt=true）与 `order-after-sales` v4（verify_jwt=true）。线上代码通过 JWT 校验并按 seller/customer UUID 过滤数据；售后创建 RPC 仅授予 service_role 执行权限，Edge Function 验证用户后才以 service role 代入真实 user UUID 调用。候选分支对 seller-orders 的状态更新错误处理补丁尚未部署，线上函数仍是 v2 原代码。本轮没有部署、替换或调用真实发货/售后写操作。
