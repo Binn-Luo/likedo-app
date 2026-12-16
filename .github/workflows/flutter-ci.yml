@@ -1,5 +1,9 @@
 name: Flutter CI
 
+env:
+  SUPABASE_URL: https://fjrqkucfylfxmsyvvfvq.supabase.co
+  SUPABASE_PUBLISHABLE_KEY: sb_publishable_kpc1XM6jpf000dHT2i-YzQ_mJDKAzZH
+
 on:
   push:
     branches:
@@ -60,7 +64,10 @@ jobs:
           echo "Android NDK installation failed after three attempts."
           exit 1
       - name: Build Android debug APK
-        run: flutter build apk --debug
+        run: >-
+          flutter build apk --debug
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
       - name: Archive Android debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -85,7 +92,10 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
       - name: Build iOS simulator app
-        run: flutter build ios --simulator --no-codesign
+        run: >-
+          flutter build ios --simulator --no-codesign
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
       - name: Archive iOS simulator app
         uses: actions/upload-artifact@v4
         with:
