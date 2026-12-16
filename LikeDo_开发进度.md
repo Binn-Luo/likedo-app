@@ -1204,3 +1204,5 @@
 - 未删除 Supabase 候选迁移、Edge Function 源码、Android/iOS 平台文件、测试文件或生产 Schema Snapshot。
 - 当前集成分支文件树由 262 项减少为 258 项（目录项计数包含文件与目录）；PR #24 仍 Draft / Open / 未合并，mergeable=false。
 - 本轮所有删除仅作用于 GitHub 集成分支，不触及用户 Mac 本地项目，也未改动生产 Supabase。
+
+- 另外确认 PR #24 从候选版本中移除了原 main 分支的 `install_clean_on_mac.sh`。该脚本会直接 `rm -rf /Volumes/external/LikeDo`，明确提示不创建备份后再执行清空；为避免误删用户本地工程，候选版本不再保留该脚本。
