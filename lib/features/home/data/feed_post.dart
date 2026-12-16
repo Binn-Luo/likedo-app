@@ -64,8 +64,8 @@ class FeedPost {
       contentType: map['content_type'] as String? ?? 'text',
       title: map['title'] as String? ?? '',
       description: map['description'] as String?,
-      likeCount: map['like_count'] as int? ?? 0,
-      commentCount: map['comment_count'] as int? ?? 0,
+      likeCount: (map['like_count'] as num?)?.toInt() ?? 0,
+      commentCount: (map['comment_count'] as num?)?.toInt() ?? 0,
       createdAt: DateTime.tryParse(map['created_at'] as String? ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
       authorName: (author['display_name'] as String?)?.trim().isNotEmpty == true
