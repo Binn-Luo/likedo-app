@@ -132,8 +132,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
                   for (var index = 0; index < _selected.length; index++)
                     Builder(builder: (context) {
                       final id = _selected[index];
-                      final post = _available.where((item) => item.id == id).firstOrNull;
-                      if (post == null) return const SizedBox.shrink();
+                      final post = _available.firstWhere((item) => item.id == id);
                       return ListTile(
                         dense: true,
                         leading: CircleAvatar(radius: 14, child: Text('${index + 1}')),
