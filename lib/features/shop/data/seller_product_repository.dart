@@ -67,6 +67,10 @@ class SellerProductRepository {
     final urls = <String>[];
     try {
       for (final file in files) {
+        final fileSize = await file.length();
+        if (fileSize <= 0 || fileSize > 10 * 1024 * 1024) {
+          throw StateError('Product images must be between 1 byte and 10 MB');
+        }
         final extension = file.name.contains('.') ? file.name.split('.').last.toLowerCase() : 'jpg';
         final mimeType = file.mimeType ?? switch (extension) {
           'png' => 'image/png',
