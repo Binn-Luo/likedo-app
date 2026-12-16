@@ -4,7 +4,9 @@ import '../../../core/l10n/app_strings.dart';
 import '../data/post_collection_repository.dart';
 
 class CreateCollectionScreen extends StatefulWidget {
-  const CreateCollectionScreen({super.key});
+  const CreateCollectionScreen({super.key, this.collectionId});
+
+  final String? collectionId;
 
   @override
   State<CreateCollectionScreen> createState() => _CreateCollectionScreenState();
@@ -18,6 +20,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
   String _visibility = 'public';
   List<CollectionPost> _available = [];
   final List<String> _selected = [];
+  String? _coverPostId;
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -39,10 +42,27 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
     setState(() { _loading = true; _error = null; });
     try {
       final rows = await _repository.fetchEligiblePosts(_type);
+      final existing = widget.collectionId == null
+          ? null
+          : await _repository.fetch(widget.collectionId!);
       if (!mounted) return;
       setState(() {
         _available = rows;
-        _selected.removeWhere((id) => !rows.any((row) => row.id == id));
+        if (existing != null) {
+          _type = existing.collectionType;
+          _title.text = existing.title;
+          _description.text = existing.description ?? '';
+          _visibility = existing.visibility;
+          _selected
+            ..clear()
+            ..addAll(existing.items.map((item) => item.id));
+          _coverPostId = existing.coverPostId ?? (_selected.isEmpty ? null : _selected.first);
+          for (final item in existing.items) {
+            if (!rows.any((row) => row.id == item.id)) rows.add(item);
+          }
+        } else {
+          _selected.removeWhere((id) => !rows.any((row) => row.id == id));
+        }
         _loading = false;
       });
     } catch (_) {
@@ -89,6 +109,8 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
         visibility: _visibility,
         collectionType: _type,
         itemIds: List<String>.of(_selected),
+        collectionId: widget.collectionId,
+        coverPostId: _coverPostId ?? _selected.first,
       );
       if (mounted) Navigator.of(context).pop(id);
     } catch (_) {
@@ -102,7 +124,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
   Widget build(BuildContext context) {
     final zh = AppStrings.of(context).isZh;
     return Scaffold(
-      appBar: AppBar(title: Text(zh ? '创建作品集' : 'Create collection')),
+      appBar: AppBar(title: Text(widget.collectionId == null ? (zh ? '创建作品集' : 'Create collection') : (zh ? '编辑合集' : 'Edit collection'))),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -139,6 +161,25 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
                 const SizedBox(height: 8),
                 if (_selected.isNotEmpty) ...[
                   const SizedBox(height: 10),
+                  Text(zh ? '封面作品' : 'Cover post', style: Theme.of(context).textTheme.titleSmall),
+                  DropdownButtonFormField<String>(
+                    value: _coverPostId ?? _selected.first,
+                    items: [
+                      for (final id in _selected)
+                        DropdownMenuItem(
+                          value: id,
+                          child: Text(
+                            _available.firstWhere((item) => item.id == id).title.trim().isEmpty
+                                ? (zh ? '无标题作品' : 'Untitled post')
+                                : _available.firstWhere((item) => item.id == id).title,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: _saving ? null : (value) => setState(() => _coverPostId = value),
+                  ),
+
+                  const SizedBox(height: 10),
                   Text(zh ? '合集顺序（可调整）' : 'Collection order (reorderable)', style: Theme.of(context).textTheme.titleSmall),
                   for (var index = 0; index < _selected.length; index++)
                     Builder(builder: (context) {
@@ -163,7 +204,15 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
                       value: _selected.contains(post.id),
                       onChanged: _saving || (!_selected.contains(post.id) && _selected.length >= 50)
                           ? null
-                          : (checked) => setState(() { if (checked == true) { _selected.add(post.id); } else { _selected.remove(post.id); } }),
+                          : (checked) => setState(() {
+                          if (checked == true) {
+                            _selected.add(post.id);
+                            _coverPostId ??= post.id;
+                          } else {
+                            _selected.remove(post.id);
+                            if (_coverPostId == post.id) _coverPostId = _selected.isEmpty ? null : _selected.first;
+                          }
+                        }),
                       title: Text(post.title.trim().isEmpty ? (zh ? '无标题作品' : 'Untitled post') : post.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                       subtitle: Text(_typeLabel(post.contentType, zh)),
                       secondary: Icon(_typeIcon(post.contentType)),
@@ -176,7 +225,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
                 const SizedBox(height: 16),
                 FilledButton(
                   onPressed: _saving || _available.isEmpty ? null : _save,
-                  child: _saving ? const CircularProgressIndicator() : Text(zh ? '保存合集' : 'Save collection'),
+                  child: _saving ? const CircularProgressIndicator() : Text(widget.collectionId == null ? (zh ? '保存合集' : 'Save collection') : (zh ? '保存修改' : 'Save changes')),
                 ),
               ],
             ),
