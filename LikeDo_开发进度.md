@@ -2,7 +2,7 @@
 
 > 本文件是仓库内的事实进度记录。状态以 GitHub Commit、Pull Request、Actions 和 Supabase 实际结构为准，不以口头计划代替交付。
 
-最后更新：2026-12-13（UTC+8）
+最后更新：2026-12-16（UTC+8）
 
 ## 当前产品基准
 
