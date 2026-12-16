@@ -416,3 +416,11 @@
 - 发现登录弹窗的 `reason` 参数此前未使用，发布、关注、点赞、评论、收藏、消息和个人主页等入口无法解释登录原因。已在候选分支实现中英文原因提示，并覆盖现有 reason 值（publish/create、view_following_feed、messages、follow、like、comment、bookmark/save、profile）。
 - 新增 `test/shared/widgets/auth_dialog_test.dart`，覆盖发布操作的登录原因展示、关闭按钮和关闭后返回 false。当前 GitHub Runner 尚未正常分配，本次新增测试尚未执行，不能标记为测试通过。
 - 本轮只修改候选分支客户端登录提示与测试文件，并更新开发记录；未修改生产数据库、Auth 设置或 Storage bucket 配置，未合并 PR。
+
+### 2026-12-16 追加：互动计数与通知触发器复核
+
+- 生产数据库存在评论、点赞计数触发器：评论新增 / 删除同步调整 posts.comment_count；点赞新增 / 取消同步调整 posts.like_count，删除时使用 greatest(0, count - 1) 防止负数。
+- 评论通知发送给作品作者；回复评论时也通知父评论作者，并避免作者本人给自己发通知、避免重复通知作品作者。
+- 点赞通知仅在点赞者不是作品作者时发给作者；关注通知仅在 follower_id 与 following_id 不相同时发送。
+- 新消息触发会话 updated_at 更新，支撑消息列表排序。
+- 以上为生产数据库触发器源码静态复核，未执行真实点赞、评论、关注或私信操作。
