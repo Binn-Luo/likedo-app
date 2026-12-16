@@ -459,3 +459,11 @@
 - 当前 `post_media` 表有 2 条媒体记录，均为 `image` 类型，但 `mime_type` 与 `file_size_bytes` 均为空；没有其他 bucket 的记录。此次只读检查没有修改记录或对象。
 - Feed 目前通过固定 bucket `post-media` 生成签名 URL，因此不能只把媒体拆分到多个 bucket 而不同时改造 Feed、Shorts 和媒体元数据解析。下一步服务端限额应优先在现有私有 bucket 上落地，再评估分桶。
 - Supabase 官方文档明确支持 bucket 级 `fileSizeLimit` 与 `allowedMimeTypes`，并说明 bucket 限制不能高于项目全局限制；生产配置尚未更改。需要通过经过审查的迁移/部署流程实施，并在实施前确认项目全局限额。
+
+
+### 本轮交付核对
+
+- 媒体上传客户端限制现为 45 MiB；新增测试断言该限制。重设密码成功提示已改为准确表述，不再暗示用户必须重新登录。
+- 最新代码提交为 `e318492c863f90bcce0b39c25d0cb35823673a12`；随后进度文档提交为 `69db8be6ecca48a9f252ca550bd3d311f52d69c6`。
+- PR #24 当前仍 open / Draft，GitHub 当前报告 mergeable=true；仍未合并。
+- 对应代码 CI run `49736101630` 的 validate job 失败且 steps=null，iOS 与 Android jobs skipped。未获得编译器输出，因此不能判断是否存在 Dart 编译错误，也不能报告测试通过。
