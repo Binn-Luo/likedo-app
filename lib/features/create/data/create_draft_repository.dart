@@ -339,7 +339,7 @@ class CreateDraftRepository {
           await _client
               .from('post_drafts')
               .delete()
-              .eq('id', createdDraftId!)
+              .eq('id', createdDraftId)
               .eq('author_id', userId);
         } catch (_) {}
       }
