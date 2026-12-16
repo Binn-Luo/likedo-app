@@ -120,6 +120,7 @@ class ProfileRepository {
     final postIds = rows.map((row) => row['id'] as String).toList();
     await loadMediaFor(postIds);
 
+    final videoTypes = {'video', 'short_video'};
     final collectionRows = rows.where((row) => row['content_type'] == 'collection').toList();
     final collectionCoverById = <String, String>{};
     final collectionCoverFallbackById = <String, String?>{};
@@ -151,7 +152,6 @@ class ProfileRepository {
       }
     }
 
-    final videoTypes = {'video', 'short_video'};
     final result = <Map<String, dynamic>>[];
     for (final source in rows) {
       final row = Map<String, dynamic>.from(source);
