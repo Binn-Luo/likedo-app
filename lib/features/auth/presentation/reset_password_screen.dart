@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
@@ -35,7 +34,6 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           : 'Password updated. Use your new password next time you log in.';
       AuthService.instance.completePasswordRecovery();
       messenger.showSnackBar(SnackBar(content: Text(successMessage)));
-      if (mounted) context.go('/home');
     } catch (_) {
       if (!mounted) return;
       setState(() {
