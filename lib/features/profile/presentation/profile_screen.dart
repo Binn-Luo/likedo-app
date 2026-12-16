@@ -396,13 +396,16 @@ class _ProfilePostsTabState extends State<_ProfilePostsTab> {
             final type = row['content_type'] as String? ?? 'post';
             final title = (row['title'] as String?)?.trim();
             final icon = type == 'short_video' || type == 'video' ? Icons.play_circle_outline : type == 'live' ? Icons.live_tv : Icons.article_outlined;
-            return Container(
-              padding: const EdgeInsets.all(8),
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(icon), const SizedBox(height: 6),
-                Text(title?.isNotEmpty == true ? title! : (zh ? '无标题作品' : 'Untitled post'), maxLines: 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
-              ]),
+            return InkWell(
+              onTap: type == 'collection' ? () => context.push('/collections/${row['id']}') : null,
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(type == 'collection' ? Icons.collections_bookmark_outlined : icon), const SizedBox(height: 6),
+                  Text(title?.isNotEmpty == true ? title! : (zh ? '无标题作品' : 'Untitled post'), maxLines: 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+                ]),
+              ),
             );
           },
         );
