@@ -171,6 +171,7 @@ class _VideoCollectionPlayerState extends State<_VideoCollectionPlayer>
   bool _failed = false;
   bool _advanceQueued = false;
   bool _resumed = true;
+  bool _userPaused = false;
 
   CollectionPost get _current => widget.items[_index];
 
@@ -187,7 +188,7 @@ class _VideoCollectionPlayerState extends State<_VideoCollectionPlayer>
     _resumed = state == AppLifecycleState.resumed;
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
-    if (_resumed) {
+    if (_resumed && !_userPaused) {
       controller.play();
     } else {
       controller.pause();
@@ -245,7 +246,7 @@ class _VideoCollectionPlayerState extends State<_VideoCollectionPlayer>
 
   Future<void> _previous() async {
     if (_index <= 0) return;
-    setState(() => _index--);
+    setState(() { _index--; _userPaused = false; });
     await _loadCurrent();
   }
 
@@ -290,9 +291,15 @@ class _VideoCollectionPlayerState extends State<_VideoCollectionPlayer>
             ),
             if (controller != null && controller.value.isInitialized)
               IconButton(
-                onPressed: () => setState(() {
-                  controller.value.isPlaying ? controller.pause() : controller.play();
-                }),
+                onPressed: () {
+                  if (controller.value.isPlaying) {
+                    setState(() => _userPaused = true);
+                    controller.pause();
+                  } else {
+                    setState(() => _userPaused = false);
+                    controller.play();
+                  }
+                },
                 icon: Icon(controller.value.isPlaying ? Icons.pause : Icons.play_arrow),
               ),
             IconButton(
