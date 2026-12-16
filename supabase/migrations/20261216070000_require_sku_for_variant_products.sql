@@ -218,8 +218,7 @@ begin
 
   return v_result;
 end;
-$function$
-
+$function$;
 
 -- Preserve the existing server-only RPC privilege boundary.
 revoke all on function public.checkout_create_orders(uuid, uuid, text) from public, anon, authenticated;
