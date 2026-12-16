@@ -26,6 +26,8 @@ class _PostDetailScreenState extends State<PostDetailScreen>
   bool _liked = false;
   bool _saved = false;
   bool _busy = false;
+  late int _likeCount;
+  late int _commentCount;
   bool _appResumed = true;
   String? _error;
 
@@ -77,6 +79,8 @@ class _PostDetailScreenState extends State<PostDetailScreen>
       }
       setState(() {
         _post = post;
+        _likeCount = post.likeCount;
+        _commentCount = post.commentCount;
         _loading = false;
       });
       if (_isVideo && post.mediaUrl?.isNotEmpty == true) {
@@ -147,7 +151,12 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     setState(() => _busy = true);
     try {
       final value = await _repository.toggleLike(widget.postId);
-      if (mounted) setState(() => _liked = value);
+      if (mounted) {
+        setState(() {
+          _liked = value;
+          _likeCount = (_likeCount + (value ? 1 : -1)).clamp(0, 1 << 31).toInt();
+        });
+      }
     } catch (_) {
       _showError();
     } finally {
@@ -179,12 +188,13 @@ class _PostDetailScreenState extends State<PostDetailScreen>
   Future<void> _openComments() async {
     final post = _post;
     if (post == null) return;
-    await showModalBottomSheet<void>(
+    final created = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => _PostCommentsSheet(postId: post.id, repository: _repository),
     );
+    if (created == true && mounted) setState(() => _commentCount++);
   }
 
   @override
@@ -270,13 +280,13 @@ class _PostDetailScreenState extends State<PostDetailScreen>
                           children: [
                             _ActionButton(
                               icon: _liked ? Icons.favorite : Icons.favorite_border,
-                              label: post.likeCount.toString(),
+                              label: _likeCount.toString(),
                               active: _liked,
                               onTap: _busy ? null : _toggleLike,
                             ),
                             _ActionButton(
                               icon: Icons.mode_comment_outlined,
-                              label: post.commentCount.toString(),
+                              label: _commentCount.toString(),
                               onTap: _openComments,
                             ),
                             _ActionButton(
@@ -410,8 +420,7 @@ class _PostCommentsSheetState extends State<_PostCommentsSheet> {
     setState(() => _sending = true);
     try {
       await widget.repository.addShortsComment(widget.postId, value);
-      _text.clear();
-      await _load();
+      if (mounted) Navigator.of(context).pop(true);
     } catch (_) {
       if (!mounted) return;
       final zh = AppStrings.of(context).isZh;
