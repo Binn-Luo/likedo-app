@@ -435,3 +435,10 @@
 - 新增密码重设表单 Widget Test，并扩展登录弹窗测试检查忘记密码入口。
 - 本次变更仅提交到 `integration/likedo-release-candidate-20261215`，PR #24 仍为 Draft，未合并 main。
 - **未验证事项**：GitHub Actions Runner 当前存在分配前失败，尚未运行本轮 Flutter Analyze / Tests / Android APK；Supabase Auth Redirect URL 白名单、邮件模板实际跳转、Android/iOS 真机回跳和真实邮箱重置仍需设备验收。代码接入不等于邮件链路已完成。
+
+
+### 2026-12-16：本轮 CI 与发布上传审查补充
+
+- 密码找回代码提交后触发 Actions run `49735367542`（PR #24，head `9d35ba552424baff9df353380b612d6b48e56c31`）；Job 在 Runner 分配前失败，GitHub 返回无执行 steps，故本轮 Analyze、Widget Tests、Android / iOS 构建均没有实际运行。不能将其归类为 Flutter 代码测试失败，也不能视为通过。
+- Create 上传链路审查：当前客户端先上传 `post-media`，再写入 `posts` 与 `post_media` 元数据；失败时有尽力回滚逻辑。客户端 MIME 类型目前可从文件声明或扩展名推断，未知扩展名存在默认回退；上传前没有文件大小限制。
+- 生产 `post-media` bucket 当前未配置 `file_size_limit` 与 `allowed_mime_types`。由于同一 bucket 同时存图片和视频，不能在未明确图片 / 视频容量策略及格式范围前随意设置统一限制。后续需设计分桶或服务端校验，再以迁移方式实施；本轮未改动生产 Storage。
