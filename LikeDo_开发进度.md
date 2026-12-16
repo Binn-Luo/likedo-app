@@ -839,3 +839,13 @@
 - 修复提交：`5047c7d877f585fdbebede33e7995cdb9e7dc777`；已重新读取文件并确认新校验位于历史报价复用分支之前。
 - 另记录待上线前处理事项：报价引擎当前按商品税类汇总税额，折扣税基和不同司法辖区 / 卖家税务责任仍需明确规则；币种最小单位的舍入策略也需由财务 / 税务规则确认，不能仅凭代码推断。税率与运费规则没有默认数据，缺少配置时应保持失败关闭。
 - 本次仅修改候选分支 SQL 文件，没有应用迁移、没有执行生产 SQL、没有创建订单或支付意图。隔离数据库验证、Flutter Analyze / Tests / build 和设备验收仍未完成。
+
+
+## 支付意图与 Webhook 候选代码静态复核（2026-12-16）
+
+- 复核候选 `payment-intent-create` Edge Function：先用 Publishable Key + 用户 Bearer Token 调用 Auth `getUser` 验证身份，再以服务端密钥调用 service_role-only RPC；响应明确标记 `payment_ready: false`，不会声称已授权或扣款。
+- 复核候选 `order-finalize-pricing` Edge Function：同样验证用户身份，并将验证得到的用户 ID 传给 service_role-only 报价 RPC；不接受客户端自行指定 customer_id。
+- 复核候选 Airwallex Webhook：包含原始请求体 HMAC-SHA256 验签、时间偏差限制、常量时间签名比较、请求体大小限制、事件 ID 去重、金额 / 币种与本地支付交易核对；事件写入由 service_role-only RPC 执行。以上仅为代码静态检查，尚未使用 Airwallex 官方沙盒事件验证签名头格式、事件顺序及真实账户配置。
+- 当前候选分支没有可确认已接通的真实支付渠道创建 / 扣款流程；Webhook 需要先有服务端创建的 provider payment transaction 记录才能匹配事件。不得将支付意图记录视为真实支付。
+- 待沙盒联调前处理：明确 Webhook 状态机对乱序的 requires_action / processing / failed 事件的转换规则；补齐金额精度、退款与订单状态的端到端测试；验证迟到成功事件的对账 / 人工处理流程。
+- 本轮未部署 Edge Function、未写生产支付账本、未执行支付 / 退款；所有结论来自候选代码静态读取。隔离数据库和支付沙盒验证仍未完成。
