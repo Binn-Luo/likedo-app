@@ -39,7 +39,10 @@ class AuthDialog extends StatefulWidget {
       case 'comment':
         return isZh ? '登录后即可发表评论。' : 'Sign in to comment on posts.';
       case 'save':
+      case 'bookmark':
         return isZh ? '登录后即可收藏作品。' : 'Sign in to save posts.';
+      case 'profile':
+        return isZh ? '登录后即可查看和管理个人主页。' : 'Sign in to view and manage your profile.';
       default:
         return null;
     }
