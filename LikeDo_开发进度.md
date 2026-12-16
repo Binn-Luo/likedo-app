@@ -860,3 +860,16 @@
 - 作品合集迁移复核：合集及条目读取同时检查合集本身和每个条目的可见性；写入通过校验当前用户拥有条目、类型、数量（1-50）、封面归属及可见性规则的 SECURITY DEFINER RPC。将该 RPC 的 search_path 收紧为空，避免依赖可写 schema 的对象解析。候选提交：`7b04115cb86229ae8eb0a40b80dc662dfe0251d5`。
 - 当前仍需隔离环境验证：Storage bucket 配置迁移兼容性、旧对象 MIME / 大小、视频上传及 signed URL、RLS 对 anon / authenticated / owner / non-owner 的行为、合集创建编辑和删除级联。生产 bucket 当前未更改。
 - 本轮生产数据库仅执行只读 SELECT；未修改 Storage bucket、RLS、表或函数，未上传 / 删除对象。Flutter Analyze / Tests / build 和设备验收未执行。
+
+
+## 个人主页、私密作品与媒体访问复核（2026-12-16）
+
+- 生产 RLS 只读核查：`posts` 对 anon 仅开放 public；authenticated 可读 public、本人所有作品及关注作者的 followers 内容。本人 private 内容由 author_id 条件允许本人读取。
+- `post_likes` 读取受关联帖子可见性限制；`bookmarks` 仅允许本人读取 / 删除，插入时还检查目标帖子对当前用户可见。点赞 / 收藏列表不会通过关联查询绕过 posts RLS。
+- `post_media` anon 仅可读 public 帖子媒体；authenticated 仅可读本人、public 或关注作者的 followers 媒体。Storage `post-media` bucket 为 private；Storage SELECT 策略委托给 `private.can_read_post_media`。该函数为 SECURITY DEFINER 且固定空 search_path，执行权限按 Storage 读策略需要授予 anon / authenticated。
+- 生产 profiles 表当前仅有 id、username、display_name、avatar_url、bio、created_at、updated_at 等资料字段。当前 guest / authenticated SELECT policy 为 true，但在已检查的 schema 中未发现邮箱、密码或认证凭据字段；这属于公开资料表，不等于用户认证数据可读。
+- 当前生产 posts 表统计结果为 private 帖子 0 条，因此不能用生产样本验证私密媒体 URL、私密作品缩略图或跨账号行为；结论只代表 RLS 定义与当前数据计数。
+- 修复个人资料编辑账号切换竞态：编辑时捕获 initiating user ID；对话框返回后再次核对当前用户；Repository 更新必须传入 expectedUserId，并在 SQL UPDATE 中同时按该 ID 过滤及检查返回行，避免把旧账号编辑内容写入切换后的账号。提交：`5aed78ba1f40dccf6197ea9f4fc3ea5650e6b418`（Repository）及 `332284db5c21bebb7e833a3f8eba61d3d0ef8c28`（Screen）。
+- 发现 Storage helper `private.can_read_post_media` 原先只匹配 `posts.media_url` 和 `post_media.object_path`，不匹配独立缩略图路径 `posts.thumbnail_url` / `post_media.thumbnail_path`。对于存储在 private bucket 的独立私密视频缩略图，可能导致合法 signed URL 读取失败。已在候选迁移 `20261216090000_add_multi_media_post_drafts.sql` 扩展匹配，并保留作者 / public / followers 三种可见性判断、SECURITY DEFINER 和空 search_path。提交：`37df6f6ecca04c929cc6482201ddd215858bcf36`。未应用生产。
+- 仍需隔离环境验证：不同身份对 public / followers / private 主媒体和缩略图的 signed URL；账号 A 打开编辑窗口后切换账号 B 再保存；likes / bookmarks 的跨账号查询；资料表公开字段范围。生产无 private 帖子样本，无法进行端到端验证。
+- 本轮生产数据库只执行只读查询，未改 RLS / Storage / 函数或数据。未部署、未创建测试用户。Flutter Analyze / Tests / build 未执行。
