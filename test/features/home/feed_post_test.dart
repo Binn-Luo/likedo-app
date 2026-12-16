@@ -53,6 +53,22 @@ void main() {
       ]);
     });
 
+    test('keeps video thumbnail separate from playable media URL', () {
+      final post = FeedPost.fromMap({
+        'id': 'video-1',
+        'author_id': 'user-1',
+        'content_type': 'video',
+        'created_at': '2026-12-16T08:00:00.000Z',
+      },
+          resolvedMediaUrl: 'https://example.com/video.mp4',
+          resolvedMediaUrls: ['https://example.com/video.mp4'],
+          resolvedThumbnailUrl: 'https://example.com/thumbnail.jpg');
+
+      expect(post.mediaUrl, 'https://example.com/video.mp4');
+      expect(post.mediaUrls, ['https://example.com/video.mp4']);
+      expect(post.thumbnailUrl, 'https://example.com/thumbnail.jpg');
+    });
+
     test('uses safe defaults when optional author fields are absent', () {
       final post = FeedPost.fromMap({
         'id': 'post-2',
