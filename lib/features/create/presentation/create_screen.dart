@@ -72,6 +72,7 @@ class _CreateScreenState extends State<CreateScreen> {
       _CreateOption(
         label: strings.isZh ? '草稿箱' : 'Drafts',
         icon: Icons.drafts_outlined,
+        isDrafts: true,
       ),
     ];
 
