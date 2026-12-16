@@ -160,6 +160,17 @@ Deno.serve(async (req: Request) => {
     if (!carrier || !trackingNumber || carrier.length > 80 || trackingNumber.length > 120) {
       return json({ error: "CARRIER_AND_TRACKING_REQUIRED" }, 422);
     }
+    const { data: existingShipment, error: existingShipmentError } = await admin
+      .from("order_shipments")
+      .select("shipment_status")
+      .eq("order_id", orderId)
+      .eq("seller_id", sellerId)
+      .maybeSingle();
+    if (existingShipmentError) return json({ error: "SHIPMENT_QUERY_FAILED" }, 500);
+    if (["shipped", "delivered"].includes(existingShipment?.shipment_status ?? "")) {
+      return json({ error: "SHIPMENT_ALREADY_DISPATCHED" }, 409);
+    }
+
     const { error: shipmentWriteError } = await admin.from("order_shipments").upsert({
       order_id: orderId,
       seller_id: sellerId,
