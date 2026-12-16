@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/auth/auth_service.dart';
@@ -181,6 +182,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
   bool _isLiked = false;
   bool _isBookmarked = false;
   bool _interactionBusy = false;
+  bool _userPaused = false;
   late int _likeCount;
   late int _commentCount;
 
@@ -256,7 +258,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     final controller = _controller;
     if (!_ready || controller == null) return;
 
-    if (widget.isActive && _appIsResumed) {
+    if (widget.isActive && _appIsResumed && !_userPaused) {
       if (!controller.value.isPlaying) await controller.play();
     } else if (controller.value.isPlaying) {
       await controller.pause();
@@ -301,8 +303,10 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     if (!_ready || controller == null) return;
 
     if (controller.value.isPlaying) {
+      _userPaused = true;
       await controller.pause();
     } else {
+      _userPaused = false;
       await controller.play();
     }
     if (mounted) setState(() {});
@@ -372,6 +376,18 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     );
     if (created == true && mounted) {
       setState(() => _commentCount += 1);
+    }
+  }
+
+  Future<void> _openDetails() async {
+    final controller = _controller;
+    final resumeAfterDetails = controller?.value.isPlaying == true && !_userPaused;
+    if (controller?.value.isPlaying == true) await controller.pause();
+    if (!mounted) return;
+    await context.push('/posts/${widget.post.id}');
+    if (!mounted) return;
+    if (resumeAfterDetails && widget.isActive && _appIsResumed && !_userPaused) {
+      await controller?.play();
     }
   }
 
@@ -494,6 +510,12 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
                     label: AppStrings.of(context).isZh ? '收藏' : 'Save',
                     color: _isBookmarked ? Colors.amber : Colors.white,
                     onPressed: _interactionBusy ? null : _toggleBookmark,
+                  ),
+                  const SizedBox(height: 12),
+                  _ShortsAction(
+                    icon: Icons.info_outline,
+                    label: AppStrings.of(context).isZh ? '详情' : 'Details',
+                    onPressed: _openDetails,
                   ),
                   const SizedBox(height: 12),
                   _ShortsAction(
