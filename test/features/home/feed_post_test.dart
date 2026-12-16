@@ -2,6 +2,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:likedo/features/home/data/feed_post.dart';
 
 void main() {
+  group('PostEngagementCounts.fromMap', () {
+    test('maps database-maintained counters', () {
+      final counts = PostEngagementCounts.fromMap({
+        'like_count': 12,
+        'comment_count': 4,
+      });
+      expect(counts.likeCount, 12);
+      expect(counts.commentCount, 4);
+    });
+
+    test('normalizes numeric values and missing counters', () {
+      final counts = PostEngagementCounts.fromMap({'like_count': 3.0});
+      expect(counts.likeCount, 3);
+      expect(counts.commentCount, 0);
+    });
+  });
+
   group('FeedPost.fromMap', () {
     test('maps a post and its joined public author profile', () {
       final post = FeedPost.fromMap({
