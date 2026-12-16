@@ -906,3 +906,18 @@
 - 在本轮检查的这些 Repository 中未发现将私有媒体 URL 写入持久化本地数据库 / 文件缓存的实现；Flutter 网络图片与视频播放器仍可能在进程内保留资源或缓存，不能据此声称退出登录后所有内存缓存立即清空。当前没有统一的媒体 URL 续签 / 过期重试层；超过一小时后，图片或视频继续使用旧 URL 可能读取失败。后续应设计短 TTL、播放期间续签和过期重试，并处理播放器切换时的资源释放。
 - 国际化结构：应用目前只声明简体中文 `zh` 与英语 `en`，`AppStrings` 是手写 getter 字典，并非 ARB / 代码生成体系。首页主频道、底部导航等核心词有双语映射；首页内容分类目前通过两组内联列表分别提供中英文；若干页面也在 Widget 内直接写双语三元表达式。当前检查到的首页分类有中英文版本，未据此判定为缺失翻译，但这种分散方式增加后续扩展语言和一致性维护成本。
 - 本轮只做静态读取与问题记录，没有改动缓存策略、签名 URL 时长、语言设置或生产配置。尚未进行设备内存缓存、URL 到期、弱网重试、中文 / 英文全页面走查。未来增加语言前建议先统一字符串资源结构，并建立遗漏键检查。
+
+
+## 商城交易链路第二轮只读审查（2026-12-16）
+
+- 本轮对生产 Supabase 的商品、SKU、购物车、订单、订单行、物流、售后、支付交易、退款和收货地址表执行只读核验：上述 10 张生产表均已启用 RLS。生产策略确认游客可读取在售商品和有效 SKU；登录用户可读取自己的购物车、地址、订单、支付记录与退款记录；卖家订单数据通过 JWT 验证的 Edge Function 按 seller_id 过滤。
+- 购物车生产索引包含 `cart_items_unique_selection(user_id, product_id, coalesce(variant_id, zero_uuid))`，可防止同一用户对同一商品 / SKU 并发添加出重复行。库存结算 RPC 对购物车、商品及 SKU 加锁后扣减库存；订单创建使用客户范围幂等键，并生成 20 分钟库存预留。生产 cron 已启用，每分钟调用 `release_expired_checkout_reservations()` 释放超时库存。
+- 售后生产结构具备每个订单商品行一个未关闭申请的唯一索引；`create_order_return_request` 锁定订单行和订单，并按已申请数量校验剩余可退数量。该 RPC 为 SECURITY INVOKER，执行权限仅授予 service_role，由 JWT 验证的 `order-after-sales` Edge Function 调用。当前售后 Edge Function 仅实现买家列表、卖家列表、创建申请和卖家接受 / 拒绝；接受申请后的退货收货、退款批准、退款完成与售后状态闭环尚未形成完整的端到端操作流程。单独的退款接口当前明确返回 `provider_refund_started: false`，不能视为已发起支付渠道退款。
+- **发现生产卖家订单状态更新存在未检查错误**：生产 `seller-orders` Edge Function v2 在卖家标记备货时，先 upsert 物流记录，再尝试将订单从 paid 改为 processing，但没有检查第二次 UPDATE 的错误，可能出现接口返回成功而订单状态未更新。候选分支的 `supabase/functions/seller-orders/index.ts` 已检查该错误并在失败时返回 `ORDER_STATUS_UPDATE_FAILED`；但生产当前仍是 v2，候选修复尚未部署。不得把候选修复描述为生产已生效。
+- 生产 Edge Function 状态核验：`checkout-create-order` v1、`order-after-sales` v4、`seller-orders` v2、`checkout-cancel-order` v1、`customer-request-refund` v2 均为 ACTIVE 且 `verify_jwt=true`。Edge Function 的 JWT 验证与代码内 Auth getUser 校验均应保留，service_role 不得进入客户端。
+- **购物车下架商品可见性仍未修复到生产**：生产 products authenticated SELECT policy 仍仅允许在售商品或卖家自己的商品；候选迁移 `20261216110000_allow_cart_owners_to_read_unavailable_products.sql` 未进入生产迁移历史。买家购物车通过 products inner join 读取商品信息时，下架商品可能因 RLS 被隐藏，导致购物车行不显示；候选修复仍需隔离验证。
+- **全球交易模型仍不足以直接支持正式全球结算**：候选报价引擎按币种最小单位、收货国家 / 地区 / 邮编、商品税类和卖家运费规则进行 fail-closed 报价；但生产缺少其五张配置 / 报价表及 `finalize_order_pricing` 函数，且候选迁移未应用。候选运费算法目前是卖家级基础费用 + 按件费用 / 免运门槛，税费按商品税类选取单条有效税率；全球上线前仍需明确 VAT / GST / 销售税的多级税规则、含税 / 未税定价、折扣税基、卖家税务责任、跨境关税、重量 / 尺寸 / 物流方式及受限商品地区规则，不能把当前候选算法视为已覆盖全部国家和地区。
+- 本次生产业务表行数核验均为 0（products、product_variants、cart_items、orders、order_items、order_shipments、order_return_requests、payment_transactions、refund_records）。因此目前没有真实生产商品、订单或售后样本可做端到端验收；空表结果不能证明实际交易链路工作正常。
+- Supabase 安全 Advisor 另提示 Auth 泄露密码保护未启用；`moderation_review_queue` 启用了 RLS 但没有客户端策略，当前表现为客户端不可访问。后者可能是仅供服务端审核队列的有意设计，仍需确认运营后台访问路径；前者应纳入上线前安全配置检查。
+- 生产 `checkout_create_orders` 与 `release_expired_checkout_reservations` 是 SECURITY DEFINER，执行权限仅授予 service_role；当前函数配置的 search_path 为 `public, pg_temp`。虽然当前调用边界受服务端权限控制，仍建议在后续候选迁移中进一步收紧为固定空 search_path，并确保对象引用显式限定 schema。
+- 本轮仅执行生产只读 SQL、读取 Edge Function 元数据 / 代码及候选分支静态文件；没有生产数据库写入、库存改动、订单创建、退款、支付、Edge Function 部署或 PR 合并。Flutter Analyze / Tests / build、隔离数据库测试及真实设备 / 双账号验收仍未完成。
