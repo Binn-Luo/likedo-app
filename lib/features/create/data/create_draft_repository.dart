@@ -130,6 +130,9 @@ class CreateDraftRepository {
     final newMedia = <Map<String, dynamic>>[];
 
     try {
+      if (images.length > 10) {
+        throw StateError('Image posts can contain at most 10 images.');
+      }
       if (images.isNotEmpty) {
         for (var index = 0; index < images.length; index++) {
           final image = images[index];
@@ -139,7 +142,9 @@ class CreateDraftRepository {
           final path = '$userId/${const Uuid().v4()}.$extension';
           final detectedMime = _imageMime(image);
           final size = await File(image.path).length();
-          if (size <= 0) throw StateError('Selected image is empty.');
+          if (size <= 0 || size > 45 * 1024 * 1024) {
+            throw StateError('Selected image is empty or exceeds 45 MB.');
+          }
           await _client.storage.from('post-media').upload(
                 path,
                 File(image.path),
