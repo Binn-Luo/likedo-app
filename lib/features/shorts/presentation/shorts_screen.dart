@@ -337,9 +337,13 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     try {
       final liked = await _repository.toggleLike(widget.post.id);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      final counts = await _repository.fetchPostCounts(widget.post.id);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       setState(() {
         _isLiked = liked;
-        _likeCount = (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31).toInt();
+        _likeCount = counts?.likeCount ??
+            (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31).toInt();
+        if (counts != null) _commentCount = counts.commentCount;
       });
     } catch (_) {
       _showActionError();
@@ -376,7 +380,12 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
       ),
     );
     if (created == true && mounted) {
-      setState(() => _commentCount += 1);
+      final counts = await _repository.fetchPostCounts(widget.post.id);
+      if (!mounted) return;
+      setState(() {
+        _commentCount = counts?.commentCount ?? (_commentCount + 1);
+        if (counts != null) _likeCount = counts.likeCount;
+      });
     }
   }
 
@@ -389,6 +398,14 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     await context.push('/posts/${widget.post.id}');
     if (!mounted) return;
     setState(() => _detailsOpen = false);
+    final counts = await _repository.fetchPostCounts(widget.post.id);
+    if (!mounted) return;
+    if (counts != null) {
+      setState(() {
+        _likeCount = counts.likeCount;
+        _commentCount = counts.commentCount;
+      });
+    }
     if (resumeAfterDetails && widget.isActive && _appIsResumed && !_userPaused) {
       await controller?.play();
     }
