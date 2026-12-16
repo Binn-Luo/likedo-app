@@ -48,6 +48,7 @@
 - 账号隔离：Profile 主体按当前用户 ID 建立状态 key，切换账号后销毁旧资料与列表状态，再加载新账号数据。
 - 生产 Supabase 只读核验：posts 的 anon SELECT 仅限 public；authenticated SELECT 包含公开、本人及关注者可见作品；post_likes 与 bookmarks 的 SELECT/写入受 authenticated 与本人 user_id 限制；post_media 对匿名仅开放 public 作品，对登录用户按本人 / public / 已关注作者可见性控制。未执行任何生产数据库写操作。
 - Flutter Analyze / Tests / 设备验收尚未运行；以上为代码检查和生产策略只读核验结果。
+- 最新候选提交 `b6508f8` 对应 GitHub Actions run #720 仍为 failure；`validate` job 的 `steps=null` 且日志 URL 不可用，iOS / Android jobs 均 skipped。该状态不能证明 Flutter 源码编译失败，也不能证明通过；需要恢复可执行 runner / workflow 日志后再验证。
 
 ## 当前开发分支
 
