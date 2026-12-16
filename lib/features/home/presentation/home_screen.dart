@@ -490,8 +490,10 @@ class _FeedPostCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.only(bottom: 14),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      child: InkWell(
+        onTap: () => context.push(post.contentType == 'collection' ? '/collections/${post.id}' : '/posts/${post.id}'),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -631,6 +633,7 @@ class _FeedPostCard extends StatelessWidget {
             ],
 
           ],
+          ),
         ),
       ),
     );
