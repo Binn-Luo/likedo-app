@@ -132,7 +132,7 @@ class _CartScreenState extends State<CartScreen> {
                   formatCurrencyAmount(item.unitPrice, item.product.currency, locale: Localizations.localeOf(context).toString()),
                   if (item.variantTitle != null) item.variantTitle!,
                   if (item.variantSku != null && item.variantSku!.isNotEmpty) 'SKU ${item.variantSku}',
-                  if (item.variantUnavailable) s.isZh ? '规格已下架，请移除' : 'SKU unavailable, remove it',
+                  if (item.variantUnavailable) s.isZh ? '商品或规格已下架，请移除' : 'Product or SKU unavailable, remove it',
                 ].join(' · ')),
                 trailing: SizedBox(width: 150, child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                   IconButton(visualDensity: VisualDensity.compact, onPressed: () => _change(item, item.quantity - 1), icon: const Icon(Icons.remove_circle_outline)),
