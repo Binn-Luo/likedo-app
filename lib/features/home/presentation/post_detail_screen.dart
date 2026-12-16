@@ -1,0 +1,513 @@
+import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
+
+import '../../../core/auth/auth_service.dart';
+import '../../../core/l10n/app_strings.dart';
+import '../../../shared/widgets/auth_dialog.dart';
+import '../data/feed_post.dart';
+import '../data/feed_repository.dart';
+import '../../shorts/data/shorts_comment.dart';
+
+class PostDetailScreen extends StatefulWidget {
+  const PostDetailScreen({super.key, required this.postId});
+
+  final String postId;
+
+  @override
+  State<PostDetailScreen> createState() => _PostDetailScreenState();
+}
+
+class _PostDetailScreenState extends State<PostDetailScreen>
+    with WidgetsBindingObserver {
+  final _repository = FeedRepository();
+  FeedPost? _post;
+  VideoPlayerController? _videoController;
+  bool _loading = true;
+  bool _liked = false;
+  bool _saved = false;
+  bool _busy = false;
+  bool _appResumed = true;
+  String? _error;
+
+  bool get _isVideo =>
+      _post?.contentType == 'video' || _post?.contentType == 'short_video';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    AuthService.instance.addListener(_authChanged);
+    _appResumed =
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _load();
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_authChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    _videoController?.dispose();
+    super.dispose();
+  }
+
+  void _authChanged() {
+    if (!mounted) return;
+    if (!AuthService.instance.isSignedIn) {
+      setState(() {
+        _liked = false;
+        _saved = false;
+      });
+    } else {
+      _loadEngagement();
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final post = await _repository.fetchPostById(widget.postId);
+      if (!mounted) return;
+      if (post == null) {
+        setState(() {
+          _loading = false;
+          _error = AppStrings.of(context).isZh
+              ? '作品不存在或当前不可见。'
+              : 'This post is unavailable.';
+        });
+        return;
+      }
+      setState(() {
+        _post = post;
+        _loading = false;
+      });
+      if (_isVideo && post.mediaUrl?.isNotEmpty == true) {
+        await _initializeVideo(post.mediaUrl!);
+      }
+      await _loadEngagement();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = AppStrings.of(context).isZh
+            ? '作品加载失败，请稍后重试。'
+            : 'Could not load this post. Please try again.';
+      });
+    }
+  }
+
+  Future<void> _initializeVideo(String url) async {
+    final controller = VideoPlayerController.networkUrl(Uri.parse(url));
+    _videoController = controller;
+    try {
+      await controller.initialize();
+      await controller.setLooping(false);
+      if (!mounted) return;
+      setState(() {});
+      if (!_appResumed) await controller.pause();
+    } catch (_) {
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _loadEngagement() async {
+    if (!AuthService.instance.isSignedIn) return;
+    try {
+      final values = await Future.wait([
+        _repository.hasLiked(widget.postId),
+        _repository.hasBookmarked(widget.postId),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _liked = values[0];
+        _saved = values[1];
+      });
+    } catch (_) {
+      // Engagement state is optional; it must not block reading a post.
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _appResumed = state == AppLifecycleState.resumed;
+    final controller = _videoController;
+    if (controller == null || !controller.value.isInitialized) return;
+    if (_appResumed) {
+      // Do not resume automatically after the app returns from background.
+      return;
+    }
+    controller.pause();
+  }
+
+  Future<bool> _ensureSignedIn(String reason) async {
+    if (AuthService.instance.isSignedIn) return true;
+    return requireSignIn(context, reason: reason);
+  }
+
+  Future<void> _toggleLike() async {
+    if (_busy || !await _ensureSignedIn('like')) return;
+    setState(() => _busy = true);
+    try {
+      final value = await _repository.toggleLike(widget.postId);
+      if (mounted) setState(() => _liked = value);
+    } catch (_) {
+      _showError();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleSave() async {
+    if (_busy || !await _ensureSignedIn('bookmark')) return;
+    setState(() => _busy = true);
+    try {
+      final value = await _repository.toggleBookmark(widget.postId);
+      if (mounted) setState(() => _saved = value);
+    } catch (_) {
+      _showError();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _showError() {
+    if (!mounted) return;
+    final zh = AppStrings.of(context).isZh;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(zh ? '操作失败，请稍后重试。' : 'Action failed. Please try again.')),
+    );
+  }
+
+  Future<void> _openComments() async {
+    final post = _post;
+    if (post == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _PostCommentsSheet(postId: post.id, repository: _repository),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = AppStrings.of(context).isZh;
+    final post = _post;
+    return Scaffold(
+      appBar: AppBar(title: Text(zh ? '作品详情' : 'Post')),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_error!),
+                      TextButton(onPressed: _load, child: Text(zh ? '重试' : 'Retry')),
+                    ],
+                  ),
+                )
+              : post == null
+                  ? const SizedBox.shrink()
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                      children: [
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              backgroundImage: post.avatarUrl == null
+                                  ? null
+                                  : NetworkImage(post.avatarUrl!),
+                              child: post.avatarUrl == null
+                                  ? const Icon(Icons.person_outline)
+                                  : null,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(post.authorName,
+                                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                                  Text('@${post.username}',
+                                      style: Theme.of(context).textTheme.bodySmall),
+                                ],
+                              ),
+                            ),
+                            Text(_dateLabel(post.createdAt)),
+                          ],
+                        ),
+                        if (post.title.trim().isNotEmpty) ...[
+                          const SizedBox(height: 18),
+                          Text(post.title, style: Theme.of(context).textTheme.titleLarge),
+                        ],
+                        if (post.description?.trim().isNotEmpty == true) ...[
+                          const SizedBox(height: 10),
+                          Text(post.description!),
+                        ],
+                        if (_isVideo) ...[
+                          const SizedBox(height: 18),
+                          _videoContent(zh),
+                        ] else if (post.mediaUrls.isNotEmpty) ...[
+                          const SizedBox(height: 18),
+                          ...post.mediaUrls.map((url) => Padding(
+                                padding: const EdgeInsets.only(bottom: 10),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.network(
+                                    url,
+                                    fit: BoxFit.contain,
+                                    width: double.infinity,
+                                    errorBuilder: (_, __, ___) => const SizedBox(
+                                      height: 180,
+                                      child: Center(child: Icon(Icons.broken_image_outlined)),
+                                    ),
+                                  ),
+                                ),
+                              )),
+                        ],
+                        const Divider(height: 30),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            _ActionButton(
+                              icon: _liked ? Icons.favorite : Icons.favorite_border,
+                              label: post.likeCount.toString(),
+                              active: _liked,
+                              onTap: _busy ? null : _toggleLike,
+                            ),
+                            _ActionButton(
+                              icon: Icons.mode_comment_outlined,
+                              label: post.commentCount.toString(),
+                              onTap: _openComments,
+                            ),
+                            _ActionButton(
+                              icon: _saved ? Icons.bookmark : Icons.bookmark_border,
+                              label: zh ? '收藏' : 'Save',
+                              active: _saved,
+                              onTap: _busy ? null : _toggleSave,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+    );
+  }
+
+  Widget _videoContent(bool zh) {
+    final controller = _videoController;
+    if (controller == null || !controller.value.isInitialized) {
+      return AspectRatio(
+        aspectRatio: 16 / 9,
+        child: ColoredBox(
+          color: Colors.black12,
+          child: Center(
+            child: Icon(
+              controller != null && controller.value.hasError
+                  ? Icons.error_outline
+                  : Icons.hourglass_top,
+              size: 42,
+            ),
+          ),
+        ),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: AspectRatio(
+        aspectRatio: controller.value.aspectRatio,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            VideoPlayer(controller),
+            IconButton.filledTonal(
+              onPressed: () async {
+                if (controller.value.isPlaying) {
+                  await controller.pause();
+                } else {
+                  await controller.play();
+                }
+                if (mounted) setState(() {});
+              },
+              iconSize: 34,
+              icon: Icon(controller.value.isPlaying ? Icons.pause : Icons.play_arrow),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _dateLabel(DateTime date) {
+    final local = date.toLocal();
+    return '${local.year}/${local.month}/${local.day}';
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.active = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, color: active ? Colors.redAccent : null),
+        label: Text(label),
+      );
+}
+
+class _PostCommentsSheet extends StatefulWidget {
+  const _PostCommentsSheet({required this.postId, required this.repository});
+
+  final String postId;
+  final FeedRepository repository;
+
+  @override
+  State<_PostCommentsSheet> createState() => _PostCommentsSheetState();
+}
+
+class _PostCommentsSheetState extends State<_PostCommentsSheet> {
+  final _text = TextEditingController();
+  List<ShortsComment> _comments = [];
+  bool _loading = true;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final result = await widget.repository.fetchShortsComments(widget.postId);
+      if (mounted) setState(() { _comments = result; _loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final value = _text.text.trim();
+    if (value.isEmpty || _sending) return;
+    if (!AuthService.instance.isSignedIn) {
+      final allowed = await requireSignIn(context, reason: 'comment');
+      if (!allowed || !mounted) return;
+    }
+    setState(() => _sending = true);
+    try {
+      await widget.repository.addShortsComment(widget.postId, value);
+      _text.clear();
+      await _load();
+    } catch (_) {
+      if (!mounted) return;
+      final zh = AppStrings.of(context).isZh;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(zh ? '评论发送失败。' : 'Could not send comment.')),
+      );
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = AppStrings.of(context).isZh;
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.72,
+      child: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(zh ? '评论' : 'Comments',
+                        style: Theme.of(context).textTheme.titleMedium),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _comments.isEmpty
+                      ? Center(child: Text(zh ? '还没有评论' : 'No comments yet'))
+                      : ListView.builder(
+                          padding: const EdgeInsets.all(16),
+                          itemCount: _comments.length,
+                          itemBuilder: (_, index) {
+                            final item = _comments[index];
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: CircleAvatar(
+                                backgroundImage: item.avatarUrl == null
+                                    ? null
+                                    : NetworkImage(item.avatarUrl!),
+                                child: item.avatarUrl == null
+                                    ? const Icon(Icons.person_outline)
+                                    : null,
+                              ),
+                              title: Text(item.displayName.isEmpty
+                                  ? '@${item.username}'
+                                  : item.displayName),
+                              subtitle: Text(item.content),
+                            );
+                          },
+                        ),
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                  12, 8, 12, MediaQuery.viewInsetsOf(context).bottom + 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _text,
+                      minLines: 1,
+                      maxLines: 4,
+                      decoration: InputDecoration(
+                        hintText: zh ? '写下评论…' : 'Write a comment…',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _sending ? null : _send,
+                    icon: _sending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
