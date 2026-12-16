@@ -87,8 +87,8 @@ create or replace function public.save_post_collection(
 ) returns uuid
 language plpgsql
 security definer
-set search_path = pg_catalog, public, pg_temp
-as $$
+set search_path = ''
+as $
 declare
   v_user_id uuid := auth.uid();
   v_collection_id uuid := p_collection_id;
