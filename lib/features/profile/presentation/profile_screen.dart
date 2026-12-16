@@ -132,21 +132,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
         const SizedBox(height: 24),
         _shortcuts(zh),
         const SizedBox(height: 18),
-        DefaultTabController(
-          length: 4,
-          child: Column(children: [
-            TabBar(tabs: [
-              Tab(text: zh ? '作品' : 'Works'),
-              Tab(text: zh ? '私密' : 'Private'),
-              Tab(text: zh ? '喜欢' : 'Liked'),
-              Tab(text: zh ? '收藏' : 'Saved'),
-            ]),
-            SizedBox(height: 260, child: TabBarView(children: [
-              for (final category in ProfilePostCategory.values)
-                _ProfilePostsTab(category: category, signedIn: _signedIn),
-            ])),
-          ]),
-        ),
+        _MyWorksSection(signedIn: _signedIn),
       ]),
     );
   }
@@ -181,6 +167,65 @@ class _ProfileBodyState extends State<_ProfileBody> {
           Text(labels[index], style: const TextStyle(fontSize: 12)),
         ]),
       ),
+    );
+  }
+}
+
+class _MyWorksSection extends StatefulWidget {
+  const _MyWorksSection({required this.signedIn});
+
+  final bool signedIn;
+
+  @override
+  State<_MyWorksSection> createState() => _MyWorksSectionState();
+}
+
+class _MyWorksSectionState extends State<_MyWorksSection> {
+  ProfilePostCategory _selected = ProfilePostCategory.works;
+
+  @override
+  Widget build(BuildContext context) {
+    final zh = AppStrings.of(context).isZh;
+    final filters = <(ProfilePostCategory, String)>[
+      (ProfilePostCategory.works, zh ? '作品' : 'Works'),
+      (ProfilePostCategory.private, zh ? '私密' : 'Private'),
+      (ProfilePostCategory.liked, zh ? '喜欢' : 'Liked'),
+      (ProfilePostCategory.saved, zh ? '收藏' : 'Saved'),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          zh ? '我的作品' : 'My Works',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 12),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final filter in filters)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(filter.$2),
+                    selected: _selected == filter.$1,
+                    onSelected: (_) => setState(() => _selected = filter.$1),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 260,
+          child: _ProfilePostsTab(
+            key: ValueKey('my-works-${_selected.name}-${widget.signedIn}'),
+            category: _selected,
+            signedIn: widget.signedIn,
+          ),
+        ),
+      ],
     );
   }
 }
