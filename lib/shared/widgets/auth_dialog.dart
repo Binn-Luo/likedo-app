@@ -12,14 +12,38 @@ Future<bool> requireSignIn(
   final result = await showDialog<bool>(
     context: context,
     barrierDismissible: true,
-    builder: (_) => const AuthDialog(),
+    builder: (_) => AuthDialog(reason: reason),
   );
 
   return result ?? false;
 }
 
 class AuthDialog extends StatefulWidget {
-  const AuthDialog({super.key});
+  const AuthDialog({super.key, this.reason});
+
+  final String? reason;
+
+  String? reasonLabel(bool isZh) {
+    switch (reason) {
+      case 'create':
+      case 'publish':
+        return isZh ? '登录后即可发布作品。' : 'Sign in to create and publish posts.';
+      case 'view_following_feed':
+        return isZh ? '登录后即可查看关注动态。' : 'Sign in to see posts from creators you follow.';
+      case 'messages':
+        return isZh ? '登录后即可使用私信和通知。' : 'Sign in to use messages and notifications.';
+      case 'follow':
+        return isZh ? '登录后即可关注创作者。' : 'Sign in to follow creators.';
+      case 'like':
+        return isZh ? '登录后即可点赞作品。' : 'Sign in to like posts.';
+      case 'comment':
+        return isZh ? '登录后即可发表评论。' : 'Sign in to comment on posts.';
+      case 'save':
+        return isZh ? '登录后即可收藏作品。' : 'Sign in to save posts.';
+      default:
+        return null;
+    }
+  }
 
   @override
   State<AuthDialog> createState() => _AuthDialogState();
@@ -142,6 +166,10 @@ class _AuthDialogState extends State<AuthDialog> {
                     : strings.login,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
+              if (widget.reasonLabel(isZh) case final reasonText?) ...[
+                const SizedBox(height: 8),
+                Text(reasonText, style: Theme.of(context).textTheme.bodyMedium),
+              ],
               const SizedBox(height: 16),
               TextFormField(
                 controller: _email,
