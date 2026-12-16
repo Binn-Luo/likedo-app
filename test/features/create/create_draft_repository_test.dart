@@ -24,6 +24,9 @@ void main() {
       expect(draft.mediaObjectPath, 'user-1/media.jpg');
       expect(draft.mediaMimeType, 'image/jpeg');
       expect(draft.mediaSizeBytes, 1024);
+      expect(draft.mediaItems, hasLength(1));
+      expect(draft.mediaItems.single.objectPath, 'user-1/media.jpg');
+      expect(draft.mediaItems.single.isPrimary, isTrue);
       expect(draft.updatedAt.isUtc, isTrue);
     });
 
