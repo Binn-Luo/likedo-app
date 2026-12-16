@@ -22,6 +22,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
   final List<String> _selected = [];
   String? _coverPostId;
   bool _loading = true;
+  bool _initialLoad = true;
   bool _saving = false;
   String? _error;
 
@@ -41,7 +42,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
   Future<void> _load() async {
     setState(() { _loading = true; _error = null; });
     try {
-      final existing = widget.collectionId == null
+      final existing = widget.collectionId == null || !_initialLoad
           ? null
           : await _repository.fetch(widget.collectionId!);
       final loadType = existing?.collectionType ?? _type;
@@ -65,6 +66,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
           _selected.removeWhere((id) => !rows.any((row) => row.id == id));
         }
         _loading = false;
+        _initialLoad = false;
       });
     } catch (_) {
       if (mounted) setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '作品加载失败，请重试。' : 'Could not load your posts.'; });
@@ -73,7 +75,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
 
   Future<void> _changeType(String? value) async {
     if (value == null || value == _type) return;
-    setState(() { _type = value; _selected.clear(); });
+    setState(() { _type = value; _selected.clear(); _coverPostId = null; });
     await _load();
   }
 
