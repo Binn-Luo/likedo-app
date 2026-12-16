@@ -9,7 +9,17 @@ class AuthService extends ChangeNotifier {
   AuthService._() {
     if (AppConfig.supabaseConfigured) {
       _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
-        (_) => notifyListeners(),
+        (state) {
+          if (state.event == AuthChangeEvent.passwordRecovery) {
+            _passwordRecoveryPending = true;
+          } else if (state.event == AuthChangeEvent.signedOut) {
+            _passwordRecoveryPending = false;
+          }
+          notifyListeners();
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          debugPrint('Supabase auth state stream error: $error');
+        },
       );
     }
   }
@@ -17,6 +27,9 @@ class AuthService extends ChangeNotifier {
   static final AuthService instance = AuthService._();
 
   StreamSubscription<AuthState>? _authSubscription;
+  bool _passwordRecoveryPending = false;
+
+  bool get isPasswordRecoveryPending => _passwordRecoveryPending;
 
   bool get isConfigured => AppConfig.supabaseConfigured;
 
@@ -40,6 +53,27 @@ class AuthService extends ChangeNotifier {
       password: password,
       emailRedirectTo: AppConfig.authCallback,
     );
+  }
+
+  Future<void> requestPasswordReset(String email) async {
+    _requireConfiguration();
+    await Supabase.instance.client.auth.resetPasswordForEmail(
+      email,
+      redirectTo: AppConfig.authCallback,
+    );
+  }
+
+  Future<void> updatePassword(String password) async {
+    _requireConfiguration();
+    await Supabase.instance.client.auth.updateUser(
+      UserAttributes(password: password),
+    );
+  }
+
+  void completePasswordRecovery() {
+    if (!_passwordRecoveryPending) return;
+    _passwordRecoveryPending = false;
+    notifyListeners();
   }
 
   Future<void> signOut() async {
