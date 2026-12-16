@@ -238,12 +238,26 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       });
       return;
     }
-    final mediaFileSize = _media == null
-        ? null
-        : await File(_media!.path).length();
-    if (mediaFileSize == 0) {
+    int? mediaFileSize;
+    try {
+      if (_media != null) {
+        mediaFileSize = await File(_media!.path).length();
+      }
+    } catch (_) {
+      if (!mounted) return;
       setState(() {
-        _error = strings.isZh ? '所选文件为空，请重新选择。' : 'The selected file is empty. Choose another file.';
+        _error = strings.isZh
+            ? '无法读取所选文件，请重新选择。'
+            : 'Could not read the selected file. Choose it again.';
+      });
+      return;
+    }
+    if (!mounted) return;
+    if (mediaFileSize != null && mediaFileSize <= 0) {
+      setState(() {
+        _error = strings.isZh
+            ? '所选文件为空，请重新选择。'
+            : 'The selected file is empty. Choose another file.';
       });
       return;
     }
@@ -295,7 +309,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           'object_path': objectPath,
           'media_type': _needsVideo ? 'video' : 'image',
           'mime_type': mediaMimeType!,
-          'file_size_bytes': mediaFileSize,
+          'file_size_bytes': mediaFileSize!,
           'is_primary': true,
         });
       }
