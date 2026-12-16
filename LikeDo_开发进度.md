@@ -405,3 +405,14 @@
 - 生产 `order-after-sales`：客户列表按 customer_id 限定，商家列表 / 审核按 seller_id 限定；商家审核更新附带 seller_id 与 submitted 状态条件，避免越权审核或重复审核。该流程仍不等于真实退款。
 - 生产 `seller-orders`：以已验证用户作为 seller_id；订单操作前先验证该订单存在属于该卖家的订单行；仅 paid / processing 订单允许进入备货 / 发货流程。
 - 以上为读取生产函数源码后的静态复核；未执行真实订单、退款或发货操作。当前真实支付、退款渠道能力仍未上线。
+
+### 2026-12-16 追加：登录、游客访问与内容权限复核
+
+- 登录 / 注册由可关闭的独立 `AuthDialog` 提供；关闭弹窗返回 false，不阻断游客浏览。注册无即时 session 时提示用户完成邮箱验证；密码登录对未验证邮箱提供明确提示。
+- Flutter 使用 Supabase PKCE 流程；Android Manifest 与 iOS Info.plist 均注册 `com.example.likedo://login-callback` scheme。Supabase Dashboard 的 Redirect URL allow-list 和真实邮箱投递 / 回跳仍需运行环境验证，源码配置本身不能证明线上邮件链路已验收。
+- 生产 RLS：游客可读取 public posts、public post comments 与关联媒体；followers/private 内容按作者、关注关系及当前用户隔离；likes、follows、comments 写入均要求 authenticated 并校验操作人身份。
+- 私信 / 会话 / 通知表启用 RLS；会话与消息读取依赖成员校验，发送消息要求 sender_id 等于 auth.uid() 且为会话成员；通知读取和更新限定 recipient_id 为当前用户。
+- `post-media` bucket 当前为 private，匿名读取通过 `private.can_read_post_media` 判断关联作品是否公开；关注者内容按 follow 关系判定。上传对象路径要求以当前用户 ID 开头。bucket 目前未配置文件大小上限及 MIME allow-list，需在上线前补充服务端存储约束与媒体审核流程。
+- 发现登录弹窗的 `reason` 参数此前未使用，发布、关注、点赞、评论、收藏、消息和个人主页等入口无法解释登录原因。已在候选分支实现中英文原因提示，并覆盖现有 reason 值（publish/create、view_following_feed、messages、follow、like、comment、bookmark/save、profile）。
+- 新增 `test/shared/widgets/auth_dialog_test.dart`，覆盖发布操作的登录原因展示、关闭按钮和关闭后返回 false。当前 GitHub Runner 尚未正常分配，本次新增测试尚未执行，不能标记为测试通过。
+- 本轮只修改候选分支客户端登录提示与测试文件，并更新开发记录；未修改生产数据库、Auth 设置或 Storage bucket 配置，未合并 PR。
