@@ -167,6 +167,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
   final _picker = ImagePicker();
 
   XFile? _media;
+  List<XFile> _images = [];
+  List<PostDraftMedia> _draftMediaItems = [];
   String? _draftId;
   String? _draftMediaPath;
   String? _draftMediaMimeType;
@@ -190,6 +192,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       _draftMediaPath = draft.mediaObjectPath;
       _draftMediaMimeType = draft.mediaMimeType;
       _draftMediaSizeBytes = draft.mediaSizeBytes;
+      _draftMediaItems = List.of(draft.mediaItems);
     }
   }
 
@@ -202,12 +205,22 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
 
   Future<void> _pickMedia() async {
     try {
-      final picked = _needsVideo
-          ? await _picker.pickVideo(source: ImageSource.gallery)
-          : await _picker.pickImage(
-              source: ImageSource.gallery,
-              imageQuality: 88,
-            );
+      if (widget.contentType == 'image_text') {
+        final picked = await _picker.pickMultiImage(
+          imageQuality: 88,
+          limit: 10,
+        );
+        if (picked.isNotEmpty && mounted) {
+          setState(() {
+            _images = picked;
+            _draftMediaItems = [];
+            _draftMediaPath = null;
+            _error = null;
+          });
+        }
+        return;
+      }
+      final picked = await _picker.pickVideo(source: ImageSource.gallery);
       if (picked != null && mounted) {
         setState(() {
           _media = picked;
@@ -224,6 +237,43 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
     }
   }
 
+  String? _imageMimeType(XFile image) {
+    const types = {
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+      'heic': 'image/heic',
+    };
+    final extension = image.name.contains('.')
+        ? image.name.split('.').last.toLowerCase()
+        : '';
+    final mime = types[extension];
+    final declared = image.mimeType?.split(';').first.trim().toLowerCase();
+    if (mime == null ||
+        (declared != null &&
+            declared.isNotEmpty &&
+            declared != 'application/octet-stream' &&
+            declared != mime &&
+            !(declared == 'image/jpg' && mime == 'image/jpeg'))) {
+      return null;
+    }
+    return mime;
+  }
+
+  void _moveImage(int index, int direction) {
+    final next = index + direction;
+    if (next < 0 || next >= _images.length) return;
+    setState(() {
+      final item = _images.removeAt(index);
+      _images.insert(next, item);
+    });
+  }
+
+  void _removeImage(int index) {
+    setState(() => _images.removeAt(index));
+  }
+
   Future<void> _publish() async {
     final strings = AppStrings.of(context);
     final title = _titleController.text.trim();
@@ -234,7 +284,11 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           : 'Add a title or some text before publishing.');
       return;
     }
-    if (widget.contentType != 'text' && _media == null && _draftMediaPath == null) {
+    final hasImageTextMedia = _images.isNotEmpty || _draftMediaItems.isNotEmpty || _draftMediaPath != null;
+    if (widget.contentType != 'text' &&
+        (widget.contentType == 'image_text'
+            ? !hasImageTextMedia
+            : _media == null && _draftMediaPath == null)) {
       setState(() => _error = strings.isZh
           ? '请先选择要发布的媒体。'
           : 'Choose media before publishing.');
@@ -313,11 +367,42 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
     String? postId;
     var uploadedThisAttempt = false;
     try {
-      if (_media != null) {
+      final mediaRecords = <Map<String, dynamic>>[];
+      if (widget.contentType == 'image_text' && _images.isNotEmpty) {
+        for (var index = 0; index < _images.length; index++) {
+          final image = _images[index];
+          final mime = _imageMimeType(image);
+          final size = await File(image.path).length();
+          if (mime == null || size <= 0 ||
+              size > MediaUploadPolicy.maxFileSizeBytes) {
+            throw StateError('Unsupported, empty, or oversized image.');
+          }
+          final extension = image.name.split('.').last.toLowerCase();
+          final path = '${currentUser.id}/${const Uuid().v4()}.$extension';
+          await client.storage.from('post-media').upload(
+                path,
+                File(image.path),
+                fileOptions: FileOptions(contentType: mime, upsert: false),
+              );
+          uploadedThisAttempt = true;
+          objectPath ??= path;
+          mediaRecords.add({
+            'post_id': '',
+            'owner_id': currentUser.id,
+            'bucket_id': 'post-media',
+            'object_path': path,
+            'media_type': 'image',
+            'mime_type': mime,
+            'file_size_bytes': size,
+            'sort_order': index,
+            'is_primary': index == 0,
+          });
+        }
+      } else if (_media != null) {
         final file = File(_media!.path);
         final extension = _media!.name.contains('.')
             ? _media!.name.split('.').last.toLowerCase()
-            : (_needsVideo ? 'mp4' : 'jpg');
+            : 'mp4';
         objectPath = '${currentUser.id}/${const Uuid().v4()}.$extension';
         await client.storage.from('post-media').upload(
               objectPath,
@@ -328,8 +413,51 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
               ),
             );
         uploadedThisAttempt = true;
+        mediaRecords.add({
+          'post_id': '',
+          'owner_id': currentUser.id,
+          'bucket_id': 'post-media',
+          'object_path': objectPath,
+          'media_type': 'video',
+          'mime_type': mediaMimeType,
+          'file_size_bytes': mediaFileSize,
+          'sort_order': 0,
+          'is_primary': true,
+        });
+      } else if (widget.contentType == 'image_text' &&
+          _draftMediaItems.isNotEmpty) {
+        for (final item in _draftMediaItems) {
+          mediaRecords.add({
+            'post_id': '',
+            'owner_id': currentUser.id,
+            'bucket_id': 'post-media',
+            'object_path': item.objectPath,
+            'media_type': 'image',
+            'mime_type': item.mimeType,
+            'file_size_bytes': item.fileSizeBytes,
+            'sort_order': item.sortOrder,
+            'is_primary': item.isPrimary,
+          });
+        }
+        objectPath = _draftMediaItems.firstWhere(
+          (item) => item.isPrimary,
+          orElse: () => _draftMediaItems.first,
+        ).objectPath;
       } else {
         objectPath = _draftMediaPath;
+        if (objectPath != null) {
+          mediaRecords.add({
+            'post_id': '',
+            'owner_id': currentUser.id,
+            'bucket_id': 'post-media',
+            'object_path': objectPath,
+            'media_type': _needsVideo ? 'video' : 'image',
+            'mime_type': _draftMediaMimeType!,
+            'file_size_bytes': _draftMediaSizeBytes!,
+            'sort_order': 0,
+            'is_primary': true,
+          });
+        }
       }
 
       final inserted = await client
@@ -346,23 +474,18 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           .single();
       postId = inserted['id'] as String;
 
-      if (objectPath != null) {
-        await client.from('post_media').insert({
-          'post_id': postId,
-          'owner_id': currentUser.id,
-          'bucket_id': 'post-media',
-          'object_path': objectPath,
-          'media_type': _needsVideo ? 'video' : 'image',
-          'mime_type': mediaMimeType ?? _draftMediaMimeType!,
-          'file_size_bytes': mediaFileSize ?? _draftMediaSizeBytes!,
-          'is_primary': true,
-        });
+      if (mediaRecords.isNotEmpty) {
+        await client.from('post_media').insert(
+          mediaRecords.map((record) => {...record, 'post_id': postId}).toList(),
+        );
       }
 
       if (_draftId != null) {
         await CreateDraftRepository().removeAfterPublish(
           _draftId!,
-          keepMediaPath: objectPath,
+          keepMediaPaths: mediaRecords
+              .map((record) => record['object_path'] as String)
+              .toList(),
         );
       }
       if (mounted) Navigator.of(context).pop(true);
@@ -432,6 +555,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         description: _bodyController.text,
         visibility: _visibility,
         media: _media,
+        images: _images,
+        existingMediaItems: _draftMediaItems,
         existingMediaPath: _draftMediaPath,
         existingMediaMimeType: _draftMediaMimeType,
         existingMediaSizeBytes: _draftMediaSizeBytes,
@@ -500,19 +625,71 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                     ? Icons.video_library_outlined
                     : Icons.add_photo_alternate_outlined),
                 label: Text(
-                  _media == null
+                  widget.contentType == 'image_text'
                       ? (isZh
-                          ? (_needsVideo ? '从相册选择视频' : '从相册选择图片')
-                          : (_needsVideo ? 'Choose a video' : 'Choose an image'))
-                      : (isZh ? '更换媒体' : 'Change media'),
+                          ? (_images.isEmpty ? '从相册选择多张图片' : '重新选择图片（最多 10 张）')
+                          : (_images.isEmpty ? 'Choose multiple images' : 'Replace images (up to 10)'))
+                      : (_media == null
+                          ? (isZh ? '从相册选择视频' : 'Choose a video')
+                          : (isZh ? '更换视频' : 'Change video')),
                 ),
               ),
-              if (_media == null && _draftMediaPath != null)
+              if (_media == null && _images.isEmpty &&
+                  (_draftMediaItems.isNotEmpty || _draftMediaPath != null))
                 ListTile(
                   leading: const Icon(Icons.check_circle_outline),
-                  title: Text(isZh ? '草稿媒体已保存' : 'Draft media saved'),
-                  subtitle: Text(_draftMediaMimeType ?? ''),
+                  title: Text(isZh
+                      ? '草稿媒体已保存（${_draftMediaItems.isNotEmpty ? _draftMediaItems.length : 1} 项）'
+                      : 'Draft media saved (${_draftMediaItems.isNotEmpty ? _draftMediaItems.length : 1})'),
+                  subtitle: Text(isZh ? '发布时将复用已保存文件' : 'Saved files will be reused on publish'),
                 ),
+              if (_images.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(isZh ? '图片顺序（第一张为封面）' : 'Image order (first image is cover)'),
+                const SizedBox(height: 8),
+                for (var index = 0; index < _images.length; index++)
+                  Card(
+                    child: ListTile(
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Image.file(
+                          File(_images[index].path),
+                          width: 52,
+                          height: 52,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      title: Text(
+                        _images[index].name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(index == 0
+                          ? (isZh ? '封面' : 'Cover')
+                          : (isZh ? '第 ${index + 1} 张' : 'Image ${index + 1}')),
+                      trailing: SizedBox(
+                        width: 104,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            IconButton(
+                              tooltip: isZh ? '上移' : 'Move up',
+                              onPressed: _busy || index == 0
+                                  ? null
+                                  : () => _moveImage(index, -1),
+                              icon: const Icon(Icons.arrow_upward),
+                            ),
+                            IconButton(
+                              tooltip: isZh ? '移除' : 'Remove',
+                              onPressed: _busy ? null : () => _removeImage(index),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
               if (_media != null) ...[
                 const SizedBox(height: 10),
                 if (!_needsVideo)
