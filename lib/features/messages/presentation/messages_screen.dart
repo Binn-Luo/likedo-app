@@ -124,6 +124,7 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   bool _loading = true;
   String? _error;
   String? _activeUserId;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -153,6 +154,7 @@ class _ConversationsTabState extends State<_ConversationsTab> {
     if (!mounted) return;
     final currentUserId = AuthService.instance.currentUser?.id;
     if (currentUserId != _activeUserId) {
+      _loadGeneration++;
       _activeUserId = currentUserId;
       setState(() {
         _items = [];
@@ -172,6 +174,7 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     if (!AuthService.instance.isSignedIn) {
       if (mounted) setState(() { _items = []; _loading = false; _error = null; });
       return;
@@ -184,10 +187,10 @@ class _ConversationsTabState extends State<_ConversationsTab> {
     setState(() { _loading = true; _error = null; });
     try {
       final rows = await _repository.fetchConversations();
-      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _items = rows; _loading = false; });
     } catch (_) {
-      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '会话暂时无法加载。' : 'Conversations could not be loaded.'; });
     }
   }
@@ -259,6 +262,7 @@ class _NotificationsTabState extends State<_NotificationsTab> {
   bool _busy = false;
   String? _error;
   String? _activeUserId;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -288,6 +292,7 @@ class _NotificationsTabState extends State<_NotificationsTab> {
     if (!mounted) return;
     final currentUserId = AuthService.instance.currentUser?.id;
     if (currentUserId != _activeUserId) {
+      _loadGeneration++;
       _activeUserId = currentUserId;
       setState(() {
         _notifications = [];
@@ -308,6 +313,7 @@ class _NotificationsTabState extends State<_NotificationsTab> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     if (!AuthService.instance.isSignedIn) {
       if (mounted) setState(() { _notifications = []; _loading = false; _error = null; });
       return;
@@ -320,10 +326,10 @@ class _NotificationsTabState extends State<_NotificationsTab> {
     setState(() { _loading = true; _error = null; });
     try {
       final rows = await _repository.fetchNotifications();
-      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _notifications = rows; _loading = false; });
     } catch (_) {
-      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '通知暂时无法加载。' : 'Notifications could not be loaded.'; });
     }
   }
