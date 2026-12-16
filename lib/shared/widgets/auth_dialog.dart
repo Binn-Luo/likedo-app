@@ -62,198 +62,8 @@ class _AuthDialogState extends State<AuthDialog> {
   String? _message;
   bool _messageIsError = true;
 
-  bool get _hasValidEmail => RegExp(r'^[^\\s@]+@[^\\s@]+\\.[^\\s@]+    if (!_formKey.currentState!.validate()) return;
-
-    setState(() {
-      _busy = true;
-      _message = null;
-    });
-
-    try {
-      if (_register) {
-        final response = await AuthService.instance.signUp(
-          _email.text.trim(),
-          _password.text,
-        );
-
-        if (!mounted) return;
-        if (response.session != null) {
-          Navigator.of(context).pop(true);
-        } else {
-          setState(() {
-            _messageIsError = false;
-            _message = AppStrings.of(context).isZh
-                ? '注册成功，请前往邮箱完成验证后登录。'
-                : 'Account created. Check your email to verify it before signing in.';
-          });
-        }
-      } else {
-        await AuthService.instance.signInWithPassword(
-          _email.text.trim(),
-          _password.text,
-        );
-        if (mounted) Navigator.of(context).pop(true);
-      }
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _messageIsError = true;
-          _message = _friendlyError(error, AppStrings.of(context).isZh);
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  String _friendlyError(Object error, bool isZh) {
-    final raw = error.toString();
-    final normalized = raw.toLowerCase();
-
-    if (normalized.contains('invalid login credentials')) {
-      return isZh ? '邮箱或密码不正确。' : 'Email or password is incorrect.';
-    }
-    if (normalized.contains('email not confirmed')) {
-      return isZh ? '邮箱尚未验证，请先检查验证邮件。' : 'Please verify your email first.';
-    }
-    if (normalized.contains('user already registered')) {
-      return isZh ? '该邮箱已注册，请直接登录。' : 'This email is already registered. Please log in.';
-    }
-    if (normalized.contains('supabase has not been configured')) {
-      return isZh ? '服务尚未配置完成，请稍后再试。' : 'The service is not configured yet.';
-    }
-    return isZh ? '操作失败：$raw' : 'Unable to continue: $raw';
-  }
-
-  @override
-  void dispose() {
-    _email.dispose();
-    _password.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = AppStrings.of(context);
-    final isZh = strings.isZh;
-    final reasonText = widget.reasonLabel(isZh);
-
-    return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'LikeDo',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: isZh ? '关闭' : 'Close',
-                    onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-                    icon: const Icon(Icons.close),
-                  ),
-                ],
-              ),
-              Text(
-                _register
-                    ? (isZh ? '创建账号' : 'Create account')
-                    : strings.login,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              if (reasonText != null) ...[
-                const SizedBox(height: 8),
-                Text(reasonText, style: Theme.of(context).textTheme.bodyMedium),
-              ],
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                decoration: InputDecoration(labelText: isZh ? '邮箱' : 'Email'),
-                validator: (value) {
-                  final email = value?.trim() ?? '';
-                  final valid = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);
-                  if (!valid) return isZh ? '请输入有效的邮箱地址。' : 'Enter a valid email address.';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _password,
-                obscureText: true,
-                decoration: InputDecoration(labelText: isZh ? '密码' : 'Password'),
-                validator: (value) {
-                  if ((value ?? '').isEmpty) {
-                    return isZh ? '请输入密码。' : 'Enter your password.';
-                  }
-                  if (_register && (value ?? '').length < 6) {
-                    return isZh ? '密码至少需要 6 位。' : 'Password must be at least 6 characters.';
-                  }
-                  return null;
-                },
-              ),
-              if (_message != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  _message!,
-                  style: TextStyle(
-                    color: _messageIsError
-                        ? Theme.of(context).colorScheme.error
-                        : Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _busy ? null : _submit,
-                child: Text(
-                  _busy
-                      ? '...'
-                      : (_register
-                          ? (isZh ? '注册' : 'Sign up')
-                          : (isZh ? '登录' : 'Log in')),
-                ),
-              ),
-              if (!_register) ...[
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: _busy ? null : _sendPasswordReset,
-                    child: Text(isZh ? '忘记密码？' : 'Forgot password?'),
-                  ),
-                ),
-              ],
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => setState(() {
-                          _register = !_register;
-                          _message = null;
-                          _formKey.currentState?.reset();
-                        }),
-                child: Text(
-                  _register
-                      ? (isZh ? '已有账号？登录' : 'Already have an account? Log in')
-                      : (isZh ? '创建新账号' : 'Create an account'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-).hasMatch(_email.text.trim());
+  bool get _hasValidEmail =>
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(_email.text.trim());
 
   Future<void> _sendPasswordReset() async {
     final isZh = AppStrings.of(context).isZh;
@@ -451,6 +261,14 @@ class _AuthDialogState extends State<AuthDialog> {
                           : (isZh ? '登录' : 'Log in')),
                 ),
               ),
+              if (!_register)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _busy ? null : _sendPasswordReset,
+                    child: Text(isZh ? '忘记密码？' : 'Forgot password?'),
+                  ),
+                ),
               TextButton(
                 onPressed: _busy
                     ? null
