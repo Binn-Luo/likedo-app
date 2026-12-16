@@ -87,7 +87,7 @@ create or replace function public.save_post_collection(
 ) returns uuid
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_user_id uuid := auth.uid();
@@ -100,6 +100,9 @@ begin
   end if;
   if coalesce(length(trim(p_title)), 0) = 0 or length(trim(p_title)) > 80 then
     raise exception 'INVALID_COLLECTION_TITLE';
+  end if;
+  if length(coalesce(p_description, '')) > 500 then
+    raise exception 'COLLECTION_DESCRIPTION_TOO_LONG';
   end if;
   if p_visibility is null or p_visibility not in ('public', 'followers', 'private') then
     raise exception 'INVALID_VISIBILITY';
