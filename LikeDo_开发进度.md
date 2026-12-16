@@ -1155,4 +1155,4 @@
 - 本轮未执行 SQL 迁移、RPC 调用、真实发货、订单状态写入或并发测试；没有收费 Supabase 分支可供隔离验证。
 - 上线前必须在隔离 Supabase 环境验证：卖家越权、订单不存在、未付款订单、重复发货、两个卖家并发发货、备货与发货竞争、数据库写入失败回滚、父订单状态聚合及 RPC 权限。
 - Flutter Analyze / Tests / Build 和真机验收仍未执行；GitHub Actions 对本次提交是否启动及结果需另行核实。
-
+- 最新提交 `e973dd6` 对应 GitHub Actions Flutter CI run #849 于 2026-12-16 10:23 UTC 结束失败；`validate` 与 runner probe 均在约 2 秒内结束，jobs `steps=[]`、runner_id=0，iOS / Android jobs 被跳过，artifacts 为 0。现有证据仍指向 Actions job 启动 / runner 分配阶段异常，不能据此判定 Flutter 源码失败，也没有 Analyze / Tests / Build 成功证据。
