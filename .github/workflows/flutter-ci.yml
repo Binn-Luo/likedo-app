@@ -20,6 +20,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  runner-health:
+    name: GitHub runner availability probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Capture runner diagnostics
+        shell: bash
+        run: |
+          set -euxo pipefail
+          date -u
+          uname -a
+          df -h /
+          git --version
+          echo "RUNNER_HEALTH_OK"
+
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
