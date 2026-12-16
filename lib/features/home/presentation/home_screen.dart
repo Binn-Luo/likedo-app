@@ -376,6 +376,35 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // Keep the main feed vertical like YouTube mobile Home. Shorts are
+  // grouped into their own four-item shelf between regular feed posts.
+  List<Object> _buildFeedEntries() {
+    final regularPosts = _posts
+        .where((post) => post.contentType != 'short_video')
+        .toList(growable: false);
+    final shortPosts = _posts
+        .where((post) => post.contentType == 'short_video')
+        .toList(growable: false);
+    final entries = <Object>[];
+    var shortOffset = 0;
+
+    for (var index = 0; index < regularPosts.length; index++) {
+      entries.add(regularPosts[index]);
+      if ((index + 1) % 3 == 0 && shortOffset < shortPosts.length) {
+        final end = (shortOffset + 4).clamp(0, shortPosts.length);
+        entries.add(shortPosts.sublist(shortOffset, end));
+        shortOffset = end;
+      }
+    }
+
+    while (shortOffset < shortPosts.length) {
+      final end = (shortOffset + 4).clamp(0, shortPosts.length);
+      entries.add(shortPosts.sublist(shortOffset, end));
+      shortOffset = end;
+    }
+    return entries;
+  }
+
   Widget _buildChannelBody(AppStrings s) {
     if (_channel == 5) {
       return _InfoState(
@@ -459,15 +488,16 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
+    final entries = _buildFeedEntries();
     return RefreshIndicator(
       onRefresh: () => _loadPage(reset: true),
       child: ListView.builder(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
-        itemCount: _posts.length + (_loadingMore || _error != null ? 1 : 0),
+        padding: const EdgeInsets.only(bottom: 20),
+        itemCount: entries.length + (_loadingMore || _error != null ? 1 : 0),
         itemBuilder: (context, index) {
-          if (index >= _posts.length) {
+          if (index >= entries.length) {
             if (_error != null) {
               return Padding(
                 padding: const EdgeInsets.all(16),
@@ -484,8 +514,121 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Center(child: CircularProgressIndicator()),
             );
           }
-          return _InteractiveFeedPostCard(post: _posts[index], repository: _repository);
+
+          final entry = entries[index];
+          if (entry is List<FeedPost>) {
+            return _ShortsShelf(
+              posts: entry,
+              onPostTap: (post) => context.push('/posts/${post.id}'),
+            );
+          }
+
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+            child: _InteractiveFeedPostCard(
+              post: entry as FeedPost,
+              repository: _repository,
+            ),
+          );
         },
+      ),
+    );
+  }
+}
+
+class _ShortsShelf extends StatelessWidget {
+  const _ShortsShelf({
+    required this.posts,
+    required this.onPostTap,
+  });
+
+  final List<FeedPost> posts;
+  final ValueChanged<FeedPost> onPostTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (posts.isEmpty) return const SizedBox.shrink();
+    final isZh = AppStrings.of(context).isZh;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
+            child: Row(
+              children: [
+                const Icon(Icons.play_arrow_rounded, size: 19),
+                const SizedBox(width: 5),
+                Text(
+                  isZh ? 'Shorts' : 'Shorts',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ],
+            ),
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: posts.map((post) {
+              final imageUrl = post.thumbnailUrl ?? post.mediaUrl;
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: InkWell(
+                    onTap: () => onPostTap(post),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(7),
+                          child: AspectRatio(
+                            aspectRatio: 9 / 16,
+                            child: imageUrl == null || imageUrl.isEmpty
+                                ? ColoredBox(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .surfaceContainerHighest,
+                                    child: const Center(
+                                      child: Icon(Icons.play_arrow_rounded),
+                                    ),
+                                  )
+                                : Image.network(
+                                    imageUrl,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => ColoredBox(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .surfaceContainerHighest,
+                                      child: const Center(
+                                        child: Icon(Icons.broken_image_outlined),
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: Text(
+                            post.title.trim().isEmpty
+                                ? post.authorName
+                                : post.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }).toList(growable: false),
+          ),
+        ],
       ),
     );
   }
