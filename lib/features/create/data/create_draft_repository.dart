@@ -119,6 +119,7 @@ class CreateDraftRepository {
     XFile? media,
     List<XFile> images = const [],
     String? existingMediaPath,
+    List<PostDraftMedia> existingMediaItems = const [],
     String? existingMediaMimeType,
     int? existingMediaSizeBytes,
     required String mimeType,
@@ -172,6 +173,16 @@ class CreateDraftRepository {
           'sort_order': 0,
           'is_primary': true,
         });
+      } else if (existingMediaItems.isNotEmpty) {
+        for (final item in existingMediaItems) {
+          newMedia.add({
+            'object_path': item.objectPath,
+            'mime_type': item.mimeType,
+            'file_size_bytes': item.fileSizeBytes,
+            'sort_order': item.sortOrder,
+            'is_primary': item.isPrimary,
+          });
+        }
       } else if (existingMediaPath != null &&
           existingMediaMimeType != null &&
           existingMediaSizeBytes != null) {
@@ -198,6 +209,13 @@ class CreateDraftRepository {
       };
 
       String draftId;
+      final oldRows = id == null
+          ? <Map<String, dynamic>>[]
+          : await _client
+              .from('post_draft_media')
+              .select('id, object_path')
+              .eq('draft_id', id)
+              .eq('author_id', userId);
       if (id == null) {
         final inserted = await _client
             .from('post_drafts')
@@ -224,22 +242,18 @@ class CreateDraftRepository {
             .map((item) => {...item, 'draft_id': draftId, 'author_id': userId})
             .toList(growable: false));
       }
-      final oldRows = await _client
-          .from('post_draft_media')
-          .select('object_path')
-          .eq('draft_id', draftId)
-          .eq('author_id', userId);
+      final oldIds = oldRows.map((row) => row['id'] as String).toList();
       final oldPaths = oldRows
           .map((row) => row['object_path'] as String)
           .where((path) => !newMedia.any((item) => item['object_path'] == path))
           .toList(growable: false);
-      if (newMedia.isNotEmpty || (media == null && images.isEmpty && existingMediaPath == null)) {
+      if (oldIds.isNotEmpty) {
         await _client
             .from('post_draft_media')
             .delete()
             .eq('draft_id', draftId)
             .eq('author_id', userId)
-            .not('object_path', 'in', '(${newMedia.map((item) => '"${item['object_path']}"').join(',')})');
+            .inFilter('id', oldIds);
       }
       if (oldPaths.isNotEmpty) {
         try {
