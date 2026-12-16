@@ -731,3 +731,11 @@
 
 
 - CI 排障新增独立 `runner-health` job（ubuntu-24.04），只执行 runner 元信息、磁盘空间和 Git 版本探测，不依赖 Flutter validate。目的在于区分 GitHub runner 启动/基础环境故障与 Flutter 依赖、分析、测试或构建失败；等待本次 workflow 结果后再判断，不预设原因。
+
+
+### 2026-12-16：商城支付与 CI 运行环境复核
+
+- 生产 Supabase 只读核对：`orders`、`order_items`、`order_shipments`、`order_return_requests`、`payment_transactions`、`refund_records` 均启用 RLS。订单、支付交易和退款记录的客户端 SELECT 策略按 customer_id 限定；卖家订单及售后通过 JWT 校验后的 Edge Functions 以 service role 查询，并在服务端按 seller_id 过滤。
+- 生产 `checkout-create-order` v1 和 `customer-request-refund` v2 已启用 JWT 验证。订单创建 RPC 与退款请求 RPC 均仅允许 service_role 执行；退款 Edge Function 明确返回 `provider_refund_started: false`。当前支付仍是 estimate-only / 退款申请记录，不是已接通支付渠道的真实收付款。
+- CI run #788 新增的独立 GitHub runner probe 也在没有任何 step 记录的情况下失败，且 validate job 同样 steps=null；日志接口返回 BlobNotFound，未生成 artifacts。由于与 Flutter 无关的基础 runner job 也失败，当前证据更偏向 Actions job 启动/运行环境或日志可观测性问题，不能归因于 Flutter 源码，也不能宣称构建通过。
+- PR #24 仍 Draft、未合并；候选分支相对 main ahead 473 / behind 8，GitHub 报告 mergeable=false。暂不进行强推、合并或覆盖 main。
