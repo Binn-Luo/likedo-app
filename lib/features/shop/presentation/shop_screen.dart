@@ -37,6 +37,10 @@ class _ShopScreenState extends State<ShopScreen> {
   }
 
   Future<void> _add(ShopProduct product) async {
+    if (product.variants.isNotEmpty) {
+      context.push('/shop/product/' + product.id);
+      return;
+    }
     final s = AppStrings.of(context);
     final signedIn = await requireSignIn(context, reason: 'add_to_cart');
     if (!signedIn || !mounted) return;
@@ -102,7 +106,11 @@ class _ShopScreenState extends State<ShopScreen> {
                     Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: Text(product.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600))),
                     Padding(padding: const EdgeInsets.fromLTRB(10, 4, 10, 8), child: Row(children: [
                       Expanded(child: Text(formatCurrencyAmount(product.price, product.currency, locale: Localizations.localeOf(context).toString()), style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.w700))),
-                      IconButton(visualDensity: VisualDensity.compact, tooltip: s.isZh ? '加入购物车' : 'Add to cart', onPressed: product.stockQuantity > 0 ? () => _add(product) : null, icon: const Icon(Icons.add_shopping_cart, size: 20)),
+                      IconButton(visualDensity: VisualDensity.compact, tooltip: product.variants.isNotEmpty
+                          ? (s.isZh ? '选择规格' : 'Choose options')
+                          : (s.isZh ? '加入购物车' : 'Add to cart'),
+                      onPressed: product.hasPurchasableStock ? () => _add(product) : null,
+                      icon: Icon(product.variants.isNotEmpty ? Icons.tune : Icons.add_shopping_cart, size: 20)),
                     ])),
                   ])));
                 },
