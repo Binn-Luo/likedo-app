@@ -1,0 +1,251 @@
+name: Flutter CI
+
+env:
+  SUPABASE_URL: https://fjrqkucfylfxmsyvvfvq.supabase.co
+  SUPABASE_PUBLISHABLE_KEY: sb_publishable_kpc1XM6jpf000dHT2i-YzQ_mJDKAzZH
+
+on:
+  push:
+    branches:
+      - main
+      - work/**
+      - integration/**
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+      - name: Run tests with coverage
+        run: flutter test --coverage
+      - name: Preinstall Android NDK with download retries
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "sdkmanager not found under $SDK_ROOT"
+            exit 1
+          fi
+          NDK_VERSION="28.2.13676358"
+          NDK_DIR="$SDK_ROOT/ndk/$NDK_VERSION"
+          for attempt in 1 2 3; do
+            echo "Installing Android NDK $NDK_VERSION (attempt $attempt/3)"
+            if "$SDKMANAGER" --install "ndk;$NDK_VERSION" --channel=0; then
+              if [[ -f "$NDK_DIR/source.properties" ]]; then
+                cat "$NDK_DIR/source.properties"
+                exit 0
+              fi
+              echo "NDK install returned success but source.properties is missing."
+            fi
+            rm -rf "$NDK_DIR"
+            if [[ "$attempt" -lt 3 ]]; then sleep $((attempt * 10)); fi
+          done
+          echo "Android NDK installation failed after three attempts."
+          exit 1
+      - name: Build Android debug APK
+        run: >-
+          flutter build apk --debug
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+      - name: Archive Android debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: likedo-android-debug-${{ github.sha }}
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  ios-build:
+    name: iOS simulator build
+    needs: validate
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Build iOS simulator app
+        run: >-
+          flutter build ios --simulator --no-codesign
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+      - name: Archive iOS simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: likedo-ios-simulator-${{ github.sha }}
+          path: build/ios/iphonesimulator/Runner.app
+          if-no-files-found: error
+          retention-days: 14
+      - name: Launch LikeDo in iOS simulator and capture screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p test-output/ios
+          DEVICE_JSON="$(xcrun simctl list devices available -j)"
+          DEVICE_UDID="$(printf '%s' "$DEVICE_JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); devices=[x for group in d["devices"].values() for x in group if x.get("isAvailable") and x.get("name","").startswith("iPhone")]; print(devices[0]["udid"] if devices else "")')"
+          if [[ -z "$DEVICE_UDID" ]]; then
+            echo "No available iPhone simulator found."
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "Booting iOS simulator $DEVICE_UDID"
+          xcrun simctl boot "$DEVICE_UDID" || true
+          xcrun simctl bootstatus "$DEVICE_UDID" -b
+          xcrun simctl install "$DEVICE_UDID" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$DEVICE_UDID" com.example.likedo
+          sleep 20
+          xcrun simctl io "$DEVICE_UDID" screenshot test-output/ios/likedo-home.png
+          test -s test-output/ios/likedo-home.png
+      - name: Archive iOS simulator screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: likedo-ios-screenshot-${{ github.sha }}
+          path: test-output/ios/likedo-home.png
+          if-no-files-found: error
+          retention-days: 14
+
+  android-emulator-smoke:
+    name: Android emulator launch smoke test (non-blocking)
+    needs: validate
+    # Device diagnostics must not block core build and test delivery.
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Prepare Android emulator with bounded userdata
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          AVDMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name avdmanager -print -quit)"
+          if [[ -z "$SDKMANAGER" || -z "$AVDMANAGER" ]]; then
+            echo "Android command-line tools not found under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 4 -type f \( -name sdkmanager -o -name avdmanager \) -print || true
+            exit 1
+          fi
+          SDK_TOOLS_DIR="$(dirname "$SDKMANAGER")"
+          export PATH="$SDK_ROOT/platform-tools:$SDK_TOOLS_DIR:$PATH"
+          export ANDROID_USER_HOME="${HOME}/.android"
+          export ANDROID_AVD_HOME="${ANDROID_USER_HOME}/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          # sdkmanager exits after accepting the available licenses, which can
+          # close the producer side of the yes pipe early. Keep pipefail for the
+          # rest of this script, but use the final command's status here.
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses > /dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install 'platform-tools' 'platforms;android-34' 'emulator' 'system-images;android-34;google_apis;x86_64' --channel=0 > /dev/null
+          echo no | "$AVDMANAGER" create avd --force -n test --package 'system-images;android-34;google_apis;x86_64' --device 'pixel_2'
+          echo "Created AVD inventory:"
+          "$AVDMANAGER" list avd
+          AVD_INI="${ANDROID_AVD_HOME}/test.ini"
+          if [[ ! -f "$AVD_INI" ]]; then
+            AVD_INI="$(find "$ANDROID_AVD_HOME" -maxdepth 2 -type f -name 'test.ini' -print -quit)"
+          fi
+          if [[ -z "$AVD_INI" || ! -f "$AVD_INI" ]]; then
+            echo "Could not locate test.ini under $ANDROID_AVD_HOME"
+            find "$ANDROID_USER_HOME" -maxdepth 4 -type f \( -name 'config.ini' -o -name 'test.ini' \) -print || true
+            exit 1
+          fi
+          AVD_PATH="$(sed -n 's/^path=//p' "$AVD_INI" | head -n 1)"
+          if [[ -z "$AVD_PATH" ]]; then AVD_PATH="${AVD_INI%.ini}.avd"; fi
+          if [[ "$AVD_PATH" != /* ]]; then AVD_PATH="${ANDROID_AVD_HOME}/$AVD_PATH"; fi
+          CONFIG_INI="${AVD_PATH}/config.ini"
+          mkdir -p "$AVD_PATH"
+          touch "$CONFIG_INI"
+          sed -i '/^disk.dataPartition.size=/d; /^hw.cpu.ncore=/d; /^hw.ramSize=/d' "$CONFIG_INI"
+          printf 'disk.dataPartition.size=2048M\nhw.cpu.ncore=2\nhw.ramSize=2048M\n' >> "$CONFIG_INI"
+          echo "Configured AVD at $CONFIG_INI:"
+          grep -E 'disk.dataPartition.size|hw.cpu.ncore|hw.ramSize' "$CONFIG_INI"
+      - name: Download debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: likedo-android-debug-${{ github.sha }}
+          path: artifacts
+      - name: Reclaim runner disk space for Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Disk space before cleanup:"
+          df -h /
+          # This job only installs and launches an already-built APK. These
+          # preinstalled toolchains are unrelated to Android emulator runtime.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          rm -rf "$SDK_ROOT/ndk" "$SDK_ROOT/cmake" "$SDK_ROOT/sources" "$SDK_ROOT/docs"
+          echo "Disk space after cleanup:"
+          df -h /
+          AVAILABLE_KB="$(df -Pk / | awk 'NR==2 {print $4}')"
+          if [[ "$AVAILABLE_KB" -lt 9000000 ]]; then
+            echo "Insufficient free disk space for emulator userdata: ${AVAILABLE_KB} KB"
+            exit 1
+          fi
+      - name: Boot Android emulator and launch LikeDo
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Linux runners disable KVM; explicitly allow the emulator's TCG fallback.
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          cores: 2
+          ram-size: 2048M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -accel off -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
+          avd-name: test
+          force-avd-creation: false
+          script: |
+            mkdir -p test-output
+            adb devices -l
+            adb install -r artifacts/app-debug.apk
+            adb logcat -c
+            adb shell am force-stop com.example.likedo
+            adb shell am start -n com.example.likedo/.MainActivity
+            sleep 25
+            adb shell pidof com.example.likedo
+            adb shell screencap -p /sdcard/likedo-home.png
+            adb pull /sdcard/likedo-home.png test-output/likedo-home.png
+            adb logcat -d -t 5000 > test-output/logcat.txt
+            if grep -E "FATAL EXCEPTION|Process: com.example.likedo, PID:" test-output/logcat.txt; then
+              echo "LikeDo crashed during emulator launch."
+              exit 1
+            fi
+      - name: Archive emulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: likedo-emulator-smoke-${{ github.sha }}
+          path: test-output/
+          if-no-files-found: warn
+          retention-days: 14
