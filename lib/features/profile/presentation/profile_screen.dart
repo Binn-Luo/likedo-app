@@ -397,7 +397,7 @@ class _ProfilePostsTabState extends State<_ProfilePostsTab> {
             final title = (row['title'] as String?)?.trim();
             final icon = type == 'short_video' || type == 'video' ? Icons.play_circle_outline : type == 'live' ? Icons.live_tv : Icons.article_outlined;
             return InkWell(
-              onTap: type == 'collection' ? () => context.push('/collections/${row['id']}') : null,
+              onTap: () => context.push(type == 'collection' ? '/collections/${row['id']}' : '/posts/${row['id']}'),
               child: Container(
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 child: Column(
