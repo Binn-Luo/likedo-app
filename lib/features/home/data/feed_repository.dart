@@ -419,6 +419,7 @@ class FeedRepository {
           row,
           resolvedMediaUrl: collectionCoverUrl,
           resolvedMediaUrls: [collectionCoverUrl],
+          resolvedThumbnailUrl: collectionCoverUrl,
         );
       }
       final attached = mediaByPost[postId] ?? const <Map<String, dynamic>>[];
@@ -456,10 +457,15 @@ class FeedRepository {
       final primaryUrl =
           primaryPath == null ? null : resolvedByPath[primaryPath];
 
+      final thumbnailUrl = await _resolveMediaUrl(
+        client,
+        row['thumbnail_url'] as String?,
+      );
       return FeedPost.fromMap(
         row,
         resolvedMediaUrl: primaryUrl ?? (mediaUrls.isEmpty ? null : mediaUrls.first),
         resolvedMediaUrls: mediaUrls,
+        resolvedThumbnailUrl: thumbnailUrl,
       );
     }));
   }
