@@ -157,6 +157,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ? (s.isZh ? '购物车为空。' : 'Your cart is empty.')
               : raw.contains('PRODUCT_CURRENCY_CHANGED')
                   ? (s.isZh ? '商品币种刚刚发生变化，请重新结算。' : 'A product currency changed. Please retry checkout.')
+                  : raw.contains('VARIANT_REQUIRED')
+                  ? (s.isZh ? '该商品必须选择具体规格，请返回购物车选择 SKU。' : 'This product requires a specific SKU. Return to the cart and choose a variant.')
                   : raw.contains('VARIANT_UNAVAILABLE') || raw.contains('PRODUCT_UNAVAILABLE')
                   ? (s.isZh ? '商品或规格已下架，请返回购物车检查。' : 'A product or SKU is no longer available.')
                   : raw.contains('ADDRESS_NOT_FOUND')
