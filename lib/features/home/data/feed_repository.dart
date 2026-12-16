@@ -78,7 +78,10 @@ class FeedRepository {
             .order('like_count', ascending: false)
             .order('comment_count', ascending: false)
             .order('created_at', ascending: false)
-        : query.order('created_at', ascending: false);
+            .order('id', ascending: false)
+        : query
+            .order('created_at', ascending: false)
+            .order('id', ascending: false);
     final rows = await orderedQuery.range(offset, offset + _pageSize - 1);
 
     return Future.wait(rows.map((row) async {
@@ -144,6 +147,7 @@ class FeedRepository {
         .eq('content_type', 'short_video')
         .not('media_url', 'is', null)
         .order('created_at', ascending: false)
+        .order('id', ascending: false)
         .range(offset, offset + _pageSize - 1);
 
     return Future.wait(rows.map((row) async {
@@ -177,11 +181,13 @@ class FeedRepository {
           .eq('visibility', 'public')
           .ilike('title', pattern)
           .order('created_at', ascending: false)
+          .order('id', ascending: false)
           .limit(limit),
       client.from('posts').select(_postColumns)
           .eq('visibility', 'public')
           .ilike('description', pattern)
           .order('created_at', ascending: false)
+          .order('id', ascending: false)
           .limit(limit),
     ]);
 
@@ -197,7 +203,9 @@ class FeedRepository {
             DateTime.fromMillisecondsSinceEpoch(0);
         final bDate = DateTime.tryParse(b['created_at'] as String? ?? '') ??
             DateTime.fromMillisecondsSinceEpoch(0);
-        return bDate.compareTo(aDate);
+        final dateOrder = bDate.compareTo(aDate);
+        if (dateOrder != 0) return dateOrder;
+        return (b['id'] as String).compareTo(a['id'] as String);
       });
     final selected = rows.take(limit);
     return Future.wait(selected.map((row) async {
