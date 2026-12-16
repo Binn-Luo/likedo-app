@@ -7,6 +7,30 @@ import 'package:uuid/uuid.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 
+class PostDraftMedia {
+  const PostDraftMedia({
+    required this.objectPath,
+    required this.mimeType,
+    required this.fileSizeBytes,
+    required this.sortOrder,
+    required this.isPrimary,
+  });
+
+  final String objectPath;
+  final String mimeType;
+  final int fileSizeBytes;
+  final int sortOrder;
+  final bool isPrimary;
+
+  factory PostDraftMedia.fromMap(Map<String, dynamic> row) => PostDraftMedia(
+        objectPath: row['object_path'] as String,
+        mimeType: row['mime_type'] as String,
+        fileSizeBytes: (row['file_size_bytes'] as num).toInt(),
+        sortOrder: (row['sort_order'] as num?)?.toInt() ?? 0,
+        isPrimary: row['is_primary'] as bool? ?? false,
+      );
+}
+
 class PostDraft {
   const PostDraft({
     required this.id,
@@ -18,6 +42,7 @@ class PostDraft {
     this.mediaObjectPath,
     this.mediaMimeType,
     this.mediaSizeBytes,
+    this.mediaItems = const [],
   });
 
   final String id;
@@ -29,18 +54,40 @@ class PostDraft {
   final String? mediaObjectPath;
   final String? mediaMimeType;
   final int? mediaSizeBytes;
+  final List<PostDraftMedia> mediaItems;
 
-  factory PostDraft.fromMap(Map<String, dynamic> row) => PostDraft(
-        id: row['id'] as String,
-        contentType: row['content_type'] as String,
-        title: row['title'] as String? ?? '',
-        description: row['description'] as String?,
-        visibility: row['visibility'] as String? ?? 'public',
-        updatedAt: DateTime.parse(row['updated_at'] as String),
-        mediaObjectPath: row['media_object_path'] as String?,
-        mediaMimeType: row['media_mime_type'] as String?,
-        mediaSizeBytes: (row['media_size_bytes'] as num?)?.toInt(),
-      );
+  factory PostDraft.fromMap(Map<String, dynamic> row) {
+    final mediaRows = (row['media'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(PostDraftMedia.fromMap)
+        .toList()
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    final legacyPath = row['media_object_path'] as String?;
+    if (mediaRows.isEmpty &&
+        legacyPath != null &&
+        row['media_mime_type'] is String &&
+        row['media_size_bytes'] is num) {
+      mediaRows.add(PostDraftMedia(
+        objectPath: legacyPath,
+        mimeType: row['media_mime_type'] as String,
+        fileSizeBytes: (row['media_size_bytes'] as num).toInt(),
+        sortOrder: 0,
+        isPrimary: true,
+      ));
+    }
+    return PostDraft(
+      id: row['id'] as String,
+      contentType: row['content_type'] as String,
+      title: row['title'] as String? ?? '',
+      description: row['description'] as String?,
+      visibility: row['visibility'] as String? ?? 'public',
+      updatedAt: DateTime.parse(row['updated_at'] as String),
+      mediaObjectPath: legacyPath,
+      mediaMimeType: row['media_mime_type'] as String?,
+      mediaSizeBytes: (row['media_size_bytes'] as num?)?.toInt(),
+      mediaItems: List.unmodifiable(mediaRows),
+    );
+  }
 }
 
 class CreateDraftRepository {
@@ -56,7 +103,7 @@ class CreateDraftRepository {
     if (!AppConfig.supabaseConfigured) return [];
     final rows = await _client
         .from('post_drafts')
-        .select()
+        .select('*, media:post_draft_media(object_path, mime_type, file_size_bytes, sort_order, is_primary)')
         .eq('author_id', _userId)
         .order('updated_at', ascending: false)
         .limit(100);
@@ -70,6 +117,7 @@ class CreateDraftRepository {
     required String description,
     required String visibility,
     XFile? media,
+    List<XFile> images = const [],
     String? existingMediaPath,
     String? existingMediaMimeType,
     int? existingMediaSizeBytes,
@@ -77,43 +125,86 @@ class CreateDraftRepository {
     required int? mediaSizeBytes,
   }) async {
     final userId = _userId;
-    String? mediaPath = existingMediaPath;
-    String? mediaMime = existingMediaMimeType;
-    int? mediaSize = existingMediaSizeBytes;
+    final uploadedPaths = <String>[];
+    final newMedia = <Map<String, dynamic>>[];
 
-    if (media != null) {
-      final extension = media.name.contains('.')
-          ? media.name.split('.').last.toLowerCase()
-          : 'bin';
-      mediaPath = '$userId/${const Uuid().v4()}.$extension';
-      mediaMime = mimeType;
-      mediaSize = mediaSizeBytes;
-      try {
+    try {
+      if (images.isNotEmpty) {
+        for (var index = 0; index < images.length; index++) {
+          final image = images[index];
+          final extension = image.name.contains('.')
+              ? image.name.split('.').last.toLowerCase()
+              : 'jpg';
+          final path = '$userId/${const Uuid().v4()}.$extension';
+          final detectedMime = _imageMime(image);
+          final size = await File(image.path).length();
+          if (size <= 0) throw StateError('Selected image is empty.');
+          await _client.storage.from('post-media').upload(
+                path,
+                File(image.path),
+                fileOptions: FileOptions(contentType: detectedMime, upsert: false),
+              );
+          uploadedPaths.add(path);
+          newMedia.add({
+            'object_path': path,
+            'mime_type': detectedMime,
+            'file_size_bytes': size,
+            'sort_order': index,
+            'is_primary': index == 0,
+          });
+        }
+      } else if (media != null) {
+        final extension = media.name.contains('.')
+            ? media.name.split('.').last.toLowerCase()
+            : 'bin';
+        final path = '$userId/${const Uuid().v4()}.$extension';
+        final size = mediaSizeBytes ?? await File(media.path).length();
         await _client.storage.from('post-media').upload(
-              mediaPath,
+              path,
               File(media.path),
               fileOptions: FileOptions(contentType: mimeType, upsert: false),
             );
-      } catch (_) {
-        rethrow;
+        uploadedPaths.add(path);
+        newMedia.add({
+          'object_path': path,
+          'mime_type': mimeType,
+          'file_size_bytes': size,
+          'sort_order': 0,
+          'is_primary': true,
+        });
+      } else if (existingMediaPath != null &&
+          existingMediaMimeType != null &&
+          existingMediaSizeBytes != null) {
+        newMedia.add({
+          'object_path': existingMediaPath,
+          'mime_type': existingMediaMimeType,
+          'file_size_bytes': existingMediaSizeBytes,
+          'sort_order': 0,
+          'is_primary': true,
+        });
       }
-    }
 
-    final values = {
-      'author_id': userId,
-      'content_type': contentType,
-      'title': title.trim(),
-      'description': description.trim().isEmpty ? null : description.trim(),
-      'visibility': visibility,
-      'media_object_path': mediaPath,
-      'media_mime_type': mediaMime,
-      'media_size_bytes': mediaSize,
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    };
+      final first = newMedia.isEmpty ? null : newMedia.first;
+      final values = {
+        'author_id': userId,
+        'content_type': contentType,
+        'title': title.trim(),
+        'description': description.trim().isEmpty ? null : description.trim(),
+        'visibility': visibility,
+        'media_object_path': first?['object_path'],
+        'media_mime_type': first?['mime_type'],
+        'media_size_bytes': first?['file_size_bytes'],
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      };
 
-    try {
+      String draftId;
       if (id == null) {
-        await _client.from('post_drafts').insert(values);
+        final inserted = await _client
+            .from('post_drafts')
+            .insert(values)
+            .select('id')
+            .single();
+        draftId = inserted['id'] as String;
       } else {
         final updated = await _client
             .from('post_drafts')
@@ -125,60 +216,99 @@ class CreateDraftRepository {
         if (updated == null) {
           throw StateError('Draft no longer exists or is not owned by this account.');
         }
+        draftId = id;
+      }
+
+      if (newMedia.isNotEmpty) {
+        await _client.from('post_draft_media').insert(newMedia
+            .map((item) => {...item, 'draft_id': draftId, 'author_id': userId})
+            .toList(growable: false));
+      }
+      final oldRows = await _client
+          .from('post_draft_media')
+          .select('object_path')
+          .eq('draft_id', draftId)
+          .eq('author_id', userId);
+      final oldPaths = oldRows
+          .map((row) => row['object_path'] as String)
+          .where((path) => !newMedia.any((item) => item['object_path'] == path))
+          .toList(growable: false);
+      if (newMedia.isNotEmpty || (media == null && images.isEmpty && existingMediaPath == null)) {
+        await _client
+            .from('post_draft_media')
+            .delete()
+            .eq('draft_id', draftId)
+            .eq('author_id', userId)
+            .not('object_path', 'in', '(${newMedia.map((item) => '"${item['object_path']}"').join(',')})');
+      }
+      if (oldPaths.isNotEmpty) {
+        try {
+          await _client.storage.from('post-media').remove(oldPaths);
+        } catch (_) {}
       }
     } catch (_) {
-      if (media != null && mediaPath != null) {
+      if (uploadedPaths.isNotEmpty) {
         try {
-          await _client.storage.from('post-media').remove([mediaPath]);
+          await _client.storage.from('post-media').remove(uploadedPaths);
         } catch (_) {}
       }
       rethrow;
     }
+  }
 
-    if (media != null && existingMediaPath != null && existingMediaPath != mediaPath) {
-      try {
-        await _client.storage.from('post-media').remove([existingMediaPath]);
-      } catch (_) {
-        // Orphan cleanup is best-effort; storage lifecycle cleanup can reconcile it.
-      }
-    }
+  String _imageMime(XFile image) {
+    final extension = image.name.split('.').last.toLowerCase();
+    const types = {
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+      'heic': 'image/heic',
+    };
+    final value = types[extension];
+    if (value == null) throw StateError('Unsupported image format.');
+    return value;
   }
 
   Future<void> delete(PostDraft draft) async {
     final userId = _userId;
     await _client.from('post_drafts').delete().eq('id', draft.id).eq('author_id', userId);
-    if (draft.mediaObjectPath != null) {
+    final paths = draft.mediaItems.map((item) => item.objectPath).toList();
+    if (paths.isEmpty && draft.mediaObjectPath != null) paths.add(draft.mediaObjectPath!);
+    if (paths.isNotEmpty) {
       try {
-        await _client.storage.from('post-media').remove([draft.mediaObjectPath!]);
-      } catch (_) {
-        // The private draft row is removed; stale storage objects need later cleanup.
-      }
+        await _client.storage.from('post-media').remove(paths);
+      } catch (_) {}
     }
   }
 
   Future<void> removeAfterPublish(
     String id, {
-    String? keepMediaPath,
+    List<String> keepMediaPaths = const [],
   }) async {
     final userId = _userId;
-    final row = await _client
-        .from('post_drafts')
-        .select('media_object_path')
-        .eq('id', id)
-        .eq('author_id', userId)
-        .maybeSingle();
-    await _client
-        .from('post_drafts')
-        .delete()
-        .eq('id', id)
+    final rows = await _client
+        .from('post_draft_media')
+        .select('object_path')
+        .eq('draft_id', id)
         .eq('author_id', userId);
-    final oldPath = row?['media_object_path'] as String?;
-    if (oldPath != null && oldPath != keepMediaPath) {
+    final oldPaths = rows.map((row) => row['object_path'] as String).toList();
+    if (oldPaths.isEmpty) {
+      final legacy = await _client
+          .from('post_drafts')
+          .select('media_object_path')
+          .eq('id', id)
+          .eq('author_id', userId)
+          .maybeSingle();
+      final path = legacy?['media_object_path'] as String?;
+      if (path != null) oldPaths.add(path);
+    }
+    await _client.from('post_drafts').delete().eq('id', id).eq('author_id', userId);
+    final cleanup = oldPaths.where((path) => !keepMediaPaths.contains(path)).toList();
+    if (cleanup.isNotEmpty) {
       try {
-        await _client.storage.from('post-media').remove([oldPath]);
-      } catch (_) {
-        // Draft deletion must not roll back an already-published post.
-      }
+        await _client.storage.from('post-media').remove(cleanup);
+      } catch (_) {}
     }
   }
 }
