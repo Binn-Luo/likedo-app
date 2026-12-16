@@ -42,17 +42,35 @@ class ProfileRepository {
     };
   }
 
-  Future<void> updateProfile({required String displayName, required String bio}) async {
+  Future<void> updateProfile({
+    required String expectedUserId,
+    required String displayName,
+    required String bio,
+  }) async {
     final user = _user;
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please reopen profile editing.');
+    }
     final name = displayName.trim();
     final description = bio.trim();
     if (name.length > 40 || description.length > 300) {
       throw ArgumentError('Profile text is too long.');
     }
-    await _client.from('profiles').update({
-      'display_name': name.isEmpty ? null : name,
-      'bio': description,
-    }).eq('id', user.id);
+    final updated = await _client
+        .from('profiles')
+        .update({
+          'display_name': name.isEmpty ? null : name,
+          'bio': description,
+        })
+        .eq('id', expectedUserId)
+        .select('id')
+        .maybeSingle();
+    if (updated == null) {
+      throw StateError('Profile update was not applied for the expected account.');
+    }
+    if (_client.auth.currentUser?.id != expectedUserId) {
+      throw StateError('The signed-in account changed while saving the profile.');
+    }
   }
 
   Future<List<Map<String, dynamic>>> fetchPosts(ProfilePostCategory category) async {
