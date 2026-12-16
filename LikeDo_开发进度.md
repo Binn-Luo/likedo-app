@@ -42,6 +42,13 @@
 - 生产 Supabase 只读核验：`post_likes` 的 INSERT / DELETE 触发 `bump_post_like_count()`；`comments` 的 INSERT / DELETE 触发 `bump_comment_count()`；两个函数均按事件原子更新 `posts` 对应计数。匿名用户可读取公开作品及其评论；点赞、收藏的读写仅授予 authenticated，且写入校验 `auth.uid()` 与作品可见性。
 - 本轮未修改生产数据库、RLS 或触发器。Flutter Analyze / Tests / 设备验收仍待执行。
 
+## 个人主页列表刷新与权限复核（本轮）
+- Profile 已有「作品 / 私密 / 喜欢 / 收藏」四类数据查询，分别读取作者作品、本人私密作品、本人点赞关联作品和本人收藏关联作品；媒体缩略图使用私有 `post-media` bucket 签名 URL。
+- 修复列表刷新入口：个人主页支持下拉刷新，重新点选 Profile 主导航时同时刷新资料、社交统计和当前作品分类列表；刷新保留用户当前选择的分类。
+- 账号隔离：Profile 主体按当前用户 ID 建立状态 key，切换账号后销毁旧资料与列表状态，再加载新账号数据。
+- 生产 Supabase 只读核验：posts 的 anon SELECT 仅限 public；authenticated SELECT 包含公开、本人及关注者可见作品；post_likes 与 bookmarks 的 SELECT/写入受 authenticated 与本人 user_id 限制；post_media 对匿名仅开放 public 作品，对登录用户按本人 / public / 已关注作者可见性控制。未执行任何生产数据库写操作。
+- Flutter Analyze / Tests / 设备验收尚未运行；以上为代码检查和生产策略只读核验结果。
+
 ## 当前开发分支
 
 ### PR #1：登录与认证基础
