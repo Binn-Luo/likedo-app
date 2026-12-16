@@ -173,6 +173,9 @@ jobs:
           fi
       - name: Boot Android emulator and launch LikeDo
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Linux runners disable KVM; explicitly allow the emulator's TCG fallback.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
           target: google_apis
