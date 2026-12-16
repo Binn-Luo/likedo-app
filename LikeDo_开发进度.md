@@ -741,3 +741,5 @@
 - PR #24 仍 Draft、未合并；候选分支相对 main ahead 473 / behind 8，GitHub 报告 mergeable=false。暂不进行强推、合并或覆盖 main。
 
 - 对 run #788 的失败任务执行了一次 GitHub 原生 rerun；重跑后 `runner-health` 与 `validate` 仍均在无 steps / 无日志的状态下失败，iOS/Android 后续任务跳过。当前不是可定位的 Flutter analyzer/test 错误；需待 Actions job 能正常启动并提供日志后再继续源码级 CI 修复。
+
+- 最新 head `139fdeb` 对应 CI run #791 再次失败：独立 runner-health 和 validate 两个 job 均无 steps 记录，iOS/Android job 跳过。该现象重复出现，当前无法通过现有 GitHub Actions 连接器取得底层日志；不应把失败归咎于具体 Dart/Flutter 文件。
