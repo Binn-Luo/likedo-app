@@ -101,116 +101,49 @@ Deno.serve(async (req: Request) => {
 
   const orderId = typeof body.order_id === "string" ? body.order_id : "";
   if (!orderId) return json({ error: "ORDER_ID_REQUIRED" }, 400);
-
-  const { data: ownedLine, error: ownedError } = await admin
-    .from("order_items")
-    .select("id")
-    .eq("order_id", orderId)
-    .eq("seller_id", sellerId)
-    .limit(1)
-    .maybeSingle();
-  if (ownedError || !ownedLine) return json({ error: "ORDER_NOT_FOUND" }, 404);
-
-  const { data: order, error: orderError } = await admin
-    .from("orders")
-    .select("id,order_status")
-    .eq("id", orderId)
-    .maybeSingle();
-  if (orderError || !order) return json({ error: "ORDER_NOT_FOUND" }, 404);
-  if (!["paid", "processing"].includes(order.order_status)) {
-    return json({ error: "ORDER_NOT_PAID" }, 409);
+  if (!["mark_processing", "mark_shipped"].includes(action)) {
+    return json({ error: "UNKNOWN_ACTION" }, 400);
   }
 
-  if (action === "mark_processing") {
-    const { data: currentShipment, error: currentShipmentError } = await admin
-      .from("order_shipments")
-      .select("shipment_status")
-      .eq("order_id", orderId)
-      .eq("seller_id", sellerId)
-      .maybeSingle();
-    if (currentShipmentError) return json({ error: "SHIPMENT_QUERY_FAILED" }, 500);
-    if (["shipped", "delivered"].includes(currentShipment?.shipment_status ?? "")) {
-      return json({ error: "SHIPMENT_ALREADY_DISPATCHED" }, 409);
-    }
-    const { error } = await admin.from("order_shipments").upsert({
-      order_id: orderId,
-      seller_id: sellerId,
-      shipment_status: "preparing",
-    }, { onConflict: "order_id,seller_id" });
-    if (error) {
-      console.error("Seller processing update failed:", error.message);
-      return json({ error: "SHIPMENT_UPDATE_FAILED" }, 500);
-    }
-    if (order.order_status === "paid") {
-      const { error: orderUpdateError } = await admin.from("orders")
-        .update({ order_status: "processing", updated_at: new Date().toISOString() })
-        .eq("id", orderId)
-        .eq("order_status", "paid");
-      if (orderUpdateError) {
-        console.error("Order processing status update failed:", orderUpdateError.message);
-        return json({ error: "ORDER_STATUS_UPDATE_FAILED" }, 500);
-      }
-    }
-    return json({ updated: true, shipment_status: "preparing" });
-  }
-
+  let carrier: string | null = null;
+  let trackingNumber: string | null = null;
   if (action === "mark_shipped") {
-    const carrier = typeof body.carrier === "string" ? body.carrier.trim() : "";
-    const trackingNumber = typeof body.tracking_number === "string" ? body.tracking_number.trim() : "";
+    carrier = typeof body.carrier === "string" ? body.carrier.trim() : "";
+    trackingNumber = typeof body.tracking_number === "string" ? body.tracking_number.trim() : "";
     if (!carrier || !trackingNumber || carrier.length > 80 || trackingNumber.length > 120) {
       return json({ error: "CARRIER_AND_TRACKING_REQUIRED" }, 422);
     }
-    const { data: existingShipment, error: existingShipmentError } = await admin
-      .from("order_shipments")
-      .select("shipment_status")
-      .eq("order_id", orderId)
-      .eq("seller_id", sellerId)
-      .maybeSingle();
-    if (existingShipmentError) return json({ error: "SHIPMENT_QUERY_FAILED" }, 500);
-    if (["shipped", "delivered"].includes(existingShipment?.shipment_status ?? "")) {
-      return json({ error: "SHIPMENT_ALREADY_DISPATCHED" }, 409);
-    }
-
-    const { error: shipmentWriteError } = await admin.from("order_shipments").upsert({
-      order_id: orderId,
-      seller_id: sellerId,
-      carrier,
-      tracking_number: trackingNumber,
-      shipment_status: "shipped",
-      shipped_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "order_id,seller_id" });
-    if (shipmentWriteError) {
-      console.error("Seller shipment update failed:", shipmentWriteError.message);
-      return json({ error: "SHIPMENT_UPDATE_FAILED" }, 500);
-    }
-
-    const [
-      { data: sellers, error: sellersError },
-      { data: allShipments, error: allShipmentsError },
-    ] = await Promise.all([
-      admin.from("order_items").select("seller_id").eq("order_id", orderId),
-      admin.from("order_shipments").select("seller_id,shipment_status").eq("order_id", orderId),
-    ]);
-    if (sellersError || allShipmentsError) {
-      console.error("Could not verify all seller shipments:", sellersError?.message ?? allShipmentsError?.message);
-      return json({ error: "SHIPMENT_STATUS_CHECK_FAILED" }, 500);
-    }
-    const shipmentStates = new Map((allShipments ?? []).map((row) => [row.seller_id, row.shipment_status]));
-    const allSellersShipped = [...new Set((sellers ?? []).map((row) => row.seller_id))]
-      .every((id) => ["shipped", "delivered"].includes(shipmentStates.get(id) ?? ""));
-    if (allSellersShipped) {
-      const { error: orderUpdateError } = await admin.from("orders")
-        .update({ order_status: "shipped", updated_at: new Date().toISOString() })
-        .eq("id", orderId)
-        .in("order_status", ["paid", "processing"]);
-      if (orderUpdateError) {
-        console.error("Order shipped status update failed:", orderUpdateError.message);
-        return json({ error: "ORDER_STATUS_UPDATE_FAILED" }, 500);
-      }
-    }
-    return json({ updated: true, shipment_status: "shipped", order_fully_shipped: allSellersShipped });
   }
 
-  return json({ error: "UNKNOWN_ACTION" }, 400);
+  // The database RPC locks the parent order and applies shipment + parent status
+  // changes in one transaction. The seller ID comes only from the verified JWT.
+  const { data, error } = await admin.rpc("seller_update_order_fulfillment", {
+    p_seller_id: sellerId,
+    p_order_id: orderId,
+    p_action: action,
+    p_carrier: carrier,
+    p_tracking_number: trackingNumber,
+  });
+  if (error) {
+    const message = error.message ?? "";
+    const known = [
+      "ORDER_NOT_FOUND",
+      "ORDER_NOT_PAID",
+      "SHIPMENT_ALREADY_DISPATCHED",
+      "CARRIER_AND_TRACKING_REQUIRED",
+      "UNKNOWN_ACTION",
+    ];
+    const code = known.find((item) => message.includes(item));
+    if (code) {
+      const status = code === "ORDER_NOT_FOUND" ? 404
+        : code === "CARRIER_AND_TRACKING_REQUIRED" ? 422 : 409;
+      return json({ error: code }, status);
+    }
+    console.error("Atomic seller fulfillment RPC failed:", message);
+    return json({ error: "FULFILLMENT_UPDATE_FAILED" }, 500);
+  }
+  if (!data || typeof data !== "object") {
+    return json({ error: "INVALID_FULFILLMENT_RESPONSE" }, 500);
+  }
+  return json(data);
 });
