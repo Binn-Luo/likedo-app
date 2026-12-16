@@ -31,6 +31,7 @@ void main() {
 
     expect(find.text('Sign in to create and publish posts.'), findsOneWidget);
     expect(find.byTooltip('Close'), findsOneWidget);
+    expect(find.text('Forgot password?'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
