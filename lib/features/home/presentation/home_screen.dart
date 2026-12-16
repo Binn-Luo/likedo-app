@@ -283,40 +283,56 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 58,
-        titleSpacing: 12,
+        toolbarHeight: 50,
+        titleSpacing: 8,
         title: Row(
           children: [
             Expanded(
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: List.generate(channels.length, (index) {
+                    final selected = _channel == index;
                     return Padding(
-                      padding: const EdgeInsets.only(right: 16),
+                      padding: const EdgeInsets.only(right: 10),
                       child: InkWell(
+                        borderRadius: BorderRadius.circular(6),
                         onTap: () => _selectChannel(index),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              channels[index],
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: _channel == index
-                                    ? FontWeight.w700
-                                    : FontWeight.w400,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                channels[index],
+                                maxLines: 1,
+                                softWrap: false,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  height: 1.1,
+                                  letterSpacing: 0,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w400,
+                                  color: selected
+                                      ? Theme.of(context).colorScheme.onSurface
+                                      : Theme.of(context).colorScheme.onSurfaceVariant,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 5),
-                            Container(
-                              height: 2,
-                              width: 18,
-                              color: _channel == index
-                                  ? Theme.of(context).colorScheme.onSurface
-                                  : Colors.transparent,
-                            ),
-                          ],
+                              const SizedBox(height: 5),
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                height: 2,
+                                width: selected ? 18 : 0,
+                                decoration: BoxDecoration(
+                                  color: Theme.of(context).colorScheme.onSurface,
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -324,20 +340,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            IconButton(
+            const SizedBox(width: 2),
+            _HomeHeaderAction(
               tooltip: s.isZh ? '投屏' : 'Cast',
+              icon: Icons.cast,
               onPressed: () => _showComingSoon(s.isZh ? '投屏' : 'Casting'),
-              icon: const Icon(Icons.cast, size: 20),
             ),
-            IconButton(
+            _HomeHeaderAction(
               tooltip: s.isZh ? '搜索' : 'Search',
+              icon: Icons.search,
               onPressed: () => context.push('/search'),
-              icon: const Icon(Icons.search, size: 21),
             ),
-            IconButton(
+            _HomeHeaderAction(
               tooltip: s.isZh ? '扫码' : 'Scan',
+              icon: Icons.qr_code_scanner,
               onPressed: () => _showComingSoon(s.isZh ? '扫码' : 'Scanner'),
-              icon: const Icon(Icons.qr_code_scanner, size: 20),
             ),
           ],
         ),
@@ -478,6 +495,34 @@ class _HomeScreenState extends State<HomeScreen> {
           }
           return _InteractiveFeedPostCard(post: _posts[index], repository: _repository);
         },
+      ),
+    );
+  }
+}
+
+class _HomeHeaderAction extends StatelessWidget {
+  const _HomeHeaderAction({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 32,
+      height: 40,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 32, height: 40),
+        visualDensity: VisualDensity.compact,
+        icon: Icon(icon, size: 19),
       ),
     );
   }
