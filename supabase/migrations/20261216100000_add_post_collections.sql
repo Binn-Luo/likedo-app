@@ -53,6 +53,26 @@ create policy "owners manage post collections"
       where p.id = post_id and p.author_id = (select auth.uid())
         and p.content_type = 'collection'
     )
+    and (
+      cover_post_id is null
+      or exists (
+        select 1 from public.post_collection_items i
+        where i.collection_id = post_id and i.item_post_id = cover_post_id
+      )
+    )
+    and not exists (
+      select 1
+      from public.post_collection_items i
+      join public.posts ip on ip.id = i.item_post_id
+      join public.posts cp on cp.id = post_id
+      where i.collection_id = post_id
+        and (
+          (collection_type = 'videos' and ip.content_type not in ('video', 'short_video'))
+          or (collection_type = 'works' and ip.content_type not in ('video', 'short_video', 'image_text', 'text', 'live', 'product'))
+          or (cp.visibility = 'public' and ip.visibility <> 'public')
+          or (cp.visibility = 'followers' and ip.visibility = 'private')
+        )
+    )
   );
 
 drop policy if exists "visible collection items are readable" on public.post_collection_items;
@@ -100,6 +120,15 @@ create policy "owners manage collection items"
       where c.post_id = collection_id
         and c.owner_id = (select auth.uid())
         and ip.author_id = (select auth.uid())
+        and (
+          (c.collection_type = 'videos' and ip.content_type in ('video', 'short_video'))
+          or (c.collection_type = 'works' and ip.content_type in ('video', 'short_video', 'image_text', 'text', 'live', 'product'))
+        )
+        and (
+          cp.visibility = 'private'
+          or (cp.visibility = 'followers' and ip.visibility in ('public', 'followers'))
+          or (cp.visibility = 'public' and ip.visibility = 'public')
+        )
     )
   );
 
@@ -175,7 +204,7 @@ begin
     returning id into v_collection_id;
 
     insert into public.post_collections(post_id, owner_id, collection_type, cover_post_id)
-    values (v_collection_id, v_user_id, p_collection_type, coalesce(p_cover_post_id, p_item_ids[1]));
+    values (v_collection_id, v_user_id, p_collection_type, null);
   else
     perform 1 from public.posts
     where id = v_collection_id and author_id = v_user_id and content_type = 'collection'
@@ -191,21 +220,26 @@ begin
         updated_at = now()
     where id = v_collection_id;
 
+    delete from public.post_collection_items where collection_id = v_collection_id;
+
     update public.post_collections
     set collection_type = p_collection_type,
-        cover_post_id = coalesce(p_cover_post_id, p_item_ids[1]),
+        cover_post_id = null,
         updated_at = now()
     where post_id = v_collection_id and owner_id = v_user_id;
     if not found then
       raise exception 'COLLECTION_METADATA_MISSING';
     end if;
-
-    delete from public.post_collection_items where collection_id = v_collection_id;
   end if;
 
   insert into public.post_collection_items(collection_id, item_post_id, sort_order)
   select v_collection_id, item_id, ordinality - 1
   from unnest(p_item_ids) with ordinality as entries(item_id, ordinality);
+
+  update public.post_collections
+  set cover_post_id = coalesce(p_cover_post_id, p_item_ids[1]),
+      updated_at = now()
+  where post_id = v_collection_id and owner_id = v_user_id;
 
   return v_collection_id;
 end;
