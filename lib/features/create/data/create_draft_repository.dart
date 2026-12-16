@@ -127,6 +127,8 @@ class CreateDraftRepository {
   }) async {
     final userId = _userId;
     final uploadedPaths = <String>[];
+    final insertedMediaIds = <String>[];
+    String? createdDraftId;
     final newMedia = <Map<String, dynamic>>[];
 
     try {
@@ -228,7 +230,33 @@ class CreateDraftRepository {
             .select('id')
             .single();
         draftId = inserted['id'] as String;
+        createdDraftId = draftId;
       } else {
+        final existing = await _client
+            .from('post_drafts')
+            .select('id')
+            .eq('id', id)
+            .eq('author_id', userId)
+            .maybeSingle();
+        if (existing == null) {
+          throw StateError('Draft no longer exists or is not owned by this account.');
+        }
+        draftId = id;
+      }
+
+      if (newMedia.isNotEmpty) {
+        final insertedMedia = await _client
+            .from('post_draft_media')
+            .insert(newMedia
+                .map((item) => {...item, 'draft_id': draftId, 'author_id': userId})
+                .toList(growable: false))
+            .select('id');
+        insertedMediaIds.addAll(
+          insertedMedia.map((row) => row['id'] as String),
+        );
+      }
+
+      if (id != null) {
         final updated = await _client
             .from('post_drafts')
             .update(values)
@@ -239,14 +267,8 @@ class CreateDraftRepository {
         if (updated == null) {
           throw StateError('Draft no longer exists or is not owned by this account.');
         }
-        draftId = id;
       }
 
-      if (newMedia.isNotEmpty) {
-        await _client.from('post_draft_media').insert(newMedia
-            .map((item) => {...item, 'draft_id': draftId, 'author_id': userId})
-            .toList(growable: false));
-      }
       final oldIds = oldRows.map((row) => row['id'] as String).toList();
       final oldPaths = oldRows
           .map((row) => row['object_path'] as String)
@@ -266,6 +288,23 @@ class CreateDraftRepository {
         } catch (_) {}
       }
     } catch (_) {
+      if (insertedMediaIds.isNotEmpty) {
+        try {
+          await _client
+              .from('post_draft_media')
+              .delete()
+              .inFilter('id', insertedMediaIds);
+        } catch (_) {}
+      }
+      if (createdDraftId != null) {
+        try {
+          await _client
+              .from('post_drafts')
+              .delete()
+              .eq('id', createdDraftId!)
+              .eq('author_id', userId);
+        } catch (_) {}
+      }
       if (uploadedPaths.isNotEmpty) {
         try {
           await _client.storage.from('post-media').remove(uploadedPaths);
