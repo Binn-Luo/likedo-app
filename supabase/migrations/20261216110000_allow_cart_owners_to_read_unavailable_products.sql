@@ -18,3 +18,37 @@ create policy "authenticated users read catalog own products and own cart items"
         and c.user_id = (select auth.uid())
     )
   );
+
+
+-- Preserve the selected SKU details for the owner of a cart line after the
+-- seller archives the product or deactivates that variant. Other buyers still
+-- cannot read inactive variants.
+drop policy if exists "authenticated users read catalog and own variants" on public.product_variants;
+
+create policy "authenticated users read catalog own variants and own cart variants"
+  on public.product_variants
+  for select
+  to authenticated
+  using (
+    (
+      is_active = true
+      and exists (
+        select 1
+        from public.products p
+        where p.id = product_variants.product_id
+          and p.status = 'active'
+      )
+    )
+    or exists (
+      select 1
+      from public.products p
+      where p.id = product_variants.product_id
+        and p.seller_id = (select auth.uid())
+    )
+    or exists (
+      select 1
+      from public.cart_items c
+      where c.variant_id = product_variants.id
+        and c.user_id = (select auth.uid())
+    )
+  );
