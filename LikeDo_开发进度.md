@@ -757,3 +757,11 @@
 - 最新候选分支 push run #795（run id `49751007104`）中，`validate` 与独立 `GitHub runner availability probe` 均以 failure 结束，GitHub 返回两个 job 的 `steps=null`、`logs_url=null`；日志下载返回 `BlobNotFound`，artifacts 为空。run #791 同样出现该现象。
 - 由于没有可用 job 日志、step 元数据或账单用量证据，当前不能把失败定性为超出免费额度，也不能排除额度/计费限制、Actions 服务/runner 调度或仓库设置因素。不得据此宣称 Flutter Analyze、Tests 或 APK 构建成功/失败。
 - 候选 workflow 与 main 的差异目前仅涉及 `.github/workflows/flutter-ci.yml`：候选分支增加了 runner-health 探针及 Flutter 命令诊断日志上传。main 相对共同基点的 8 个提交也只改动该 workflow；PR #24 仍因同一路径两侧均新增而报告 mergeable=false。尚未执行合并、强推或覆盖 main。
+
+
+## 卖家发货重复操作防护（2026-12-16）
+- 复核卖家订单页发现：多商家订单中，只要其他商家尚未全部发货，订单主状态仍可能是 processing；已经发货的商家因此仍会看到发货按钮。
+- 已在客户端按该卖家的 shipment_status 隐藏备货/发货操作，并明确提示物流信息已锁定。
+- 已在 `seller-orders` Edge Function 增加服务端二次检查：该卖家 shipment 已为 shipped / delivered 时，拒绝重复发货并返回 HTTP 409（`SHIPMENT_ALREADY_DISPATCHED`）。该候选函数未部署到生产。
+- 修改提交：`f2122093ddeb4b70e625d58a65d595dc1db28e23`（卖家订单 UI）、`0915cbd28157110250f4d35692c018b516606b97`（Edge Function）。
+- 说明：当前服务端检查可阻止常规重复点击/重试；并发请求的最终原子性仍需数据库事务/RPC 进一步保障。未执行真实发货、生产数据库写入或 Edge Function 部署。Flutter 分析、测试和设备验收仍未运行。
