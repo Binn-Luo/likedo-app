@@ -31,6 +31,28 @@ void main() {
       expect(post.createdAt.toUtc(), DateTime.utc(2026, 12, 12, 10));
     });
 
+    test('keeps the ordered media URLs for image collections', () {
+      final post = FeedPost.fromMap({
+        'id': 'post-3',
+        'author_id': 'user-3',
+        'content_type': 'image_text',
+        'created_at': '2026-12-16T08:00:00.000Z',
+      },
+          resolvedMediaUrl: 'https://example.com/one.jpg',
+          resolvedMediaUrls: [
+            'https://example.com/one.jpg',
+            'https://example.com/two.jpg',
+            'https://example.com/three.jpg',
+          ]);
+
+      expect(post.mediaUrl, 'https://example.com/one.jpg');
+      expect(post.mediaUrls, [
+        'https://example.com/one.jpg',
+        'https://example.com/two.jpg',
+        'https://example.com/three.jpg',
+      ]);
+    });
+
     test('uses safe defaults when optional author fields are absent', () {
       final post = FeedPost.fromMap({
         'id': 'post-2',
