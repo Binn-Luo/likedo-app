@@ -709,3 +709,7 @@
 - 商城数据仓库进一步收紧：购物车更新在查询阶段捕获用户 ID 后，更新 SQL 也显式追加 `user_id = captured_user_id`；卖家商品列表只读取一次当前用户；SKU 管理先核验父商品归属，客户端检查作为数据库 RLS 之外的纵深防护。
 - CI 可观测性改进：为依赖安装、Flutter analyze、测试、Android NDK 安装及 APK 构建保存日志，并在 validate job 成功或失败时尝试上传 diagnostics artifact。此改动是为解决当前 GitHub Actions 日志下载返回 BlobNotFound 的排障盲区，不代表 CI 已通过。
 - 相关提交：`17fd611729e55d97bd53dbfac01b57acfffd00a7`、`703c1eedee597e2e12538aaa303c9b290e7672f7`、`50efdf0c9e870ee17087fe70f6c882d4765c262e`、`f187cd5b9126e64fdcd1363d092952fd4ed07ed9`。
+
+
+- 商城商品图片存储只读审计：生产 `product-media` bucket 为 public，限制 10 MiB，MIME 白名单为 JPEG / PNG / WebP；上传、更新、删除策略按对象路径首段的 seller UUID 限定。卖家端使用 public URL 与当前 bucket 配置一致。本轮在客户端补充 10 MiB 文件大小上限校验，避免上传明显超限文件；没有修改 bucket 或 Storage policies。
+- 图片上传校验提交：`f7b6bc7f838f524a4bc5350550d31a546cad20ae`。
