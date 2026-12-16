@@ -1,6 +1,10 @@
 class MediaUploadPolicy {
   MediaUploadPolicy._();
 
+  // Keep below Supabase Storage's documented 50 MB Free-plan ceiling.
+  // The bucket-level server limit still needs to be configured separately.
+  static const int maxFileSizeBytes = 45 * 1024 * 1024;
+
   static const _mimeTypesByExtension = <String, String>{
     'jpg': 'image/jpeg',
     'jpeg': 'image/jpeg',
