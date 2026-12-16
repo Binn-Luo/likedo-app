@@ -29,10 +29,12 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _error;
   int _requestToken = 0;
   List<FeedPost> _posts = [];
+  String? _activeUserId;
 
   @override
   void initState() {
     super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
     _scrollController.addListener(_handleScroll);
     TabRefreshController.listenable(0).addListener(_handleTabReselected);
     AuthService.instance.addListener(_handleAuthStateChanged);
@@ -56,17 +58,25 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _handleAuthStateChanged() {
-    if (!mounted || _channel != 2 || AuthService.instance.isSignedIn) return;
+    if (!mounted) return;
+    final currentUserId = AuthService.instance.currentUser?.id;
+    if (currentUserId == _activeUserId) return;
 
-    // Do not leave one account's personalized feed visible after sign-out.
+    _activeUserId = currentUserId;
+    if (_channel != 2) return;
+
+    // Never carry one account's following feed into another account session.
     _requestToken++;
     setState(() {
       _posts = [];
-      _loading = false;
+      _loading = currentUserId != null;
       _loadingMore = false;
-      _hasMore = false;
+      _hasMore = currentUserId != null;
       _error = null;
     });
+    if (currentUserId != null) {
+      _loadPage(reset: true);
+    }
   }
 
   void _handleScroll() {
