@@ -183,6 +183,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
   bool _isBookmarked = false;
   bool _interactionBusy = false;
   bool _userPaused = false;
+  bool _detailsOpen = false;
   late int _likeCount;
   late int _commentCount;
 
@@ -258,7 +259,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     final controller = _controller;
     if (!_ready || controller == null) return;
 
-    if (widget.isActive && _appIsResumed && !_userPaused) {
+    if (widget.isActive && _appIsResumed && !_userPaused && !_detailsOpen) {
       if (!controller.value.isPlaying) await controller.play();
     } else if (controller.value.isPlaying) {
       await controller.pause();
@@ -384,8 +385,10 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     final resumeAfterDetails = controller?.value.isPlaying == true && !_userPaused;
     if (controller?.value.isPlaying == true) await controller.pause();
     if (!mounted) return;
+    setState(() => _detailsOpen = true);
     await context.push('/posts/${widget.post.id}');
     if (!mounted) return;
+    setState(() => _detailsOpen = false);
     if (resumeAfterDetails && widget.isActive && _appIsResumed && !_userPaused) {
       await controller?.play();
     }
