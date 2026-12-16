@@ -183,6 +183,17 @@ begin
     raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002';
   end if;
 
+  -- Validate the live order and inventory hold before returning even a previously
+  -- finalized quote. Expiry jobs may cancel an order after its quote was created.
+  if v_order.order_status <> 'pending_payment' then
+    raise exception 'ORDER_NOT_PAYABLE' using errcode = '22023';
+  end if;
+  if v_order.reservation_released_at is not null
+     or v_order.reservation_expires_at is null
+     or v_order.reservation_expires_at <= v_now then
+    raise exception 'ORDER_RESERVATION_EXPIRED' using errcode = '22023';
+  end if;
+
   if v_order.pricing_status = 'finalized' then
     select * into v_quote
     from public.order_pricing_quotes
@@ -205,15 +216,6 @@ begin
       );
     end if;
     raise exception 'FINALIZED_ORDER_QUOTE_MISSING' using errcode = 'P0001';
-  end if;
-
-  if v_order.order_status <> 'pending_payment' then
-    raise exception 'ORDER_NOT_PAYABLE' using errcode = '22023';
-  end if;
-  if v_order.reservation_released_at is not null
-     or v_order.reservation_expires_at is null
-     or v_order.reservation_expires_at <= v_now then
-    raise exception 'ORDER_RESERVATION_EXPIRED' using errcode = '22023';
   end if;
 
   v_address := v_order.shipping_address_snapshot;
