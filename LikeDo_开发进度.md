@@ -509,3 +509,13 @@
 - 代码提交：`31f824e3fa5ffde3eb26e24404509f4001cfab9c`、`190dea10ab23e1e1f3ae60596ea4e3a4150919e7`、`3adf0d29014cad1b0c11f2e6e3d8c42d983d4572`。
 - 生产只读核验确认：anon 对 `product_variants` 有 SELECT，但 RLS 只返回所属在售商品下 `is_active=true` 的规格；authenticated 买家同样只能读取有效规格，卖家可读取自己的规格。该权限设计保护了停用规格，但客户端无法从空结果区分“商品没有规格”与“所有规格均已停用”。因此全规格停用场景仍需通过安全的布尔投影 / 商品上架约束解决，不能仅靠当前客户端列表推断。未更改生产 RLS。
 - 最新候选 head 为 `3adf0d29014cad1b0c11f2e6e3d8c42d983d4572`，PR #24 仍为 Open / Draft，未合并。该提交触发 Actions run `49737925830`；validate job 失败但 `steps=null`，iOS / Android jobs skipped，未获得 Flutter 编译或测试日志。新增测试尚未执行，不能标记为通过。
+
+
+### 2026-12-16：购物车缺货处理与结算服务端库存审计
+
+- 商品搜索查询补齐 `product_variants` 关联，避免搜索结果将有规格商品误显示为无规格商品。
+- 购物车增加单项移除入口；数量更新和移除失败提供中英双语反馈；当规格已失效或购物车数量超过当前可售库存时，显示提示并禁用继续结算。
+- 代码提交：`5f5cb7daaff466da8c71a852f48c62af329cf318`（购物车移除与结算保护）、`6a79a566de7d795afda17f98ad412116be09edaa`（商品搜索加载 SKU）。
+- 对生产 `checkout_create_orders(uuid,uuid,text)` 的只读审计发现高优先级库存规则缺口：当 `cart_items.variant_id IS NULL` 时，函数直接检查并扣减 `products.stock_quantity`，没有确认该商品是否已有 `product_variants`。因此，带规格商品如果被构造为无规格购物车行，数据库结算函数可能绕过 SKU 库存和 SKU 价格，改用商品主库存/基础价格。前端修复不能构成安全边界。
+- 当前没有对生产函数、库存或订单执行写入。此缺口必须通过新的数据库迁移在原子事务内修复：当商品存在任何规格记录时，空 `variant_id` 必须拒绝；选中的规格必须属于该商品且启用；同时保留产品行与 SKU 行锁和原有幂等预留逻辑。迁移需要先生成、审阅、在隔离环境验证，再部署生产。
+- PR #24 仍为 Draft，候选分支 head 当前为 `6a79a566de7d795afda17f98ad412116be09edaa`。Actions Runner 仍未提供有效步骤日志，新增代码尚未通过 Flutter analyze / tests 验证。
