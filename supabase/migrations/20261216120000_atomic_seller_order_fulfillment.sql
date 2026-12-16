@@ -70,7 +70,7 @@ begin
   end if;
 
   if p_action = 'mark_processing' then
-    insert into public.order_shipments (
+    insert into public.order_shipments as existing_shipment (
       order_id, seller_id, shipment_status, updated_at
     ) values (
       p_order_id, p_seller_id, 'preparing', now()
@@ -78,8 +78,7 @@ begin
     on conflict (order_id, seller_id) do update
       set shipment_status = 'preparing',
           updated_at = now()
-      where public.order_shipments.shipment_status = 'preparing'
-         or public.order_shipments.shipment_status = 'exception';
+      where existing_shipment.shipment_status in ('preparing', 'exception');
 
     update public.orders
     set order_status = 'processing',
@@ -98,7 +97,7 @@ begin
     );
   end if;
 
-  insert into public.order_shipments (
+  insert into public.order_shipments as existing_shipment (
     order_id, seller_id, carrier, tracking_number,
     shipment_status, shipped_at, updated_at
   ) values (
@@ -111,7 +110,7 @@ begin
         shipment_status = 'shipped',
         shipped_at = now(),
         updated_at = now()
-    where public.order_shipments.shipment_status in ('preparing', 'exception');
+    where existing_shipment.shipment_status in ('preparing', 'exception');
 
   -- Parent-order lock serializes this aggregate against another seller's shipment update.
   select coalesce(bool_and(coalesce(s.shipment_status in ('shipped', 'delivered'), false)), false)
