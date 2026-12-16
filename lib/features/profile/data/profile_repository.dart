@@ -122,6 +122,7 @@ class ProfileRepository {
 
     final collectionRows = rows.where((row) => row['content_type'] == 'collection').toList();
     final collectionCoverById = <String, String>{};
+    final collectionCoverFallbackById = <String, String?>{};
     if (collectionRows.isNotEmpty) {
       final collectionLinks = await _client.from('post_collections')
           .select('post_id, cover_post_id')
@@ -135,10 +136,21 @@ class ProfileRepository {
           coverIds.add(coverId);
         }
       }
-      if (coverIds.isNotEmpty) await loadMediaFor(coverIds);
+      if (coverIds.isNotEmpty) {
+        final coverPosts = await _client.from('posts')
+            .select('id, content_type, thumbnail_url, media_url')
+            .inFilter('id', coverIds);
+        for (final cover in coverPosts) {
+          final coverId = cover['id'] as String;
+          final coverType = cover['content_type'] as String? ?? 'post';
+          collectionCoverFallbackById[coverId] = videoTypes.contains(coverType)
+              ? cover['thumbnail_url'] as String?
+              : (cover['thumbnail_url'] as String?) ?? (cover['media_url'] as String?);
+        }
+        await loadMediaFor(coverIds);
+      }
     }
 
-    final allIds = {...postIds, ...collectionCoverById.values};
     final videoTypes = {'video', 'short_video'};
     final result = <Map<String, dynamic>>[];
     for (final source in rows) {
@@ -149,8 +161,7 @@ class ProfileRepository {
       final media = mediaByPost[mediaOwnerId] ?? const <Map<String, dynamic>>[];
       String? path;
       if (type == 'collection' && coverId != null) {
-        // Collection cover type is resolved below from its own media metadata.
-        path = _primaryImagePath(media);
+        path = _primaryImagePath(media) ?? collectionCoverFallbackById[coverId];
       } else if (videoTypes.contains(type)) {
         path = row['thumbnail_url'] as String?;
       } else {
