@@ -115,7 +115,16 @@ class CreateDraftRepository {
       if (id == null) {
         await _client.from('post_drafts').insert(values);
       } else {
-        await _client.from('post_drafts').update(values).eq('id', id).eq('author_id', userId);
+        final updated = await _client
+            .from('post_drafts')
+            .update(values)
+            .eq('id', id)
+            .eq('author_id', userId)
+            .select('id')
+            .maybeSingle();
+        if (updated == null) {
+          throw StateError('Draft no longer exists or is not owned by this account.');
+        }
       }
     } catch (_) {
       if (media != null && mediaPath != null) {
