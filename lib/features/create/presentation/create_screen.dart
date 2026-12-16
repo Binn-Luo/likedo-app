@@ -98,6 +98,8 @@ class _CreateScreenState extends State<CreateScreen> {
   Future<void> _openOption(BuildContext context, _CreateOption option) async {
     final strings = AppStrings.of(context);
     if (option.isDrafts) {
+      final signedIn = await requireSignIn(context, reason: 'publish');
+      if (!signedIn || !context.mounted) return;
       await Navigator.of(context).push<void>(
         MaterialPageRoute(builder: (_) => const _CreateDraftsScreen()),
       );
@@ -309,6 +311,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
     final client = Supabase.instance.client;
     String? objectPath;
     String? postId;
+    var uploadedThisAttempt = false;
     try {
       if (_media != null) {
         final file = File(_media!.path);
@@ -324,6 +327,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                 upsert: false,
               ),
             );
+        uploadedThisAttempt = true;
       } else {
         objectPath = _draftMediaPath;
       }
@@ -356,7 +360,10 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       }
 
       if (_draftId != null) {
-        await CreateDraftRepository().removeAfterPublish(_draftId!);
+        await CreateDraftRepository().removeAfterPublish(
+          _draftId!,
+          keepMediaPath: objectPath,
+        );
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (_) {
@@ -367,7 +374,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           // Best-effort rollback if media metadata could not be recorded.
         }
       }
-      if (objectPath != null) {
+      if (objectPath != null && uploadedThisAttempt) {
         try {
           await client.storage.from('post-media').remove([objectPath]);
         } catch (_) {
@@ -500,6 +507,12 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                       : (isZh ? '更换媒体' : 'Change media'),
                 ),
               ),
+              if (_media == null && _draftMediaPath != null)
+                ListTile(
+                  leading: const Icon(Icons.check_circle_outline),
+                  title: Text(isZh ? '草稿媒体已保存' : 'Draft media saved'),
+                  subtitle: Text(_draftMediaMimeType ?? ''),
+                ),
               if (_media != null) ...[
                 const SizedBox(height: 10),
                 if (!_needsVideo)
