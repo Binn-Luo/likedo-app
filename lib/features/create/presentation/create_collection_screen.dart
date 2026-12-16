@@ -17,7 +17,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
   String _type = 'works';
   String _visibility = 'public';
   List<CollectionPost> _available = [];
-  final Set<String> _selected = {};
+  final List<String> _selected = [];
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -77,7 +77,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
         description: _description.text,
         visibility: _visibility,
         collectionType: _type,
-        itemIds: [for (final row in _available) if (_selected.contains(row.id)) row.id],
+        itemIds: List<String>.of(_selected),
       );
       if (mounted) Navigator.of(context).pop(id);
     } catch (_) {
@@ -126,6 +126,25 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
                   Text('${_selected.length}/50'),
                 ]),
                 const SizedBox(height: 8),
+                if (_selected.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(zh ? '合集顺序（可调整）' : 'Collection order (reorderable)', style: Theme.of(context).textTheme.titleSmall),
+                  for (var index = 0; index < _selected.length; index++)
+                    Builder(builder: (context) {
+                      final id = _selected[index];
+                      final post = _available.where((item) => item.id == id).firstOrNull;
+                      if (post == null) return const SizedBox.shrink();
+                      return ListTile(
+                        dense: true,
+                        leading: CircleAvatar(radius: 14, child: Text('${index + 1}')),
+                        title: Text(post.title.trim().isEmpty ? (zh ? '无标题作品' : 'Untitled post') : post.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                          IconButton(onPressed: _saving || index == 0 ? null : () => setState(() { final item = _selected.removeAt(index); _selected.insert(index - 1, item); }), icon: const Icon(Icons.arrow_upward, size: 18)),
+                          IconButton(onPressed: _saving || index == _selected.length - 1 ? null : () => setState(() { final item = _selected.removeAt(index); _selected.insert(index + 1, item); }), icon: const Icon(Icons.arrow_downward, size: 18)),
+                        ]),
+                      );
+                    }),
+                ],
                 if (_available.isEmpty)
                   Padding(padding: const EdgeInsets.all(24), child: Text(_type == 'videos' ? (zh ? '还没有可加入的视频作品。' : 'No videos available yet.') : (zh ? '还没有可加入的作品。' : 'No eligible posts yet.')))
                 else
