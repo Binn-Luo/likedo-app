@@ -484,9 +484,10 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _FeedPostCard extends StatelessWidget {
-  const _FeedPostCard({required this.post, this.trailingAction});
+  const _FeedPostCard({required this.post, required this.onTap, this.trailingAction});
 
   final FeedPost post;
+  final VoidCallback onTap;
   final Widget? trailingAction;
 
   @override
@@ -502,7 +503,7 @@ class _FeedPostCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.only(bottom: 14),
       child: InkWell(
-        onTap: _openPost,
+        onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
         child: Column(
@@ -933,6 +934,7 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
       children: [
         _FeedPostCard(
           post: widget.post,
+          onTap: _openPost,
           trailingAction: widget.post.authorId == AuthService.instance.currentUser?.id
               ? null
               : TextButton(
