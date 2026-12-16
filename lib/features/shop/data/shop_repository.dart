@@ -51,6 +51,10 @@ class ShopProduct {
   final List<String> imageUrls;
   final List<ShopProductVariant> variants;
 
+  bool get hasPurchasableStock => variants.isEmpty
+      ? stockQuantity > 0
+      : variants.any((variant) => variant.isActive && variant.stockQuantity > 0);
+
   factory ShopProduct.fromMap(Map<String, dynamic> row) {
     final category = row['category'] as Map<String, dynamic>?;
     final variants = (row['product_variants'] as List<dynamic>? ?? const [])
@@ -124,7 +128,7 @@ class ShopRepository {
   Future<List<ShopProduct>> fetchProducts({String? categoryId}) async {
     if (!AppConfig.supabaseConfigured) return [];
     var query = _client.from('products')
-        .select('id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en)')
+        .select('id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en),product_variants(id,title,sku,price,stock_quantity,is_active)')
         .eq('status', 'active');
     if (categoryId != null) query = query.eq('category_id', categoryId);
     final rows = await query.order('created_at', ascending: false).limit(40);
