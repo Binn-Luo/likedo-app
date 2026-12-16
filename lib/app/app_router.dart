@@ -6,6 +6,7 @@ import '../core/auth/auth_service.dart';
 
 import '../features/home/presentation/home_screen.dart';
 import '../features/home/presentation/search_screen.dart';
+import '../features/home/presentation/post_detail_screen.dart';
 import '../features/shorts/presentation/shorts_screen.dart';
 import '../features/create/presentation/create_screen.dart';
 import '../features/create/presentation/create_collection_screen.dart';
@@ -98,6 +99,14 @@ final appRouter = GoRouter(
           ],
         ),
       ],
+    ),
+    GoRoute(
+      path: '/posts/:postId',
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) => _cupertinoPage(
+        state,
+        PostDetailScreen(postId: state.pathParameters['postId']!),
+      ),
     ),
     GoRoute(
       path: '/collections/create',
