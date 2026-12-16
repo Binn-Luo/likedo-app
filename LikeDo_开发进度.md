@@ -805,3 +805,16 @@
 - 生产 Supabase 只读检查确认定时任务 `likedo-release-expired-checkouts` 已启用，每分钟运行；最近 10 次执行均为 succeeded。生产数据库中的 `checkout_create_orders`、`customer_cancel_checkout_order`、`release_expired_checkout_reservations` 函数存在，库存释放函数与取消函数都先锁定主订单，再释放其全部订单行，并以 `reservation_released_at` 防止重复释放。
 - 发现重要的迁移追踪差异：生产数据库已存在 `reservation_released_at`、`order_items.variant_id`、`order_shipments` 等结构，但 `supabase_migrations.schema_migrations` 中查不到候选仓库对应的 `20261214010100` 库存预留迁移及 `20261216070000` SKU 必须选择迁移记录。可能是历史上通过手工 SQL 或其他迁移路径落库；目前不能据此断言具体来源。**不要直接补写迁移历史或重放迁移**，需先做完整 schema diff 和迁移来源核对，避免生产重复 DDL 或状态漂移。
 - 本轮只读核验，未修改生产数据库、未创建/取消订单、未改变库存。当前仍无真实支付。
+
+
+## 生产商城 Schema Diff 与权限复核（2026-12-16）
+
+- 本轮对生产 Supabase 执行只读核验：商城核心表、字段、索引、约束、RLS policies、关键 RPC 执行权限与迁移历史；未执行 DDL / DML、未部署 Edge Function、未生成订单。
+- 核心订单表、购物车、商品 / SKU、地址、物流、售后、支付交易与退款表均存在；本轮查询到的这些表均启用了 RLS。客户订单 / 支付 / 退款读取按 customer_id 限制；卖家物流和售后读取按 seller_id 或 customer_id 限制。产品与 SKU 的目录读取区分 anon 在售内容与 authenticated 自有内容；购物车行仅允许 authenticated 读取本人数据。
+- 关键 RPC 的权限核验：checkout_create_orders、customer_cancel_checkout_order、release_expired_checkout_reservations、customer_request_refund、create_order_return_request 均未授予 anon / authenticated 直接 EXECUTE，仅 service_role 可执行；其中前三个库存 / 订单函数及退款函数使用 SECURITY DEFINER，当前权限边界为服务端调用。生产 cron 任务仍为每分钟执行库存超时释放。
+- 索引和约束核验确认：购物车用户 / 商品 / SKU 唯一选择约束、订单幂等键、订单号唯一约束、SKU 外键、每个订单每个卖家唯一物流记录、每个商品行最多一个未关闭售后申请等结构均存在。
+- **发现需阻断真实 SKU 结算的生产差异**：生产 checkout_create_orders 函数当前版本在购物车 variant_id IS NULL 时直接按 products 基础库存扣减，没有检查该商品是否存在 SKU；候选迁移 20261216070000_require_sku_for_variant_products.sql 已加入 VARIANT_REQUIRED 检查，但该版本未出现在生产 migration history，且生产函数定义仍未包含该检查。因此当前生产结算 RPC 仍可能让有 SKU 的商品绕过 SKU 价格 / 库存，不能将 SKU 必选保护视为已上线。候选 Edge Function 的错误映射和 UI 提示也不能替代生产 RPC 修复。
+- **发现全球税费 / 运费报价尚未落地**：候选迁移 20261214020300_order_pricing_engine.sql 定义的 commerce_currency_metadata、commerce_tax_rules、commerce_shipping_rates、commerce_product_tax_categories、order_pricing_quotes 及 finalize_order_pricing 函数，在本轮生产 public schema 检查中均不存在；生产迁移历史也没有该迁移版本。当前生产订单仍为 estimate_only，尚不能证明税费、跨境运费及最终金额计算已经接通。该迁移本身也没有自动配置各国费率，必须由可信运营配置真实税务 / 运费规则后才能 fail-closed 计算。
+- **迁移历史仍有来源差异**：生产已有库存预留字段、物流表与 SKU 字段，但候选库存预留迁移 20261214010100 未出现在生产迁移历史；候选 SKU 必选迁移 20261216070000 亦未记录。不能推断具体是手工 SQL 或其他迁移路径造成，也不能直接补写迁移记录或重放迁移。
+- 当前建议：暂停真实商品结算 / 支付开放；先核实生产迁移来源并形成经过审查的数据库修复方案，再在隔离环境验证 SKU 必选与报价流程，确认各目标市场税务 / 运费配置后才进入支付沙盒联调。不得直接在生产重放候选迁移。
+- 本轮为只读检查；没有生产数据库写入、库存改动、订单创建、支付 / 退款、Edge Function 部署或 PR 合并。Flutter Analyze / Tests / 构建与设备验收仍未完成。
