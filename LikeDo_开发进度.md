@@ -1136,3 +1136,23 @@
 - 本轮只读取候选代码、生产 Edge Function 源码和生产数据库约束定义；没有调用发货 / 备货接口，没有写订单或物流数据，没有修改生产数据库或部署函数。
 - 生产订单 / 物流表没有可用于端到端验收的业务样本；多卖家并发、重复发货、拆包裹、物流 webhook、买家确认收货及售后联动均未做集成测试。未创建收费 Supabase 分支；Flutter Analyze / Tests / Build 与设备验收仍未执行。
 
+## 多卖家发货原子事务候选修复（2026-12-16）
+
+### 本轮候选代码改动
+
+- 新增候选迁移 `supabase/migrations/20261216120000_atomic_seller_order_fulfillment.sql`，定义 `seller_update_order_fulfillment` 服务端 RPC。
+- RPC 先锁定父订单行（`orders FOR UPDATE`），再验证当前卖家确实拥有该订单商品行，并只允许父订单处于 `paid / processing`。
+- 备货和发货在同一数据库事务内写入 `order_shipments` 并更新父订单状态；发货后重新按订单全部 seller_id 聚合物流状态。只有全部卖家都为 `shipped / delivered` 时，父订单才进入 `shipped`；否则保持 / 转为 `processing`。
+- 对已经 `shipped / delivered` 的卖家物流记录拒绝再次发货，避免重复请求覆盖承运商、单号和发货时间。
+- RPC 使用 `SECURITY DEFINER` 和固定 `search_path`，撤销 public / anon / authenticated 执行权限，仅授予 `service_role`。Edge Function 先通过 Supabase Auth 验证 JWT，再从验证后的用户身份取得 seller_id，客户端不能自行指定 seller_id。
+- 候选 `supabase/functions/seller-orders/index.ts` 的 `mark_processing / mark_shipped` 已改为调用该事务 RPC；列表查询仍保留原来的最多 200 条订单行限制，后续需分页化。
+- RPC 对同一父订单行锁形成串行化点，因此两个卖家同时发货时会依次聚合，避免两个请求分别读取旧物流状态后互相覆盖父订单状态。
+
+### 当前边界与验证状态
+
+- 这只是候选分支中的 SQL 迁移和 Edge Function 改动，尚未应用到生产数据库，也没有部署生产 Edge Function。
+- 当前数据库模型仍是每个卖家每个订单一条物流记录；本次没有实现同一卖家多包裹、shipment_items、物流 webhook、签收 / 自动送达或退货物流。
+- 本轮未执行 SQL 迁移、RPC 调用、真实发货、订单状态写入或并发测试；没有收费 Supabase 分支可供隔离验证。
+- 上线前必须在隔离 Supabase 环境验证：卖家越权、订单不存在、未付款订单、重复发货、两个卖家并发发货、备货与发货竞争、数据库写入失败回滚、父订单状态聚合及 RPC 权限。
+- Flutter Analyze / Tests / Build 和真机验收仍未执行；GitHub Actions 对本次提交是否启动及结果需另行核实。
+
