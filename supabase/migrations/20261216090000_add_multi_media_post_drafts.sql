@@ -1,3 +1,58 @@
+-- Allow Storage RLS to authorize private thumbnails as well as primary media.
+-- Without these references, a private video's thumbnail can fail signed-URL creation
+-- when its thumbnail object is distinct from the post's primary media object.
+create or replace function private.can_read_post_media(object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    exists (
+      select 1
+      from public.posts p
+      where (
+          p.media_url = object_name
+          or p.thumbnail_url = object_name
+        )
+        and (
+          p.author_id = auth.uid()
+          or p.visibility = 'public'
+          or (
+            p.visibility = 'followers'
+            and exists (
+              select 1 from public.follows f
+              where f.follower_id = auth.uid()
+                and f.following_id = p.author_id
+            )
+          )
+        )
+    )
+    or exists (
+      select 1
+      from public.post_media pm
+      join public.posts p on p.id = pm.post_id
+      where pm.bucket_id = 'post-media'
+        and (
+          pm.object_path = object_name
+          or pm.thumbnail_path = object_name
+        )
+        and (
+          p.author_id = auth.uid()
+          or p.visibility = 'public'
+          or (
+            p.visibility = 'followers'
+            and exists (
+              select 1 from public.follows f
+              where f.follower_id = auth.uid()
+                and f.following_id = p.author_id
+            )
+          )
+        )
+    );
+$$;
+
 -- Enforce the same upload ceiling and MIME allowlist on the Storage service.
 -- Client checks improve UX; this bucket configuration is the server-side boundary.
 update storage.buckets
