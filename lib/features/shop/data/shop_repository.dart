@@ -8,6 +8,7 @@ class ShopProductVariant {
     required this.stockQuantity,
     this.sku,
     this.price,
+    this.isActive = true,
   });
 
   final String id;
@@ -15,6 +16,7 @@ class ShopProductVariant {
   final String? sku;
   final num? price;
   final int stockQuantity;
+  final bool isActive;
 
   factory ShopProductVariant.fromMap(Map<String, dynamic> row) =>
       ShopProductVariant(
@@ -23,6 +25,7 @@ class ShopProductVariant {
         sku: row['sku'] as String?,
         price: row['price'] as num?,
         stockQuantity: row['stock_quantity'] as int? ?? 0,
+        isActive: row['is_active'] as bool? ?? true,
       );
 }
 
@@ -90,10 +93,13 @@ class ShopCartItem {
   final String? variantId, variantTitle, variantSku;
   final num? variantPrice;
   final int? variantStockQuantity;
+  final bool? variantIsActive;
 
   num get unitPrice => variantPrice ?? product.price;
-  bool get variantUnavailable => variantId != null && variantTitle == null;
-  int get stockQuantity => variantUnavailable ? 0 : (variantStockQuantity ?? product.stockQuantity);
+  bool get variantUnavailable =>
+      variantId != null && (variantTitle == null || variantIsActive != true);
+  int get stockQuantity =>
+      variantUnavailable ? 0 : (variantStockQuantity ?? product.stockQuantity);
 
   factory ShopCartItem.fromMap(Map<String, dynamic> row) {
     final variant = row['product_variants'] as Map<String, dynamic>?;
@@ -106,6 +112,7 @@ class ShopCartItem {
       variantSku: variant?['sku'] as String?,
       variantPrice: variant?['price'] as num?,
       variantStockQuantity: variant?['stock_quantity'] as int?,
+      variantIsActive: variant?['is_active'] as bool?,
     );
   }
 }
@@ -182,7 +189,7 @@ class ShopRepository {
     final user = _client.auth.currentUser;
     if (user == null || !AppConfig.supabaseConfigured) return [];
     final rows = await _client.from('cart_items')
-        .select('id,quantity,variant_id,products!inner(id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en)),product_variants(id,title,sku,price,stock_quantity)')
+        .select('id,quantity,variant_id,products!inner(id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en)),product_variants(id,title,sku,price,stock_quantity,is_active)')
         .eq('user_id', user.id)
         .order('updated_at', ascending: false);
     return rows.map((row) => ShopCartItem.fromMap(row)).toList(growable: false);
