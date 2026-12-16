@@ -4,24 +4,13 @@ import '../config/app_config.dart';
 class AuthService {
   AuthService._();
   static final AuthService instance = AuthService._();
-
   bool get isConfigured => AppConfig.supabaseConfigured;
-  User? get currentUser =>
-      isConfigured ? Supabase.instance.client.auth.currentUser : null;
+  User? get currentUser => isConfigured ? Supabase.instance.client.auth.currentUser : null;
   bool get isSignedIn => currentUser != null;
-
-  Stream<User?> get userChanges => isConfigured
-      ? Supabase.instance.client.auth.onAuthStateChange
-          .map((event) => event.session?.user)
-          .distinct()
-      : const Stream<User?>.empty();
 
   Future<void> signInWithPassword(String email, String password) async {
     _requireConfiguration();
-    await Supabase.instance.client.auth.signInWithPassword(
-      email: email,
-      password: password,
-    );
+    await Supabase.instance.client.auth.signInWithPassword(email: email, password: password);
   }
 
   Future<void> signUp(String email, String password) async {
@@ -39,8 +28,6 @@ class AuthService {
   }
 
   void _requireConfiguration() {
-    if (!isConfigured) {
-      throw StateError('Supabase has not been configured.');
-    }
+    if (!isConfigured) throw StateError('Supabase has not been configured.');
   }
 }
