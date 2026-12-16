@@ -176,6 +176,21 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       widget.contentType == 'short_video' || widget.contentType == 'video';
 
   @override
+  void initState() {
+    super.initState();
+    final draft = widget.draft;
+    if (draft != null) {
+      _draftId = draft.id;
+      _titleController.text = draft.title;
+      _bodyController.text = draft.description ?? '';
+      _visibility = draft.visibility;
+      _draftMediaPath = draft.mediaObjectPath;
+      _draftMediaMimeType = draft.mediaMimeType;
+      _draftMediaSizeBytes = draft.mediaSizeBytes;
+    }
+  }
+
+  @override
   void dispose() {
     _titleController.dispose();
     _bodyController.dispose();
@@ -557,6 +572,115 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CreateDraftsScreen extends StatefulWidget {
+  const _CreateDraftsScreen();
+
+  @override
+  State<_CreateDraftsScreen> createState() => _CreateDraftsScreenState();
+}
+
+class _CreateDraftsScreenState extends State<_CreateDraftsScreen> {
+  final _repository = CreateDraftRepository();
+  late Future<List<PostDraft>> _drafts;
+
+  @override
+  void initState() {
+    super.initState();
+    _drafts = _repository.fetchDrafts();
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _drafts = _repository.fetchDrafts());
+    await _drafts;
+  }
+
+  Future<void> _openDraft(PostDraft draft) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => _CreatePostEditor(
+          contentType: draft.contentType,
+          draft: draft,
+        ),
+      ),
+    );
+    if (mounted) await _refresh();
+  }
+
+  Future<void> _deleteDraft(PostDraft draft) async {
+    final strings = AppStrings.of(context);
+    try {
+      await _repository.delete(draft);
+      if (mounted) await _refresh();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(strings.isZh ? '删除草稿失败。' : 'Could not delete draft.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final isZh = strings.isZh;
+    return Scaffold(
+      appBar: AppBar(title: Text(isZh ? '草稿箱' : 'Drafts')),
+      body: FutureBuilder<List<PostDraft>>(
+        future: _drafts,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Text(isZh ? '无法加载草稿，请稍后重试。' : 'Could not load drafts. Try again.'),
+            );
+          }
+          final drafts = snapshot.data ?? const <PostDraft>[];
+          if (drafts.isEmpty) {
+            return Center(child: Text(isZh ? '还没有保存的草稿' : 'No saved drafts yet'));
+          }
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: drafts.length,
+              separatorBuilder: (_, __) => const Divider(height: 1),
+              itemBuilder: (context, index) {
+                final draft = drafts[index];
+                final title = draft.title.trim().isNotEmpty
+                    ? draft.title.trim()
+                    : (draft.description?.trim().isNotEmpty == true
+                        ? draft.description!.trim()
+                        : (isZh ? '未命名草稿' : 'Untitled draft'));
+                final typeLabel = switch (draft.contentType) {
+                  'short_video' => isZh ? '短视频' : 'Short video',
+                  'video' => isZh ? '长视频' : 'Video',
+                  'image_text' => isZh ? '图文' : 'Image & text',
+                  _ => isZh ? '文字动态' : 'Text post',
+                };
+                return ListTile(
+                  leading: Icon(draft.mediaObjectPath == null
+                      ? Icons.edit_note_outlined
+                      : Icons.perm_media_outlined),
+                  title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text('$typeLabel · ${draft.updatedAt.toLocal()}'),
+                  onTap: () => _openDraft(draft),
+                  trailing: IconButton(
+                    tooltip: isZh ? '删除草稿' : 'Delete draft',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _deleteDraft(draft),
+                  ),
+                );
+              },
+            ),
+          );
+        },
       ),
     );
   }
