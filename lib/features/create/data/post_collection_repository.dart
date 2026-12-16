@@ -9,6 +9,8 @@ class CollectionPost {
     required this.contentType,
     required this.visibility,
     this.description,
+    this.mediaUrl,
+    this.thumbnailUrl,
   });
 
   final String id;
@@ -16,6 +18,8 @@ class CollectionPost {
   final String contentType;
   final String visibility;
   final String? description;
+  final String? mediaUrl;
+  final String? thumbnailUrl;
 
   factory CollectionPost.fromMap(Map<String, dynamic> row) => CollectionPost(
         id: row['id'] as String,
@@ -23,6 +27,8 @@ class CollectionPost {
         contentType: row['content_type'] as String? ?? 'text',
         visibility: row['visibility'] as String? ?? 'public',
         description: row['description'] as String?,
+        mediaUrl: row['resolved_media_url'] as String?,
+        thumbnailUrl: row['resolved_thumbnail_url'] as String?,
       );
 }
 
@@ -34,6 +40,8 @@ class PostCollection {
     required this.visibility,
     required this.items,
     this.description,
+    this.coverPostId,
+    this.coverUrl,
   });
 
   final String id;
@@ -41,6 +49,8 @@ class PostCollection {
   final String collectionType;
   final String visibility;
   final String? description;
+  final String? coverPostId;
+  final String? coverUrl;
   final List<CollectionPost> items;
 }
 
@@ -79,6 +89,7 @@ class PostCollectionRepository {
     required String visibility,
     required String collectionType,
     required List<String> itemIds,
+    String? coverPostId,
   }) async {
     final result = await _client.rpc('save_post_collection', params: {
       'p_collection_id': collectionId,
@@ -87,6 +98,7 @@ class PostCollectionRepository {
       'p_visibility': visibility,
       'p_collection_type': collectionType,
       'p_item_ids': itemIds,
+      'p_cover_post_id': coverPostId ?? itemIds.first,
     });
     return result as String;
   }
@@ -100,7 +112,7 @@ class PostCollectionRepository {
         .single();
     final meta = await _client
         .from('post_collections')
-        .select('collection_type')
+        .select('collection_type, cover_post_id')
         .eq('post_id', id)
         .single();
     final links = await _client
@@ -109,25 +121,69 @@ class PostCollectionRepository {
         .eq('collection_id', id)
         .order('sort_order');
     final ids = links.map((row) => row['item_post_id'] as String).toList();
-    final items = ids.isEmpty
-        ? <CollectionPost>[]
+    final rawItems = ids.isEmpty
+        ? <Map<String, dynamic>>[]
         : (await _client
                 .from('posts')
-                .select('id, title, content_type, visibility, description')
+                .select('id, title, content_type, visibility, description, media_url, thumbnail_url')
                 .inFilter('id', ids))
-            .map((row) => CollectionPost.fromMap(row))
+            .map((row) => Map<String, dynamic>.from(row))
             .toList();
+    final mediaRows = ids.isEmpty
+        ? <Map<String, dynamic>>[]
+        : (await _client
+                .from('post_media')
+                .select('post_id, object_path, media_type, sort_order, is_primary')
+                .inFilter('post_id', ids)
+                .order('sort_order'))
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
+    final mediaByPost = <String, List<Map<String, dynamic>>>{};
+    for (final media in mediaRows) {
+      mediaByPost.putIfAbsent(media['post_id'] as String, () => []).add(media);
+    }
+    Future<String?> resolve(String? path) async {
+      if (path == null || path.trim().isEmpty) return null;
+      final uri = Uri.tryParse(path);
+      if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) return path;
+      try {
+        return await _client.storage.from('post-media').createSignedUrl(path, 3600);
+      } catch (_) {
+        return null;
+      }
+    }
+    final items = <CollectionPost>[];
+    for (final row in rawItems) {
+      final id = row['id'] as String;
+      final media = mediaByPost[id] ?? const <Map<String, dynamic>>[];
+      final primary = media.where((item) => item['is_primary'] == true);
+      final path = primary.isNotEmpty
+          ? primary.first['object_path'] as String?
+          : media.isNotEmpty
+              ? media.first['object_path'] as String?
+              : (row['thumbnail_url'] as String? ?? row['media_url'] as String?);
+      final url = await resolve(path);
+      items.add(CollectionPost.fromMap({
+        ...row,
+        'resolved_media_url': url,
+        'resolved_thumbnail_url': url,
+      }));
+    }
     final byId = {for (final item in items) item.id: item};
+    final coverId = meta['cover_post_id'] as String?;
+    final coverUrl = coverId == null ? null : byId[coverId]?.thumbnailUrl;
     return PostCollection(
       id: id,
       title: parent['title'] as String? ?? '',
       description: parent['description'] as String?,
       visibility: parent['visibility'] as String? ?? 'public',
       collectionType: meta['collection_type'] as String,
+      coverPostId: coverId,
+      coverUrl: coverUrl,
       items: [
         for (final itemId in ids)
           if (byId[itemId] != null) byId[itemId]!,
       ],
     );
   }
-}
+
