@@ -140,9 +140,9 @@ begin
     raise exception 'COLLECTION_ITEM_COUNT_INVALID';
   end if;
 
-  select count(distinct x), count(*)
+  select count(distinct item_id), count(*)
     into v_count, v_valid_count
-  from unnest(p_item_ids) as x;
+  from unnest(p_item_ids) as items(item_id);
   if v_count <> cardinality(p_item_ids) then
     raise exception 'DUPLICATE_COLLECTION_ITEMS';
   end if;
