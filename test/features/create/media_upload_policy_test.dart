@@ -3,6 +3,10 @@ import 'package:likedo/features/create/data/media_upload_policy.dart';
 
 void main() {
   group('MediaUploadPolicy', () {
+    test('keeps the client upload cap below the documented 50 MB ceiling', () {
+      expect(MediaUploadPolicy.maxFileSizeBytes, 45 * 1024 * 1024);
+    });
+
     test('accepts supported image extensions and matching MIME types', () {
       expect(
         MediaUploadPolicy.mimeTypeFor(
