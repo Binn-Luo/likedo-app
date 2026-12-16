@@ -1,3 +1,20 @@
+class PostEngagementCounts {
+  const PostEngagementCounts({
+    required this.likeCount,
+    required this.commentCount,
+  });
+
+  final int likeCount;
+  final int commentCount;
+
+  factory PostEngagementCounts.fromMap(Map<String, dynamic> map) {
+    return PostEngagementCounts(
+      likeCount: (map['like_count'] as num?)?.toInt() ?? 0,
+      commentCount: (map['comment_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class FeedPost {
   const FeedPost({
     required this.id,
