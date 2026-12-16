@@ -673,6 +673,7 @@ class _FeedPostCard extends StatelessWidget {
     final isTextOnly = post.contentType == 'text';
     final isVideo = post.contentType == 'video' ||
         post.contentType == 'short_video';
+    final isLive = post.contentType == 'live';
     final previewUrl = isVideo ? post.thumbnailUrl : post.mediaUrl;
     final hasMedia = previewUrl != null && previewUrl.isNotEmpty;
 
@@ -801,11 +802,36 @@ class _FeedPostCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
+                            if (isLive)
+                              Positioned(
+                                left: 10,
+                                top: 10,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: Colors.red.shade700,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    child: Text(
+                                      AppStrings.of(context).isZh ? '直播' : 'LIVE',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                 ),
               ),
-            ] else if (isVideo) ...[
+            ] else if (isVideo || isLive) ...[
               const SizedBox(height: 12),
               AspectRatio(
                 aspectRatio: 16 / 9,
@@ -814,8 +840,29 @@ class _FeedPostCard extends StatelessWidget {
                     color: theme.colorScheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Center(
-                    child: Icon(Icons.play_circle_outline, size: 44),
+                  child: Center(
+                    child: isLive
+                        ? DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.red.shade700,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              child: Text(
+                                AppStrings.of(context).isZh ? '直播' : 'LIVE',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          )
+                        : const Icon(Icons.play_circle_outline, size: 44),
                   ),
                 ),
               ),
