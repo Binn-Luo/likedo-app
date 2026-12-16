@@ -765,3 +765,11 @@
 - 已在 `seller-orders` Edge Function 增加服务端二次检查：该卖家 shipment 已为 shipped / delivered 时，拒绝重复发货并返回 HTTP 409（`SHIPMENT_ALREADY_DISPATCHED`）。该候选函数未部署到生产。
 - 修改提交：`f2122093ddeb4b70e625d58a65d595dc1db28e23`（卖家订单 UI）、`0915cbd28157110250f4d35692c018b516606b97`（Edge Function）。
 - 说明：当前服务端检查可阻止常规重复点击/重试；并发请求的最终原子性仍需数据库事务/RPC 进一步保障。未执行真实发货、生产数据库写入或 Edge Function 部署。Flutter 分析、测试和设备验收仍未运行。
+
+
+## 买家订单售后入口完整性修复（2026-12-16）
+- 复核买家订单页发现：订单卡片只展示前三件商品，其余商品仅显示“另有 N 件商品”，但售后申请按钮只附着在已展示的商品行上，导致同一订单中第 4 件及之后的商品无法从订单页发起售后。
+- 已调整为展示订单中的全部商品行，并为每件商品显示对应售后申请入口；移除原先容易造成误解的“另有 N 件商品”摘要。
+- 修改文件：`lib/features/shop/presentation/orders_screen.dart`。
+- 提交：`3c0cf71c5d7f394f45ca6686fe0f634c8f797639`。
+- 仅修改候选分支 UI；未触发真实售后申请、退款或生产数据写入。Flutter Analyze / Tests / 设备验收尚未运行。
