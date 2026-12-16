@@ -159,16 +159,17 @@ class PostCollectionRepository {
       final id = row['id'] as String;
       final media = mediaByPost[id] ?? const <Map<String, dynamic>>[];
       final primary = media.where((item) => item['is_primary'] == true);
-      final path = primary.isNotEmpty
-          ? primary.first['object_path'] as String?
-          : media.isNotEmpty
-              ? media.first['object_path'] as String?
-              : (row['thumbnail_url'] as String? ?? row['media_url'] as String?);
-      final url = await resolve(path);
+      final primaryMedia = primary.isNotEmpty ? primary.first : (media.isNotEmpty ? media.first : null);
+      final mediaPath = primaryMedia?['object_path'] as String? ?? row['media_url'] as String?;
+      final isVideo = row['content_type'] == 'video' || row['content_type'] == 'short_video';
+      final thumbnailPath = row['thumbnail_url'] as String? ??
+          (isVideo ? null : primaryMedia?['object_path'] as String? ?? row['media_url'] as String?);
+      final url = await resolve(mediaPath);
+      final thumbnailUrl = await resolve(thumbnailPath);
       items.add(CollectionPost.fromMap({
         ...row,
         'resolved_media_url': url,
-        'resolved_thumbnail_url': url,
+        'resolved_thumbnail_url': thumbnailUrl,
       }));
     }
     final byId = {for (final item in items) item.id: item};
