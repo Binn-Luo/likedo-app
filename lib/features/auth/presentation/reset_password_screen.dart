@@ -29,18 +29,14 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
     try {
       await AuthService.instance.updatePassword(_password.text);
       if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      final successMessage = AppStrings.of(context).isZh
+          ? '密码已更新，请使用新密码登录。'
+          : 'Password updated. Use your new password next time you log in.';
       AuthService.instance.completePasswordRecovery();
-      context.go('/home');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppStrings.of(context).isZh
-                ? '密码已更新，请使用新密码登录。'
-                : 'Password updated. Use your new password next time you log in.',
-          ),
-        ),
-      );
-    } catch (error) {
+      messenger.showSnackBar(SnackBar(content: Text(successMessage)));
+      if (mounted) context.go('/home');
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         _error = AppStrings.of(context).isZh
