@@ -100,6 +100,24 @@ class FeedRepository {
     return posts.isEmpty ? null : posts.first;
   }
 
+  /// Reads counters maintained by database triggers. UI must not treat a
+  /// client-side increment as the authoritative count.
+  Future<PostEngagementCounts?> fetchPostCounts(String postId) async {
+    if (!AppConfig.supabaseConfigured) return null;
+    try {
+      final row = await Supabase.instance.client
+          .from('posts')
+          .select('like_count, comment_count')
+          .eq('id', postId)
+          .maybeSingle();
+      if (row == null) return null;
+      return PostEngagementCounts.fromMap(Map<String, dynamic>.from(row));
+    } catch (_) {
+      // A successful action should not fail because this refresh is unavailable.
+      return null;
+    }
+  }
+
   Future<bool> hasFollowed(String authorId) async {
     final client = _requireClient();
     final user = _requireUser(client);
