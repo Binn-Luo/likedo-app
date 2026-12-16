@@ -453,15 +453,28 @@ class _PostCommentsSheetState extends State<_PostCommentsSheet> {
   List<ShortsComment> _comments = [];
   bool _loading = true;
   bool _sending = false;
+  String? _activeUserId;
 
   @override
   void initState() {
     super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_authChanged);
     _load();
+  }
+
+  void _authChanged() {
+    if (!mounted) return;
+    final currentUserId = AuthService.instance.currentUser?.id;
+    if (currentUserId == _activeUserId) return;
+    // Close the comment sheet rather than leave comments from the previous
+    // account visible over a newly authenticated session.
+    Navigator.of(context).pop(false);
   }
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_authChanged);
     _text.dispose();
     super.dispose();
   }
