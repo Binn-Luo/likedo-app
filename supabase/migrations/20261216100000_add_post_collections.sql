@@ -212,4 +212,4 @@ end;
 $$;
 
 revoke all on function public.save_post_collection(uuid, text, text, text, text, uuid[], uuid) from public, anon;
-grant execute on function public.save_post_collection(uuid, text, text, text, text, uuid[]) to authenticated;
+grant execute on function public.save_post_collection(uuid, text, text, text, text, uuid[], uuid) to authenticated;
