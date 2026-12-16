@@ -130,10 +130,10 @@ begin
   if coalesce(length(trim(p_title)), 0) = 0 or length(trim(p_title)) > 80 then
     raise exception 'INVALID_COLLECTION_TITLE';
   end if;
-  if p_visibility not in ('public', 'followers', 'private') then
+  if p_visibility is null or p_visibility not in ('public', 'followers', 'private') then
     raise exception 'INVALID_VISIBILITY';
   end if;
-  if p_collection_type not in ('works', 'videos') then
+  if p_collection_type is null or p_collection_type not in ('works', 'videos') then
     raise exception 'INVALID_COLLECTION_TYPE';
   end if;
   if p_item_ids is null or cardinality(p_item_ids) < 1 or cardinality(p_item_ids) > 50 then
