@@ -1,3 +1,28 @@
+-- Enforce the same upload ceiling and MIME allowlist on the Storage service.
+-- Client checks improve UX; this bucket configuration is the server-side boundary.
+update storage.buckets
+set file_size_limit = 47185920,
+    allowed_mime_types = array[
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/heic',
+      'video/mp4',
+      'video/quicktime',
+      'video/x-m4v',
+      'video/webm',
+      'video/x-matroska'
+    ]::text[]
+where id = 'post-media';
+
+do $$
+begin
+  if not exists (select 1 from storage.buckets where id = 'post-media') then
+    raise exception 'POST_MEDIA_BUCKET_MISSING';
+  end if;
+end;
+$$;
+
 create table if not exists public.post_draft_media (
   id uuid primary key default gen_random_uuid(),
   draft_id uuid not null references public.post_drafts(id) on delete cascade,
