@@ -240,7 +240,7 @@ class _VideoCollectionPlayerState extends State<_VideoCollectionPlayer>
 
   Future<void> _next() async {
     if (_index >= widget.items.length - 1) return;
-    setState(() => _index++);
+    setState(() { _index++; _userPaused = false; });
     await _loadCurrent();
   }
 
