@@ -347,8 +347,54 @@ class FeedRepository {
       mediaByPost.putIfAbsent(postId, () => []).add(media);
     }
 
+    // Resolve a creator collection's selected cover from its member post.
+    final collectionIds = rows
+        .where((row) => row['content_type'] == 'collection')
+        .map((row) => row['id'] as String)
+        .toList(growable: false);
+    final collectionCoverUrls = <String, String>{};
+    if (collectionIds.isNotEmpty) {
+      final coverRows = await client
+          .from('post_collections')
+          .select('post_id, cover_post_id')
+          .inFilter('post_id', collectionIds);
+      final coverIds = coverRows
+          .map((row) => row['cover_post_id'] as String?)
+          .whereType<String>()
+          .toSet()
+          .toList(growable: false);
+      if (coverIds.isNotEmpty) {
+        final coverPosts = await client
+            .from('posts')
+            .select(_postColumns)
+            .inFilter('id', coverIds);
+        final resolvedCovers = await _resolvePostsMedia(
+          client,
+          coverPosts.map((row) => Map<String, dynamic>.from(row)).toList(),
+        );
+        final urlByCoverId = {
+          for (final post in resolvedCovers)
+            post.id: post.mediaUrl,
+        };
+        for (final cover in coverRows) {
+          final postId = cover['post_id'] as String;
+          final coverId = cover['cover_post_id'] as String?;
+          final url = coverId == null ? null : urlByCoverId[coverId];
+          if (url != null) collectionCoverUrls[postId] = url;
+        }
+      }
+    }
+
     return Future.wait(rows.map((row) async {
       final postId = row['id'] as String;
+      final collectionCoverUrl = collectionCoverUrls[postId];
+      if (collectionCoverUrl != null) {
+        return FeedPost.fromMap(
+          row,
+          resolvedMediaUrl: collectionCoverUrl,
+          resolvedMediaUrls: [collectionCoverUrl],
+        );
+      }
       final attached = mediaByPost[postId] ?? const <Map<String, dynamic>>[];
       final validMedia = attached.where((media) {
         final path = media['object_path'] as String?;
