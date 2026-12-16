@@ -231,7 +231,7 @@ class _MyWorksSectionState extends State<_MyWorksSection> {
 }
 
 class _ProfilePostsTab extends StatefulWidget {
-  const _ProfilePostsTab({required this.category, required this.signedIn});
+  const _ProfilePostsTab({super.key, required this.category, required this.signedIn});
   final ProfilePostCategory category;
   final bool signedIn;
   @override
