@@ -75,7 +75,16 @@ class _SellerVariantsScreenState extends State<SellerVariantsScreen> {
           _field(title, zh ? '规格名称（如：红色 / XL）' : 'Variant title (e.g. Red / XL)', required: true),
           _field(sku, 'SKU'),
           _field(price, zh ? '规格价格（留空则使用商品价格）' : 'Variant price (blank uses product price)', keyboard: const TextInputType.numberWithOptions(decimal: true)),
-          _field(stock, zh ? '规格库存' : 'Variant stock', required: true, keyboard: TextInputType.number),
+          _field(stock, zh ? '可售库存（不含已预留订单）' : 'Available stock (excluding reservations)', required: true, keyboard: TextInputType.number),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              zh
+                  ? '创建待付款订单时会从此规格库存中预留数量；订单取消或预留超时后，系统会返还数量。这里填写的是当前可售数量。'
+                  : 'Pending checkout orders reserve units from this SKU. Cancelled or expired reservations are returned automatically. Enter the currently available quantity.',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+          ),
           SwitchListTile(contentPadding: EdgeInsets.zero, value: active, onChanged: (v) => setDialog(() => active = v), title: Text(zh ? '规格可售' : 'Available for sale')),
         ]))),
         actions: [
