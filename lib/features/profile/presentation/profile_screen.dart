@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/profile_repository.dart';
 
@@ -34,7 +35,18 @@ class _ProfileBodyState extends State<_ProfileBody> {
   @override
   void initState() {
     super.initState();
+    TabRefreshController.listenable(4).addListener(_handleTabReselected);
     _refresh();
+  }
+
+  @override
+  void dispose() {
+    TabRefreshController.listenable(4).removeListener(_handleTabReselected);
+    super.dispose();
+  }
+
+  void _handleTabReselected() {
+    if (mounted) setState(_refresh);
   }
 
   void _refresh() {
