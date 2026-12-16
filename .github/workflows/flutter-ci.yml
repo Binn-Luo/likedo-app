@@ -32,14 +32,24 @@ jobs:
           channel: stable
           cache: true
       - name: Install dependencies
-        run: flutter pub get
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter pub get 2>&1 | tee flutter-pub-get.log
       - name: Analyze
-        run: flutter analyze --no-fatal-infos
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos 2>&1 | tee flutter-analyze.log
       - name: Run tests with coverage
-        run: flutter test --coverage
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter test --coverage 2>&1 | tee flutter-test.log
       - name: Preinstall Android NDK with download retries
         shell: bash
         run: |
+          exec > >(tee -a android-ndk-install.log) 2>&1
           set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
@@ -64,16 +74,32 @@ jobs:
           echo "Android NDK installation failed after three attempts."
           exit 1
       - name: Build Android debug APK
-        run: >-
-          flutter build apk --debug
-          --dart-define=SUPABASE_URL="$SUPABASE_URL"
-          --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build apk --debug \\
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \\
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" 2>&1 | tee android-build.log
       - name: Archive Android debug APK
         uses: actions/upload-artifact@v4
         with:
           name: likedo-android-debug-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Archive Flutter diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: likedo-flutter-diagnostics-${{ github.sha }}
+          path: |
+            flutter-pub-get.log
+            flutter-analyze.log
+            flutter-test.log
+            android-ndk-install.log
+            android-build.log
+          if-no-files-found: warn
           retention-days: 14
 
   ios-build:
