@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/post_collection_repository.dart';
 
@@ -25,29 +26,55 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
   bool _initialLoad = true;
   bool _saving = false;
   String? _error;
+  String? _activeUserId;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
     super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_handleAuthChanged);
+    _load();
+  }
+
+  void _handleAuthChanged() {
+    if (!mounted) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == _activeUserId) return;
+    _activeUserId = userId;
+    _loadGeneration++;
+    _title.clear();
+    _description.clear();
+    _selected.clear();
+    _available = [];
+    _coverPostId = null;
+    _initialLoad = true;
+    _type = 'works';
+    _visibility = 'public';
     _load();
   }
 
   @override
   void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    _loadGeneration++;
     _title.dispose();
     _description.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
+    final userId = AuthService.instance.currentUser?.id;
     setState(() { _loading = true; _error = null; });
     try {
       final existing = widget.collectionId == null || !_initialLoad
           ? null
           : await _repository.fetch(widget.collectionId!);
+      if (!mounted || generation != _loadGeneration || userId != AuthService.instance.currentUser?.id) return;
       final loadType = existing?.collectionType ?? _type;
       final rows = await _repository.fetchEligiblePosts(loadType);
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration || userId != AuthService.instance.currentUser?.id) return;
       setState(() {
         _available = rows;
         if (existing != null) {
@@ -69,7 +96,9 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
         _initialLoad = false;
       });
     } catch (_) {
-      if (mounted) setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '作品加载失败，请重试。' : 'Could not load your posts.'; });
+      if (mounted && generation == _loadGeneration && userId == AuthService.instance.currentUser?.id) {
+        setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '作品加载失败，请重试。' : 'Could not load your posts.'; });
+      }
     }
   }
 
@@ -80,6 +109,8 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
   }
 
   Future<void> _save() async {
+    final initiatingUserId = AuthService.instance.currentUser?.id;
+    if (initiatingUserId == null) return;
     final s = AppStrings.of(context);
     if (_title.text.trim().isEmpty) {
       setState(() => _error = s.isZh ? '请填写合集名称。' : 'Enter a collection title.');
@@ -115,7 +146,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
         collectionId: widget.collectionId,
         coverPostId: _coverPostId ?? _selected.first,
       );
-      if (mounted) Navigator.of(context).pop(id);
+      if (mounted && initiatingUserId == AuthService.instance.currentUser?.id) Navigator.of(context).pop(id);
     } catch (_) {
       if (mounted) setState(() => _error = s.isZh ? '合集保存失败，请检查作品状态后重试。' : 'Could not save the collection. Check the selected posts and try again.');
     } finally {
