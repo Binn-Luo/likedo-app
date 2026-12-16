@@ -818,3 +818,13 @@
 - **迁移历史仍有来源差异**：生产已有库存预留字段、物流表与 SKU 字段，但候选库存预留迁移 20261214010100 未出现在生产迁移历史；候选 SKU 必选迁移 20261216070000 亦未记录。不能推断具体是手工 SQL 或其他迁移路径造成，也不能直接补写迁移记录或重放迁移。
 - 当前建议：暂停真实商品结算 / 支付开放；先核实生产迁移来源并形成经过审查的数据库修复方案，再在隔离环境验证 SKU 必选与报价流程，确认各目标市场税务 / 运费配置后才进入支付沙盒联调。不得直接在生产重放候选迁移。
 - 本轮为只读检查；没有生产数据库写入、库存改动、订单创建、支付 / 退款、Edge Function 部署或 PR 合并。Flutter Analyze / Tests / 构建与设备验收仍未完成。
+
+### 2026-12-16：生产商城 Schema Diff 第二轮核验
+
+- 对第一轮结果进一步复核了生产 RPC 的执行 ACL：`checkout_create_orders`、`customer_cancel_checkout_order`、`release_expired_checkout_reservations`、`customer_request_refund`、`create_order_return_request` 均仅授予 `service_role` 执行，`PUBLIC`、`anon`、`authenticated` 均无直接执行权限。相关 SECURITY DEFINER 函数因此仍须经 JWT 验证的 Edge Function / 可信服务端调用，不应开放为客户端 RPC。
+- 再次直接检查生产 `checkout_create_orders` 函数定义：当前定义不含 `VARIANT_REQUIRED` 分支；无 `variant_id` 时仍会直接走产品基础库存扣减分支。候选迁移 `20261216070000_require_sku_for_variant_products.sql` 则增加了“商品存在任意 SKU 时必须指定有效 SKU”的保护，但该迁移版本不在生产 migration history。**生产 SKU 必选规则仍未生效，真实结算必须继续阻断。**
+- 直接检查生产 public schema，候选报价迁移涉及的 `commerce_currency_metadata`、`commerce_tax_rules`、`commerce_shipping_rates`、`commerce_product_tax_categories`、`order_pricing_quotes` 五张表均不存在；`finalize_order_pricing` 函数也不存在。候选迁移 `20261214020300_order_pricing_engine.sql` 未出现在生产迁移历史。生产订单目前仍处于 `estimate_only`，税费 / 运费报价不可视为已上线。
+- 生产当前 products authenticated SELECT policy 仍是“在售商品或卖家自己的商品”；候选迁移 `20261216110000_allow_cart_owners_to_read_unavailable_products.sql` 尚未进入生产 migration history。购物车下架商品可见性修复目前仅在候选分支，生产买家可能仍遇到关联商品因 RLS 隐藏而导致购物车行不显示的问题。
+- 生产迁移历史存在 2026-12-13 至 12-16 的已登记记录，但未登记候选版本 `20261214010100`、`20261214020300`、`20261216070000`、`20261216110000`。库存预留字段、物流表等结构又确实已存在；这属于迁移追踪与实际 schema 的来源差异，不能据此推断是手工 SQL，也不能补写历史或重放迁移。
+- 当前保护结论：不开放真实支付 / 订单结算；先由隔离环境验证候选迁移，再形成生产 schema diff 与可回滚变更计划。不得直接对生产执行候选迁移。
+- 本轮所有数据库查询均为只读；未写入订单、库存、支付或退款数据，未部署 Edge Function，未修改生产 RLS。PR #24 仍 Draft、未合并，GitHub 当前报告 mergeable=false；Flutter Analyze / Tests / 构建与设备验收仍未完成。
