@@ -289,9 +289,23 @@ class _ProfilePostsTab extends StatefulWidget {
 }
 
 class _ProfilePostsTabState extends State<_ProfilePostsTab> {
-  late final Future<List<Map<String, dynamic>>> _future = widget.signedIn
-      ? ProfileRepository().fetchPosts(widget.category)
-      : Future.value([]);
+  late Future<List<Map<String, dynamic>>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _loadPosts();
+  }
+
+  Future<List<Map<String, dynamic>>> _loadPosts() {
+    return widget.signedIn
+        ? ProfileRepository().fetchPosts(widget.category)
+        : Future.value([]);
+  }
+
+  void _retry() {
+    setState(() => _future = _loadPosts());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -301,7 +315,21 @@ class _ProfilePostsTabState extends State<_ProfilePostsTab> {
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-        if (snapshot.hasError) return Center(child: Text(zh ? '内容加载失败' : 'Could not load content'));
+        if (snapshot.hasError) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(zh ? '内容加载失败' : 'Could not load content'),
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: _retry,
+                  child: Text(zh ? '重试' : 'Retry'),
+                ),
+              ],
+            ),
+          );
+        }
         final rows = snapshot.data ?? [];
         if (rows.isEmpty) return Center(child: Text(zh ? '暂无内容' : 'Nothing here yet'));
         return GridView.builder(
