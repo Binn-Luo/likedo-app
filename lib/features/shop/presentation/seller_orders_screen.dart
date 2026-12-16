@@ -196,7 +196,16 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(zh ? '卖家订单' : 'Seller orders')),
+      appBar: AppBar(
+        title: Text(zh ? '卖家订单' : 'Seller orders'),
+        actions: [
+          IconButton(
+            tooltip: zh ? '售后处理' : 'After-sales',
+            onPressed: () => context.push('/shop/seller/after-sales'),
+            icon: const Icon(Icons.support_agent_outlined),
+          ),
+        ],
+      ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _future,
         builder: (context, snapshot) {
