@@ -11,8 +11,29 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 
-class CreateScreen extends StatelessWidget {
+class CreateScreen extends StatefulWidget {
   const CreateScreen({super.key});
+
+  @override
+  State<CreateScreen> createState() => _CreateScreenState();
+}
+
+class _CreateScreenState extends State<CreateScreen> {
+  @override
+  void initState() {
+    super.initState();
+    TabRefreshController.listenable(2).addListener(_handleTabReselected);
+  }
+
+  @override
+  void dispose() {
+    TabRefreshController.listenable(2).removeListener(_handleTabReselected);
+    super.dispose();
+  }
+
+  void _handleTabReselected() {
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
