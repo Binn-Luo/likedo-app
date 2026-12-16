@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
+import 'media_upload_policy.dart';
 
 class PostDraftMedia {
   const PostDraftMedia({
@@ -162,21 +163,35 @@ class CreateDraftRepository {
           });
         }
       } else if (media != null) {
+        final detectedMime = MediaUploadPolicy.mimeTypeFor(
+          fileName: media.name,
+          declaredMimeType: mimeType,
+          isVideo: contentType == 'short_video' || contentType == 'video',
+        );
+        if (detectedMime == null) {
+          throw StateError('Unsupported media format for this post type.');
+        }
         final extension = media.name.contains('.')
             ? media.name.split('.').last.toLowerCase()
-            : 'bin';
+            : '';
         final path = '$userId/${const Uuid().v4()}.$extension';
-        final size = mediaSizeBytes ?? await File(media.path).length();
+        final actualSize = await File(media.path).length();
+        final size = mediaSizeBytes ?? actualSize;
+        if (actualSize <= 0 ||
+            actualSize > MediaUploadPolicy.maxFileSizeBytes ||
+            size != actualSize) {
+          throw StateError('Selected media is empty, exceeds 45 MB, or has inconsistent size metadata.');
+        }
         await _client.storage.from('post-media').upload(
               path,
               File(media.path),
-              fileOptions: FileOptions(contentType: mimeType, upsert: false),
+              fileOptions: FileOptions(contentType: detectedMime, upsert: false),
             );
         uploadedPaths.add(path);
         newMedia.add({
           'object_path': path,
-          'mime_type': mimeType,
-          'file_size_bytes': size,
+          'mime_type': detectedMime,
+          'file_size_bytes': actualSize,
           'sort_order': 0,
           'is_primary': true,
         });
