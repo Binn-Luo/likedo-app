@@ -42,6 +42,7 @@ class PostCollection {
     this.description,
     this.coverPostId,
     this.coverUrl,
+    required this.ownerId,
   });
 
   final String id;
@@ -51,6 +52,7 @@ class PostCollection {
   final String? description;
   final String? coverPostId;
   final String? coverUrl;
+  final String ownerId;
   final List<CollectionPost> items;
 }
 
@@ -79,7 +81,7 @@ class PostCollectionRepository {
       return const {'video', 'short_video', 'image_text', 'text', 'live', 'product'}
           .contains(contentType);
     });
-    return eligible.map((row) => CollectionPost.fromMap(row)).toList(growable: false);
+    return eligible.map((row) => CollectionPost.fromMap(row)).toList(growable: true);
   }
 
   Future<String> save({
@@ -106,7 +108,7 @@ class PostCollectionRepository {
   Future<PostCollection> fetch(String id) async {
     final parent = await _client
         .from('posts')
-        .select('id, title, description, visibility')
+        .select('id, author_id, title, description, visibility')
         .eq('id', id)
         .eq('content_type', 'collection')
         .single();
@@ -180,6 +182,7 @@ class PostCollectionRepository {
       collectionType: meta['collection_type'] as String,
       coverPostId: coverId,
       coverUrl: coverUrl,
+      ownerId: parent['author_id'] as String,
       items: [
         for (final itemId in ids)
           if (byId[itemId] != null) byId[itemId]!,
