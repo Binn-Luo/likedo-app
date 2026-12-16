@@ -84,14 +84,7 @@ class FeedRepository {
             .order('id', ascending: false);
     final rows = await orderedQuery.range(offset, offset + _pageSize - 1);
 
-    return Future.wait(rows.map((row) async {
-      final path = (row['thumbnail_url'] as String?)?.trim().isNotEmpty == true
-          ? row['thumbnail_url'] as String
-          : row['media_url'] as String?;
-
-      final mediaUrl = await _resolveMediaUrl(client, path);
-      return FeedPost.fromMap(row, resolvedMediaUrl: mediaUrl);
-    }));
+    return _resolvePostsMedia(client, rows);
   }
 
   Future<bool> hasFollowed(String authorId) async {
@@ -150,13 +143,7 @@ class FeedRepository {
         .order('id', ascending: false)
         .range(offset, offset + _pageSize - 1);
 
-    return Future.wait(rows.map((row) async {
-      final mediaUrl = await _resolveMediaUrl(
-        client,
-        row['media_url'] as String?,
-      );
-      return FeedPost.fromMap(row, resolvedMediaUrl: mediaUrl);
-    }));
+    return _resolvePostsMedia(client, rows);
   }
 
   Future<List<FeedPost>> searchPublicPosts(
@@ -207,15 +194,8 @@ class FeedRepository {
         if (dateOrder != 0) return dateOrder;
         return (b['id'] as String).compareTo(a['id'] as String);
       });
-    final selected = rows.take(limit);
-    return Future.wait(selected.map((row) async {
-      final thumbnail = row['thumbnail_url'] as String?;
-      final path = thumbnail?.trim().isNotEmpty == true
-          ? thumbnail
-          : row['media_url'] as String?;
-      final mediaUrl = await _resolveMediaUrl(client, path);
-      return FeedPost.fromMap(row, resolvedMediaUrl: mediaUrl);
-    }));
+    final selected = rows.take(limit).toList(growable: false);
+    return _resolvePostsMedia(client, selected);
   }
 
   Future<bool> hasLiked(String postId) async {
@@ -345,6 +325,70 @@ class FeedRepository {
       throw StateError('Sign in is required for this action.');
     }
     return user;
+  }
+
+  Future<List<FeedPost>> _resolvePostsMedia(
+    SupabaseClient client,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    if (rows.isEmpty) return [];
+
+    final postIds = rows.map((row) => row['id'] as String).toList();
+    final mediaRows = await client
+        .from('post_media')
+        .select('post_id, object_path, media_type, sort_order, is_primary')
+        .inFilter('post_id', postIds)
+        .order('sort_order', ascending: true)
+        .order('id', ascending: true);
+
+    final mediaByPost = <String, List<Map<String, dynamic>>>{};
+    for (final media in mediaRows) {
+      final postId = media['post_id'] as String;
+      mediaByPost.putIfAbsent(postId, () => []).add(media);
+    }
+
+    return Future.wait(rows.map((row) async {
+      final postId = row['id'] as String;
+      final attached = mediaByPost[postId] ?? const <Map<String, dynamic>>[];
+      final paths = attached
+          .map((media) => media['object_path'] as String?)
+          .whereType<String>()
+          .where((path) => path.trim().isNotEmpty)
+          .toList(growable: false);
+
+      final fallbackPath =
+          (row['thumbnail_url'] as String?)?.trim().isNotEmpty == true
+              ? row['thumbnail_url'] as String
+              : row['media_url'] as String?;
+
+      final mediaUrls = <String>[];
+      for (final path in paths) {
+        final url = await _resolveMediaUrl(client, path);
+        if (url != null) mediaUrls.add(url);
+      }
+
+      if (mediaUrls.isEmpty) {
+        final fallback = await _resolveMediaUrl(client, fallbackPath);
+        if (fallback != null) mediaUrls.add(fallback);
+      }
+
+      final primaryIndex = attached.indexWhere(
+        (media) => media['is_primary'] == true,
+      );
+      final primaryPath = primaryIndex >= 0 &&
+              primaryIndex < paths.length
+          ? paths[primaryIndex]
+          : null;
+      final primaryUrl = primaryPath == null
+          ? null
+          : await _resolveMediaUrl(client, primaryPath);
+
+      return FeedPost.fromMap(
+        row,
+        resolvedMediaUrl: primaryUrl ?? (mediaUrls.isEmpty ? null : mediaUrls.first),
+        resolvedMediaUrls: mediaUrls,
+      );
+    }));
   }
 
   Future<String?> _resolveMediaUrl(
