@@ -86,6 +86,30 @@ class _ProfileBodyState extends State<_ProfileBody> {
         FutureBuilder<Map<String, dynamic>?>(
           future: _profile,
           builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      zh ? '个人资料加载失败' : 'Could not load profile',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(_refresh),
+                    child: Text(zh ? '重试' : 'Retry'),
+                  ),
+                ],
+              );
+            }
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
             final profile = snapshot.data ?? <String, dynamic>{};
             final displayName = (profile['display_name'] as String?)?.trim();
             final username = profile['username'] as String? ?? '';
@@ -116,6 +140,32 @@ class _ProfileBodyState extends State<_ProfileBody> {
         FutureBuilder<Map<String, dynamic>>(
           future: _stats,
           builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Text(
+                      zh ? '社交数据加载失败' : 'Could not load social stats',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(_refresh),
+                    child: Text(zh ? '重试' : 'Retry'),
+                  ),
+                ],
+              );
+            }
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(12),
+                  child: CircularProgressIndicator(),
+                ),
+              );
+            }
             final data = snapshot.data ?? {'likes': 0, 'following': 0, 'followers': 0, 'mutual': 0};
             final items = [
               (zh ? '获赞' : 'Likes', data['likes'] ?? 0),
