@@ -105,6 +105,14 @@ final appRouter = GoRouter(
       pageBuilder: (context, state) => _cupertinoPage(state, const CreateCollectionScreen()),
     ),
     GoRoute(
+      path: '/collections/:collectionId/edit',
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) => _cupertinoPage(
+        state,
+        CreateCollectionScreen(collectionId: state.pathParameters['collectionId']!),
+      ),
+    ),
+    GoRoute(
       path: '/collections/:collectionId',
       parentNavigatorKey: _rootNavigatorKey,
       pageBuilder: (context, state) => _cupertinoPage(
