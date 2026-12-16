@@ -142,8 +142,14 @@ Deno.serve(async (req: Request) => {
       return json({ error: "SHIPMENT_UPDATE_FAILED" }, 500);
     }
     if (order.order_status === "paid") {
-      await admin.from("orders").update({ order_status: "processing", updated_at: new Date().toISOString() })
-        .eq("id", orderId).eq("order_status", "paid");
+      const { error: orderUpdateError } = await admin.from("orders")
+        .update({ order_status: "processing", updated_at: new Date().toISOString() })
+        .eq("id", orderId)
+        .eq("order_status", "paid");
+      if (orderUpdateError) {
+        console.error("Order processing status update failed:", orderUpdateError.message);
+        return json({ error: "ORDER_STATUS_UPDATE_FAILED" }, 500);
+      }
     }
     return json({ updated: true, shipment_status: "preparing" });
   }
@@ -183,8 +189,14 @@ Deno.serve(async (req: Request) => {
     const allSellersShipped = [...new Set((sellers ?? []).map((row) => row.seller_id))]
       .every((id) => ["shipped", "delivered"].includes(shipmentStates.get(id) ?? ""));
     if (allSellersShipped) {
-      await admin.from("orders").update({ order_status: "shipped", updated_at: new Date().toISOString() })
-        .eq("id", orderId).in("order_status", ["paid", "processing"]);
+      const { error: orderUpdateError } = await admin.from("orders")
+        .update({ order_status: "shipped", updated_at: new Date().toISOString() })
+        .eq("id", orderId)
+        .in("order_status", ["paid", "processing"]);
+      if (orderUpdateError) {
+        console.error("Order shipped status update failed:", orderUpdateError.message);
+        return json({ error: "ORDER_STATUS_UPDATE_FAILED" }, 500);
+      }
     }
     return json({ updated: true, shipment_status: "shipped", order_fully_shipped: allSellersShipped });
   }
