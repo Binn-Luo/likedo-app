@@ -33,7 +33,25 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   Widget build(BuildContext context) {
     final zh = AppStrings.of(context).isZh;
     return Scaffold(
-      appBar: AppBar(title: Text(zh ? '合集' : 'Collection')),
+      appBar: AppBar(
+        title: Text(zh ? '合集' : 'Collection'),
+        actions: [
+          FutureBuilder<PostCollection>(
+            future: _future,
+            builder: (context, snapshot) {
+              final userId = AuthService.instance.currentUser?.id;
+              if (!snapshot.hasData || userId != snapshot.data!.ownerId) {
+                return const SizedBox.shrink();
+              }
+              return IconButton(
+                tooltip: zh ? '编辑合集' : 'Edit collection',
+                onPressed: _edit,
+                icon: const Icon(Icons.edit_outlined),
+              );
+            },
+          ),
+        ],
+      ),
       body: FutureBuilder<PostCollection>(
         future: _future,
         builder: (context, snapshot) {
@@ -44,7 +62,6 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
             return Center(child: Text(zh ? '合集暂时无法打开。' : 'Could not open this collection.'));
           }
           final collection = snapshot.data!;
-          final isOwner = AuthService.instance.currentUser?.id == collection.ownerId;
           return CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
