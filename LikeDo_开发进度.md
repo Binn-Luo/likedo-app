@@ -797,3 +797,11 @@
 - 购物车模型读取商品 status；商品下架时标记为不可用，禁用继续结算，并提示用户移除。SKU 不可用提示同步改为“商品或规格已下架”。
 - 修改提交：`69ea59a69efeb53bcf18d642f9f73f639392b4ce`（候选迁移）、`3242a7ce851728e6f5df936c47dda6e8535d9218`（状态模型与查询）、`7fd542cc46141d14b827e9bdee2051199994b2e9`（购物车提示）。
 - 已从生产数据库只读核实现有 RLS policy；未应用该迁移、未修改生产策略、未写入生产数据。Flutter analyze/test/build 和端到端购物车验收尚未运行。
+
+
+## 多商家订单与库存释放生产核验（2026-12-16）
+- 订单结构核验：结算 RPC 按币种创建买家主订单，不按商家拆成多个买家订单；同一订单的 `order_items` 保留各自 `seller_id`。卖家订单 Edge Function 仅返回当前卖家的订单行，并按 `order_id + seller_id` 维护独立物流记录。
+- 主订单状态在全部商家物流均为 shipped/delivered 后才转为 shipped。买家取消函数只允许取消 pending_payment 主订单，并对该订单全部商品行释放预留库存；当前没有“只取消某一个商家子单”的接口，避免误把部分取消当成整单取消。
+- 生产 Supabase 只读检查确认定时任务 `likedo-release-expired-checkouts` 已启用，每分钟运行；最近 10 次执行均为 succeeded。生产数据库中的 `checkout_create_orders`、`customer_cancel_checkout_order`、`release_expired_checkout_reservations` 函数存在，库存释放函数与取消函数都先锁定主订单，再释放其全部订单行，并以 `reservation_released_at` 防止重复释放。
+- 发现重要的迁移追踪差异：生产数据库已存在 `reservation_released_at`、`order_items.variant_id`、`order_shipments` 等结构，但 `supabase_migrations.schema_migrations` 中查不到候选仓库对应的 `20261214010100` 库存预留迁移及 `20261216070000` SKU 必须选择迁移记录。可能是历史上通过手工 SQL 或其他迁移路径落库；目前不能据此断言具体来源。**不要直接补写迁移历史或重放迁移**，需先做完整 schema diff 和迁移来源核对，避免生产重复 DDL 或状态漂移。
+- 本轮只读核验，未修改生产数据库、未创建/取消订单、未改变库存。当前仍无真实支付。
