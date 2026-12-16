@@ -261,6 +261,15 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       });
       return;
     }
+    if (mediaFileSize != null &&
+        mediaFileSize > MediaUploadPolicy.maxFileSizeBytes) {
+      setState(() {
+        _error = strings.isZh
+            ? '文件不能超过 45 MB，请压缩后重新选择。'
+            : 'Files must be 45 MB or smaller. Compress the file and try again.';
+      });
+      return;
+    }
 
     setState(() {
       _busy = true;
