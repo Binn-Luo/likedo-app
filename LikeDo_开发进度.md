@@ -921,3 +921,35 @@
 - Supabase 安全 Advisor 另提示 Auth 泄露密码保护未启用；`moderation_review_queue` 启用了 RLS 但没有客户端策略，当前表现为客户端不可访问。后者可能是仅供服务端审核队列的有意设计，仍需确认运营后台访问路径；前者应纳入上线前安全配置检查。
 - 生产 `checkout_create_orders` 与 `release_expired_checkout_reservations` 是 SECURITY DEFINER，执行权限仅授予 service_role；当前函数配置的 search_path 为 `public, pg_temp`。虽然当前调用边界受服务端权限控制，仍建议在后续候选迁移中进一步收紧为固定空 search_path，并确保对象引用显式限定 schema。
 - 本轮仅执行生产只读 SQL、读取 Edge Function 元数据 / 代码及候选分支静态文件；没有生产数据库写入、库存改动、订单创建、退款、支付、Edge Function 部署或 PR 合并。Flutter Analyze / Tests / build、隔离数据库测试及真实设备 / 双账号验收仍未完成。
+
+## 商城交易链路只读审计（2026-12-16）
+
+### 生产 Supabase 现状（只读核验）
+
+- 生产数据库存在商品目录、规格、购物车、订单、订单行、物流、售后、支付交易和退款记录结构；相关业务表均启用 RLS。
+- 当前生产数据量：商品分类 8 条；商品、SKU、购物车、订单、订单行、支付交易和退款记录均为 0 条。当前没有真实商品或订单样本可用于端到端验收。
+- 生产环境不存在 `commerce_currency_metadata`、`commerce_product_tax_categories`、`commerce_shipping_rates`、`commerce_tax_rules`、`order_pricing_quotes`；生产数据库也没有 `finalize_order_pricing`、`create_payment_intent` 等对应函数。
+- 生产订单 `pricing_status` 默认仍为 `estimate_only`。因此订单金额目前不能被视为已完成税费、运费和最终结算核价。
+
+### 代码与部署差异
+
+- 生产 `checkout-create-order` Edge Function v1 为 ACTIVE 且启用 JWT 验证；当前生产 `checkout_create_orders` RPC 尚未包含候选迁移中的 `VARIANT_REQUIRED` 校验。候选分支已包含 `20261216070000_require_sku_for_variant_products.sql`，但该迁移未应用到生产。上线前必须先在隔离环境验证，再按正式迁移流程处理，避免变体商品绕过 SKU 价格 / 库存。
+- 候选客户端结账会调用 `order-finalize-pricing`，但生产尚未部署该 Edge Function，生产也没有对应 RPC。客户端会把失败订单保留为估算金额；该行为避免伪装正式报价，但当前不能完成最终结算。
+- 候选分支存在定价引擎迁移 `20261214020300_order_pricing_engine.sql`，生产迁移历史和实际结构均未包含其配置表与报价表。迁移尚未经过独立 Supabase 环境验证，不能直接应用到生产。
+- 生产没有部署 `payment-intent-create`、`airwallex-webhook`；数据库没有对应的支付意图创建 / 已验证支付事件入账函数。当前不存在可完成授权、扣款、支付确认的生产支付闭环。
+- 生产 `customer-request-refund` v2 为 ACTIVE 且启用 JWT 验证；退款 RPC 仅授予 service_role。Edge Function 明确返回 `provider_refund_started: false`，因此它只是受控退款申请记录，不会向支付服务商发起真实退款。
+- 生产 `seller-orders` v2 与 `order-after-sales` v4 为 ACTIVE 且启用 JWT 验证；卖家订单 / 发货和售后流程仍需测试多卖家订单、部分发货、重复请求及状态失败补偿。
+
+### 全球商城能力缺口
+
+- 候选定价引擎目前是基础规则框架：按订单币种精度、卖家目的地运费规则、商品税类和地区税规则计算报价。
+- 全球正式上线还需覆盖可叠加税种、含税 / 未税定价、VAT / GST 注册地与申报责任、进口关税和清关、商品受限地区、数字商品税、税务豁免、配送服务等级及退货跨境成本等规则；不能仅凭当前基础表宣称全球税务合规。
+- 生产尚无币种精度、税率或运费配置；未配置规则时应继续 fail closed，不得回退为默认 0 税 / 0 运费并开放付款。
+
+### 本轮结论
+
+- 商城目录和购物车代码已存在，生产目录目前只有 8 个分类，没有商品数据。
+- 订单、库存预留、订单行快照、卖家发货、售后申请和退款申请已有基础结构或服务端入口，但尚无生产业务样本验证。
+- **真实支付、最终税费 / 运费报价、退款执行均未就绪。商城与支付仍属于第一阶段目标，但不能标记为已上线。**
+- 本轮只读检查生产 Supabase；未修改生产数据库、RLS、Storage、Edge Function 或真实交易数据。
+- 未创建收费 Supabase 分支；Flutter Analyze / Tests / Build 和设备验收仍未执行。
