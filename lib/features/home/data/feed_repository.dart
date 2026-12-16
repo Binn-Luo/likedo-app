@@ -87,6 +87,19 @@ class FeedRepository {
     return _resolvePostsMedia(client, rows);
   }
 
+  Future<FeedPost?> fetchPostById(String postId) async {
+    if (!AppConfig.supabaseConfigured) return null;
+    final client = Supabase.instance.client;
+    final row = await client
+        .from('posts')
+        .select(_postColumns)
+        .eq('id', postId)
+        .maybeSingle();
+    if (row == null) return null;
+    final posts = await _resolvePostsMedia(client, [Map<String, dynamic>.from(row)]);
+    return posts.isEmpty ? null : posts.first;
+  }
+
   Future<bool> hasFollowed(String authorId) async {
     final client = _requireClient();
     final user = _requireUser(client);
