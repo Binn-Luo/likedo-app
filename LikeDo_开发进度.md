@@ -498,3 +498,4 @@
 - 代码提交：2447c9649bc31c60667900410df44dba2a528ef5、a868ae8555087ca0263b427c94c063077a03d65a、feb4b11be572613d0c792e0a10fd7ad876e47cf0。
 - 当前 PR #24 仍为 Draft / Open，未合并 main；最新候选 head 为 feb4b11be572613d0c792e0a10fd7ad876e47cf0。本轮尚未运行 Flutter Analyze / Tests，不能标记测试通过；生产 Supabase 未修改，未创建订单、扣款或退款。
 - 商城当前具备目录、分类、搜索、商品详情、SKU、购物车、地址、订单预留 / 报价、卖家商品与订单基础页面；但生产支付渠道未配置，税费 / 运费地区规则需完整配置，Airwallex 资格与沙盒端到端仍未完成。因此商城交易闭环仍未达到上线标准。
+- **CI 最新核验补充（2026-12-16）：** 提交 f273503361c43c3d2b945bbefa18723692983999 对应 Actions run 49737425523 / 49737420864；两个 validate job 均 failure，读取到的 steps 均为空，iOS / Android job 均 skipped。失败发生在 Runner 执行步骤之前，未得到 Flutter 编译或测试日志，不能据此判定代码通过或失败。
