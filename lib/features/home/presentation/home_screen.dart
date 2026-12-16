@@ -714,9 +714,7 @@ class _ImageTextMediaCarouselState extends State<_ImageTextMediaCarousel> {
                 width: index == _index ? 14 : 5,
                 height: 5,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(
-                    alpha: index == _index ? 0.95 : 0.55,
-                  ),
+                  color: Colors.white.withOpacity(index == _index ? 0.95 : 0.55),
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),
