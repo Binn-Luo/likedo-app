@@ -9,6 +9,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/media_upload_policy.dart';
+import '../data/create_draft_repository.dart';
 import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 
@@ -95,6 +96,12 @@ class _CreateScreenState extends State<CreateScreen> {
 
   Future<void> _openOption(BuildContext context, _CreateOption option) async {
     final strings = AppStrings.of(context);
+    if (option.isDrafts) {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => const _CreateDraftsScreen()),
+      );
+      return;
+    }
     final contentType = option.contentType;
     if (contentType == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -132,17 +139,20 @@ class _CreateOption {
     required this.label,
     required this.icon,
     this.contentType,
+    this.isDrafts = false,
   });
 
   final String label;
   final IconData icon;
   final String? contentType;
+  final bool isDrafts;
 }
 
 class _CreatePostEditor extends StatefulWidget {
-  const _CreatePostEditor({required this.contentType});
+  const _CreatePostEditor({required this.contentType, this.draft});
 
   final String contentType;
+  final PostDraft? draft;
 
   @override
   State<_CreatePostEditor> createState() => _CreatePostEditorState();
@@ -154,6 +164,10 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
   final _picker = ImagePicker();
 
   XFile? _media;
+  String? _draftId;
+  String? _draftMediaPath;
+  String? _draftMediaMimeType;
+  int? _draftMediaSizeBytes;
   String _visibility = 'public';
   bool _busy = false;
   String? _error;
@@ -202,7 +216,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           : 'Add a title or some text before publishing.');
       return;
     }
-    if (widget.contentType != 'text' && _media == null) {
+    if (widget.contentType != 'text' && _media == null && _draftMediaPath == null) {
       setState(() => _error = strings.isZh
           ? '请先选择要发布的媒体。'
           : 'Choose media before publishing.');
@@ -294,6 +308,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                 upsert: false,
               ),
             );
+      } else {
+        objectPath = _draftMediaPath;
       }
 
       final inserted = await client
@@ -317,12 +333,15 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           'bucket_id': 'post-media',
           'object_path': objectPath,
           'media_type': _needsVideo ? 'video' : 'image',
-          'mime_type': mediaMimeType!,
-          'file_size_bytes': mediaFileSize!,
+          'mime_type': mediaMimeType ?? _draftMediaMimeType!,
+          'file_size_bytes': mediaFileSize ?? _draftMediaSizeBytes!,
           'is_primary': true,
         });
       }
 
+      if (_draftId != null) {
+        await CreateDraftRepository().removeAfterPublish(_draftId!);
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (_) {
       if (postId != null) {
@@ -346,6 +365,59 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
               : 'Publishing failed. Check your connection and media permissions, then retry.';
         });
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    final strings = AppStrings.of(context);
+    final currentUser = AuthService.instance.currentUser;
+    if (currentUser == null) {
+      final signedIn = await requireSignIn(context, reason: 'publish');
+      if (!signedIn || !mounted) return;
+    }
+    String mime = _draftMediaMimeType ?? '';
+    int? size = _draftMediaSizeBytes;
+    if (_media != null) {
+      mime = MediaUploadPolicy.mimeTypeFor(
+            fileName: _media!.name,
+            declaredMimeType: _media!.mimeType,
+            isVideo: _needsVideo,
+          ) ?? '';
+      if (mime.isEmpty) {
+        setState(() => _error = strings.isZh ? '不支持该媒体格式。' : 'Unsupported media format.');
+        return;
+      }
+      try {
+        size = await File(_media!.path).length();
+      } catch (_) {
+        setState(() => _error = strings.isZh ? '无法读取媒体文件。' : 'Could not read media file.');
+        return;
+      }
+      if (size <= 0 || size > MediaUploadPolicy.maxFileSizeBytes) {
+        setState(() => _error = strings.isZh ? '文件为空或超过 45 MB。' : 'File is empty or exceeds 45 MB.');
+        return;
+      }
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      await CreateDraftRepository().save(
+        id: _draftId,
+        contentType: widget.contentType,
+        title: _titleController.text,
+        description: _bodyController.text,
+        visibility: _visibility,
+        media: _media,
+        existingMediaPath: _draftMediaPath,
+        existingMediaMimeType: _draftMediaMimeType,
+        existingMediaSizeBytes: _draftMediaSizeBytes,
+        mimeType: mime,
+        mediaSizeBytes: size,
+      );
+      if (mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) setState(() => _error = strings.isZh ? '草稿保存失败，请稍后重试。' : 'Could not save draft. Try again.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -466,7 +538,13 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ],
-            const SizedBox(height: 22),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _saveDraft,
+              icon: const Icon(Icons.save_outlined),
+              label: Text(isZh ? '保存草稿' : 'Save draft'),
+            ),
+            const SizedBox(height: 10),
             FilledButton(
               onPressed: _busy ? null : _publish,
               child: _busy
