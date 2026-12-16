@@ -26,6 +26,8 @@ void main() {
       ),
     );
 
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Open sign-in'));
     await tester.pumpAndSettle();
 
