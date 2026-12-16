@@ -492,7 +492,7 @@ class _FeedPostCard extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.only(bottom: 14),
       child: InkWell(
-        onTap: () => context.push(post.contentType == 'collection' ? '/collections/${post.id}' : '/posts/${post.id}'),
+        onTap: _openPost,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
         child: Column(
@@ -836,9 +836,13 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
     try {
       final liked = await widget.repository.toggleLike(widget.post.id);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      final counts = await widget.repository.fetchPostCounts(widget.post.id);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       setState(() {
         _liked = liked;
-        _likeCount = (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31).toInt();
+        _likeCount = counts?.likeCount ??
+            (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31).toInt();
+        if (counts != null) _commentCount = counts.commentCount;
       });
     } catch (_) {
       _showActionError();
@@ -882,6 +886,24 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
     }
   }
 
+  Future<void> _refreshCounts() async {
+    final counts = await widget.repository.fetchPostCounts(widget.post.id);
+    if (!mounted || counts == null) return;
+    setState(() {
+      _likeCount = counts.likeCount;
+      _commentCount = counts.commentCount;
+    });
+  }
+
+  Future<void> _openPost() async {
+    if (widget.post.contentType == 'collection') {
+      await context.push('/collections/${widget.post.id}');
+      return;
+    }
+    await context.push('/posts/${widget.post.id}');
+    await _refreshCounts();
+  }
+
   Future<void> _openComments() async {
     final created = await showModalBottomSheet<bool>(
       context: context,
@@ -889,7 +911,7 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
       backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (_) => _HomeCommentsSheet(postId: widget.post.id, repository: widget.repository),
     );
-    if (created == true && mounted) setState(() => _commentCount += 1);
+    if (created == true && mounted) await _refreshCounts();
   }
 
   @override
