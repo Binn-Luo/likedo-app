@@ -17,6 +17,19 @@ void main() {
       expect(counts.likeCount, 3);
       expect(counts.commentCount, 0);
     });
+
+    test('normalizes numeric values from the post row', () {
+      final post = FeedPost.fromMap({
+        'id': 'post-numeric',
+        'author_id': 'user-1',
+        'like_count': 7.0,
+        'comment_count': 2.0,
+        'created_at': '2026-12-16T08:00:00.000Z',
+      });
+
+      expect(post.likeCount, 7);
+      expect(post.commentCount, 2);
+    });
   });
 
   group('FeedPost.fromMap', () {
