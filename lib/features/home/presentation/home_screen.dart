@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/feed_post.dart';
 import '../data/feed_repository.dart';
@@ -33,6 +34,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_handleScroll);
+    TabRefreshController.listenable(0).addListener(_handleTabReselected);
     AuthService.instance.addListener(_handleAuthStateChanged);
     _loadPage(reset: true);
   }
@@ -40,10 +42,17 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     AuthService.instance.removeListener(_handleAuthStateChanged);
+    TabRefreshController.listenable(0).removeListener(_handleTabReselected);
     _scrollController
       ..removeListener(_handleScroll)
       ..dispose();
     super.dispose();
+  }
+
+  void _handleTabReselected() {
+    if (!mounted) return;
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    _loadPage(reset: true);
   }
 
   void _handleAuthStateChanged() {
