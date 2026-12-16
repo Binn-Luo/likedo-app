@@ -4,6 +4,7 @@ import 'package:video_player/video_player.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../../home/data/feed_post.dart';
 import '../../home/data/feed_repository.dart';
@@ -26,15 +27,18 @@ class _ShortsScreenState extends State<ShortsScreen> {
   bool _hasMore = true;
   int _currentIndex = 0;
   String? _error;
+  int _requestToken = 0;
 
   @override
   void initState() {
     super.initState();
+    TabRefreshController.listenable(1).addListener(_refreshFeed);
     _loadPage();
   }
 
   @override
   void dispose() {
+    TabRefreshController.listenable(1).removeListener(_refreshFeed);
     _pageController.dispose();
     super.dispose();
   }
@@ -42,6 +46,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
   Future<void> _loadPage() async {
     if (_loadingMore || !_hasMore) return;
 
+    final requestToken = _requestToken;
     setState(() {
       if (_posts.isEmpty) {
         _loading = true;
@@ -53,7 +58,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
 
     try {
       final page = await _repository.fetchShortsPage(offset: _posts.length);
-      if (!mounted) return;
+      if (!mounted || requestToken != _requestToken) return;
       setState(() {
         _posts.addAll(page);
         _hasMore = page.length == 10;
@@ -61,7 +66,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
         _loadingMore = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestToken != _requestToken) return;
       setState(() {
         _loading = false;
         _loadingMore = false;
@@ -70,6 +75,21 @@ class _ShortsScreenState extends State<ShortsScreen> {
             : 'Short videos could not be loaded. Check your connection and retry.';
       });
     }
+  }
+
+  void _refreshFeed() {
+    if (!mounted) return;
+    _requestToken++;
+    if (_pageController.hasClients) _pageController.jumpToPage(0);
+    setState(() {
+      _posts.clear();
+      _currentIndex = 0;
+      _loading = true;
+      _loadingMore = false;
+      _hasMore = true;
+      _error = null;
+    });
+    _loadPage();
   }
 
   void _onPageChanged(int index) {
