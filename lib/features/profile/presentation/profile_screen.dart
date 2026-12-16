@@ -399,12 +399,59 @@ class _ProfilePostsTabState extends State<_ProfilePostsTab> {
             return InkWell(
               onTap: type == 'collection' ? () => context.push('/collections/${row['id']}') : null,
               child: Container(
-                padding: const EdgeInsets.all(8),
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(type == 'collection' ? Icons.collections_bookmark_outlined : icon), const SizedBox(height: 6),
-                  Text(title?.isNotEmpty == true ? title! : (zh ? '无标题作品' : 'Untitled post'), maxLines: 3, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
-                ]),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if ((row['thumbnail_url'] as String?)?.isNotEmpty == true)
+                            Image.network(
+                              row['thumbnail_url'] as String,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => Center(
+                                child: Icon(
+                                  type == 'collection' ? Icons.collections_bookmark_outlined : icon,
+                                  size: 28,
+                                ),
+                              ),
+                            )
+                          else
+                            Center(
+                              child: Icon(
+                                type == 'collection' ? Icons.collections_bookmark_outlined : icon,
+                                size: 28,
+                              ),
+                            ),
+                          if (type == 'short_video' || type == 'video')
+                            const Positioned(
+                              right: 6,
+                              top: 6,
+                              child: Icon(Icons.play_circle_fill, color: Colors.white, size: 22),
+                            ),
+                          if (type == 'collection')
+                            const Positioned(
+                              right: 6,
+                              top: 6,
+                              child: Icon(Icons.collections_bookmark, color: Colors.white, size: 20),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(7, 6, 7, 7),
+                      child: Text(
+                        title?.isNotEmpty == true ? title! : (zh ? '无标题作品' : 'Untitled post'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
           },
