@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/shop_repository.dart';
@@ -43,9 +44,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     final s = AppStrings.of(context);
     final allowed = await requireSignIn(context, reason: 'add_to_cart');
     if (!allowed || !mounted) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
     try {
       await _repository.addToCart(product.id, variantId: variant?.id);
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(s.isZh ? '已加入购物车' : 'Added to cart'),
         action: SnackBarAction(
@@ -54,7 +57,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         ),
       ));
     } catch (_) {
-      if (mounted) {
+      if (mounted && AuthService.instance.currentUser?.id == userId) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(s.isZh ? '添加失败，请重试' : 'Could not add item')),
         );
