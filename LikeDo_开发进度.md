@@ -717,3 +717,11 @@
 
 - CI 诊断归档方案已提交，但最新 run #783（head `a19ca5a`）仍在 validate job 失败，且 GitHub 未提供 job steps、日志或 diagnostics artifact。因此失败点仍无法定位，不能宣称 Flutter 分析、测试或构建通过；该诊断归档方案也尚未得到验证。
 - 当前 PR 元数据报告 mergeable=false，继续保持 Draft / 未合并；需先解决 CI 与潜在分支冲突，再做整体验收。
+
+
+### 2026-12-16：卖家订单状态更新错误处理
+
+- 复核 `seller-orders` Edge Function：订单行先按经身份验证的 seller UUID 过滤，后续订单与物流信息通过 service-role 查询；发货/备货操作先验证卖家确实拥有该订单的订单行。没有发现客户端可直接指定 seller_id 越权读取/操作的路径。
+- 修复备货与发货流程中忽略订单主状态更新错误的问题：若 shipment 写入后订单状态同步失败，函数现在返回明确的 `ORDER_STATUS_UPDATE_FAILED`，并记录服务端错误，不再错误地向客户端报告完整成功。该函数尚未部署到生产，真实发货未执行。
+- 代码提交：`c877bae207bb4aba25fa27c80a0145f70c26a88e`。
+- 分支同步审计：PR #24 候选分支相对 main 为 ahead 473 / behind 8，GitHub 当前报告 mergeable=false。main 后续 8 个提交涉及 CI workflow、AuthService、HomeScreen、ProfileScreen 以及一项随后被撤销的测试文件；候选分支这些页面/服务已包含更完整的 LikeDo 集成实现。尚未执行合并或强推，避免覆盖 main 上的更新。
