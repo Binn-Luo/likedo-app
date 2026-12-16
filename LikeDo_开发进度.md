@@ -519,3 +519,12 @@
 - 对生产 `checkout_create_orders(uuid,uuid,text)` 的只读审计发现高优先级库存规则缺口：当 `cart_items.variant_id IS NULL` 时，函数直接检查并扣减 `products.stock_quantity`，没有确认该商品是否已有 `product_variants`。因此，带规格商品如果被构造为无规格购物车行，数据库结算函数可能绕过 SKU 库存和 SKU 价格，改用商品主库存/基础价格。前端修复不能构成安全边界。
 - 当前没有对生产函数、库存或订单执行写入。此缺口必须通过新的数据库迁移在原子事务内修复：当商品存在任何规格记录时，空 `variant_id` 必须拒绝；选中的规格必须属于该商品且启用；同时保留产品行与 SKU 行锁和原有幂等预留逻辑。迁移需要先生成、审阅、在隔离环境验证，再部署生产。
 - PR #24 仍为 Draft，候选分支 head 当前为 `6a79a566de7d795afda17f98ad412116be09edaa`。Actions Runner 仍未提供有效步骤日志，新增代码尚未通过 Flutter analyze / tests 验证。
+
+
+### 2026-12-16：结算端强制 SKU 选择迁移（候选，未部署）
+
+- 从生产数据库只读读取 `checkout_create_orders(uuid,uuid,text)` 的实际函数定义，并据此生成候选迁移 `supabase/migrations/20261216070000_require_sku_for_variant_products.sql`。
+- 结算在锁定商品行后，如果该商品存在任何 `product_variants` 记录，而购物车行的 `variant_id` 为空，则抛出 `VARIANT_REQUIRED`，在库存扣减、订单行写入之前中止整个事务，避免绕过 SKU 价格和库存。所有规格停用时也会拒绝按商品基础库存下单。
+- 迁移保留生产函数原有业务逻辑，并明确重申函数仅授予 `service_role` 执行权限。生产只读核验确认：`anon=false`、`authenticated=false`、`service_role=true`。没有在生产执行迁移或修改任何订单、购物车、库存。
+- 候选迁移提交：`04f7592dded59d20ad840bf916acddfb92b06398`；随后修正 SQL 函数定义结尾分号：`b20f52069314e1acca49403709c2305246cb4d6a`。
+- 验证限制：尚无隔离数据库执行迁移，也未运行 PostgreSQL 回归测试。该迁移必须在隔离环境验证成功后才能进入生产发布；旧购物车中无 SKU 的规格商品行将被结算拒绝，需要用户重新选择规格或移除商品。
