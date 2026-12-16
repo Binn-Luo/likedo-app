@@ -18,21 +18,50 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> {
   final _repository = AfterSalesRepository();
   late Future<List<Map<String, dynamic>>> _future;
   final Set<String> _busy = {};
+  int _requestGeneration = 0;
+  String? _activeUserId;
 
   @override
   void initState() {
     super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_handleAuthChanged);
     _future = _load();
   }
 
-  Future<List<Map<String, dynamic>>> _load() => widget.sellerMode
-      ? _repository.fetchSellerRequests()
-      : _repository.fetchCustomerRequests();
+  void _handleAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _activeUserId) return;
+    _activeUserId = nextUserId;
+    _requestGeneration++;
+    _busy.clear();
+    if (!mounted) return;
+    setState(() => _future = _load());
+  }
+
+  Future<List<Map<String, dynamic>>> _load() async {
+    final userId = AuthService.instance.currentUser?.id;
+    final generation = ++_requestGeneration;
+    if (userId == null) return [];
+    final rows = widget.sellerMode
+        ? await _repository.fetchSellerRequests()
+        : await _repository.fetchCustomerRequests();
+    if (!mounted || generation != _requestGeneration ||
+        AuthService.instance.currentUser?.id != userId) return [];
+    return rows;
+  }
 
   Future<void> _refresh() async {
     final next = _load();
     setState(() => _future = next);
     await next;
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    _requestGeneration++;
+    super.dispose();
   }
 
   String _status(String status, bool zh) {
@@ -67,6 +96,8 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> {
 
   Future<void> _decide(Map<String, dynamic> request, bool accept) async {
     final zh = AppStrings.of(context).isZh;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
     final id = request['id']?.toString() ?? '';
     final confirmed = await showDialog<bool>(
       context: context,
@@ -89,19 +120,20 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || AuthService.instance.currentUser?.id != userId) return;
     setState(() => _busy.add(id));
     try {
       await _repository.decideAsSeller(requestId: id, accept: accept);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       await _refresh();
     } catch (_) {
-      if (mounted) {
+      if (mounted && AuthService.instance.currentUser?.id == userId) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(zh ? '更新售后申请失败' : 'Could not update request')),
         );
       }
     } finally {
-      if (mounted) setState(() => _busy.remove(id));
+      if (mounted && AuthService.instance.currentUser?.id == userId) setState(() => _busy.remove(id));
     }
   }
 
