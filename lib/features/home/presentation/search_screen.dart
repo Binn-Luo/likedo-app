@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/l10n/app_strings.dart';
 import '../data/feed_post.dart';
@@ -62,54 +63,10 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  Future<void> _openPost(FeedPost post) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (post.mediaUrl?.isNotEmpty == true) ...[
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.network(
-                    post.mediaUrl!,
-                    width: double.infinity,
-                    height: 220,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const SizedBox(
-                      height: 120,
-                      child: Center(child: Icon(Icons.broken_image_outlined)),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-              ],
-              if (post.title.isNotEmpty)
-                Text(post.title, style: Theme.of(sheetContext).textTheme.titleLarge),
-              if (post.description?.isNotEmpty == true) ...[
-                const SizedBox(height: 8),
-                Text(post.description!),
-              ],
-              const SizedBox(height: 12),
-              Text(
-                '${post.authorName} · @${post.username}',
-                style: Theme.of(sheetContext).textTheme.bodySmall,
-              ),
-              Text(
-                _timeLabel(post.createdAt),
-                style: Theme.of(sheetContext).textTheme.labelSmall,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  void _openPost(FeedPost post) {
+    context.push(post.contentType == 'collection'
+        ? '/collections/${post.id}'
+        : '/posts/${post.id}');
   }
 
   String _timeLabel(DateTime value) {
