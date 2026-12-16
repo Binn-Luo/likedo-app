@@ -28,7 +28,7 @@ PR：[#24](https://github.com/Binn-Luo/likedo-app/pull/24)
 - 商城与支付属于第一阶段范围。
 - 未成年人保护按用户所在地区适用法律法规落实。
 
-产品基准来源：`LikeDo_总产品规划与开发主文档_v1.0.md`、`docs/LIKEDO_MASTER_PLAN.md` 和用户已确认的产品决定。
+产品基准来源：`LikeDo_总产品规划与开发主文档_v1.0.md`、`LikeDo_开发进度.md` 和用户已确认的产品决定。
 
 ## 3. 客户端架构现状
 
@@ -198,3 +198,20 @@ PR #24 的变更文件包含以下候选迁移主题：订单库存预留与取�
 ### 11.2 生产操作边界
 
 本次仅读取生产函数清单与源码，没有调用任何函数业务动作，没有创建订单、取消订单、发货、售后或退款，也没有部署候选函数。
+
+
+## 12. 仓库文档去重与清理（2026-12-16）
+
+本轮按“删除重复、过期、失效文档，不删除产品功能代码、数据库迁移、配置和测试”的原则清理集成分支。
+
+- 保留唯一产品基准：`LikeDo_总产品规划与开发主文档_v1.0.md`。
+- 保留唯一详细进度记录：`LikeDo_开发进度.md`。
+- 保留当前架构与交付审计：本文件。
+- 保留 Airwallex 主体资格专题说明：`docs/airwallex-mainland-entity-readiness.md`。
+- 保留生产 Supabase 只读 Schema Snapshot：`docs/supabase/production-schema-snapshot-2026-12-15.json`。
+- 删除重复的 `docs/LIKEDO_MASTER_PLAN.md`（其产品规划与历史状态记录已由产品基准、开发进度和本审计分别承接）。
+- 删除过期的 `docs/BUILD_PLAN.md`（仍停留在早期 Milestone 0/1，与当前模块现状不一致）。
+- 删除失效的 `docs/LOCAL_INSTALL_NOTES.md`（引用仓库中不存在的 `install_clean_on_mac.sh`，并包含不适合当前远程集成工作流的本机清空安装指引）。
+- 删除重复摘要 `docs/PRODUCT_BASELINE.md`（内容已纳入唯一产品基准文档）。
+- 更新根目录 `README.md`，准确说明当前 Flutter 模块、候选分支、生产部署边界和验证状态。
+- 本轮不删除任何 `lib/` 客户端功能文件、`test/` 测试文件、`supabase/migrations/` 候选迁移、`supabase/functions/` 候选函数、Android/iOS 平台配置或生产 Schema Snapshot。
