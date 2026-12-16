@@ -42,6 +42,7 @@ class ShopProduct {
     this.categoryNameEn,
     this.imageUrls = const [],
     this.variants = const [],
+    this.status = 'active',
   });
 
   final String id, title, description, currency;
@@ -50,6 +51,7 @@ class ShopProduct {
   final String? coverImageUrl, categoryNameZh, categoryNameEn;
   final List<String> imageUrls;
   final List<ShopProductVariant> variants;
+  final String status;
 
   bool get hasPurchasableStock => variants.isEmpty
       ? stockQuantity > 0
@@ -75,6 +77,7 @@ class ShopProduct {
       categoryNameZh: category?['name_zh'] as String?,
       categoryNameEn: category?['name_en'] as String?,
       variants: variants,
+      status: row['status'] as String? ?? 'active',
     );
   }
 }
@@ -101,8 +104,8 @@ class ShopCartItem {
   final bool? variantIsActive;
 
   num get unitPrice => variantPrice ?? product.price;
-  bool get variantUnavailable =>
-      variantId != null && (variantTitle == null || variantIsActive != true);
+  bool get variantUnavailable => product.status != 'active' ||
+      (variantId != null && (variantTitle == null || variantIsActive != true));
   int get stockQuantity =>
       variantUnavailable ? 0 : (variantStockQuantity ?? product.stockQuantity);
 
@@ -194,7 +197,7 @@ class ShopRepository {
     final user = _client.auth.currentUser;
     if (user == null || !AppConfig.supabaseConfigured) return [];
     final rows = await _client.from('cart_items')
-        .select('id,quantity,variant_id,products!inner(id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en)),product_variants(id,title,sku,price,stock_quantity,is_active)')
+        .select('id,quantity,variant_id,products!inner(id,title,description,currency,price,stock_quantity,status,cover_image_url,image_urls,category:product_categories(name_zh,name_en)),product_variants(id,title,sku,price,stock_quantity,is_active)')
         .eq('user_id', user.id)
         .order('updated_at', ascending: false);
     return rows.map((row) => ShopCartItem.fromMap(row)).toList(growable: false);
