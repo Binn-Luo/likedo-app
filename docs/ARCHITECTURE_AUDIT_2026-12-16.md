@@ -211,7 +211,7 @@ PR #24 的变更文件包含以下候选迁移主题：订单库存预留与取�
 - 保留生产 Supabase 只读 Schema Snapshot：`docs/supabase/production-schema-snapshot-2026-12-15.json`。
 - 删除重复的 `docs/LIKEDO_MASTER_PLAN.md`（其产品规划与历史状态记录已由产品基准、开发进度和本审计分别承接）。
 - 删除过期的 `docs/BUILD_PLAN.md`（仍停留在早期 Milestone 0/1，与当前模块现状不一致）。
-- 删除失效的 `docs/LOCAL_INSTALL_NOTES.md`（引用仓库中不存在的 `install_clean_on_mac.sh`，并包含不适合当前远程集成工作流的本机清空安装指引）。
+- 删除失效的 `docs/LOCAL_INSTALL_NOTES.md`（引用旧的本机清空安装流程）。PR 同时从候选分支移除了原先存在于 main 的 `install_clean_on_mac.sh`；该脚本会对 `/Volumes/external/LikeDo` 执行 `rm -rf` 且不创建备份，存在误删本地项目风险，因此不再保留。
 - 删除重复摘要 `docs/PRODUCT_BASELINE.md`（内容已纳入唯一产品基准文档）。
 - 更新根目录 `README.md`，准确说明当前 Flutter 模块、候选分支、生产部署边界和验证状态。
 - 本轮不删除任何 `lib/` 客户端功能文件、`test/` 测试文件、`supabase/migrations/` 候选迁移、`supabase/functions/` 候选函数、Android/iOS 平台配置或生产 Schema Snapshot。
