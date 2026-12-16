@@ -44,6 +44,18 @@ void main() {
       expect(product.variants.single.sku, 'TS-S-BLK');
       expect(product.variants.single.price, 22);
       expect(product.variants.single.stockQuantity, 4);
+      expect(product.variants.single.isActive, isTrue);
+    });
+
+    test('preserves inactive SKU state from the database', () {
+      final variant = ShopProductVariant.fromMap({
+        'id': 'variant-disabled',
+        'title': 'Disabled option',
+        'stock_quantity': 12,
+        'is_active': false,
+      });
+
+      expect(variant.isActive, isFalse);
     });
 
     test('uses selected SKU price and stock in cart item', () {
