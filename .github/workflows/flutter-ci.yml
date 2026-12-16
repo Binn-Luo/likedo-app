@@ -66,7 +66,7 @@ jobs:
         run: |
           exec > >(tee -a android-ndk-install.log) 2>&1
           set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
           if [[ -z "$SDKMANAGER" ]]; then
             echo "sdkmanager not found under $SDK_ROOT"
@@ -175,14 +175,15 @@ jobs:
     needs: validate
     # Device diagnostics must not block core build and test delivery.
     continue-on-error: true
-    runs-on: ubuntu-24.04
+    # macOS provides Hypervisor.framework acceleration; Linux TCG boot stalled before ADB became available.
+    runs-on: macos-15
     timeout-minutes: 35
     steps:
       - name: Prepare Android emulator with bounded userdata
         shell: bash
         run: |
           set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
           AVDMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name avdmanager -print -quit)"
           if [[ -z "$SDKMANAGER" || -z "$AVDMANAGER" ]]; then
@@ -217,7 +218,12 @@ jobs:
           CONFIG_INI="${AVD_PATH}/config.ini"
           mkdir -p "$AVD_PATH"
           touch "$CONFIG_INI"
-          sed -i '/^disk.dataPartition.size=/d; /^hw.cpu.ncore=/d; /^hw.ramSize=/d' "$CONFIG_INI"
+          python3 - "$CONFIG_INI" <<'PY'
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          lines = [line for line in p.read_text().splitlines() if not line.startswith(("disk.dataPartition.size=", "hw.cpu.ncore=", "hw.ramSize="))]
+          p.write_text("\\n".join(lines) + "\\n")
+          PY
           printf 'disk.dataPartition.size=2048M\nhw.cpu.ncore=2\nhw.ramSize=2048M\n' >> "$CONFIG_INI"
           echo "Configured AVD at $CONFIG_INI:"
           grep -E 'disk.dataPartition.size|hw.cpu.ncore|hw.ramSize' "$CONFIG_INI"
@@ -233,7 +239,7 @@ jobs:
           echo "Disk space before cleanup:"
           df -h /
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
           rm -rf "$SDK_ROOT/ndk" "$SDK_ROOT/cmake" "$SDK_ROOT/sources" "$SDK_ROOT/docs"
           echo "Disk space after cleanup:"
           df -h /
@@ -244,8 +250,6 @@ jobs:
           fi
       - name: Boot Android emulator and launch LikeDo
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
           target: google_apis
@@ -255,7 +259,7 @@ jobs:
           ram-size: 2048M
           disable-animations: true
           emulator-boot-timeout: 600
-          emulator-options: -accel off -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
+          emulator-options: -no-window -gpu auto -no-snapshot -noaudio -no-boot-anim -no-metrics
           avd-name: test
           force-avd-creation: false
           script: |
