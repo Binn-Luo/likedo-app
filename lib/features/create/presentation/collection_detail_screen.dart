@@ -16,11 +16,30 @@ class CollectionDetailScreen extends StatefulWidget {
 
 class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   late Future<PostCollection> _future;
+  String? _activeUserId;
 
   @override
   void initState() {
     super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_handleAuthChanged);
     _future = PostCollectionRepository().fetch(widget.collectionId);
+  }
+
+  void _handleAuthChanged() {
+    if (!mounted) return;
+    final currentUserId = AuthService.instance.currentUser?.id;
+    if (currentUserId == _activeUserId) return;
+    _activeUserId = currentUserId;
+    // Re-run the collection and every member read under the new identity.
+    // FutureBuilder shows its loading state while RLS is evaluated again.
+    setState(() => _future = PostCollectionRepository().fetch(widget.collectionId));
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    super.dispose();
   }
 
   Future<void> _edit() async {
