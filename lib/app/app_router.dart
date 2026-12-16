@@ -8,6 +8,8 @@ import '../features/home/presentation/home_screen.dart';
 import '../features/home/presentation/search_screen.dart';
 import '../features/shorts/presentation/shorts_screen.dart';
 import '../features/create/presentation/create_screen.dart';
+import '../features/create/presentation/create_collection_screen.dart';
+import '../features/create/presentation/collection_detail_screen.dart';
 import '../features/messages/presentation/messages_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
 import '../features/shop/presentation/shop_screen.dart';
@@ -96,6 +98,19 @@ final appRouter = GoRouter(
           ],
         ),
       ],
+    ),
+    GoRoute(
+      path: '/collections/create',
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) => _cupertinoPage(state, const CreateCollectionScreen()),
+    ),
+    GoRoute(
+      path: '/collections/:collectionId',
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) => _cupertinoPage(
+        state,
+        CollectionDetailScreen(collectionId: state.pathParameters['collectionId']!),
+      ),
     ),
     GoRoute(
       path: '/shop/seller/:productId/variants',
