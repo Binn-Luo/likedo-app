@@ -179,7 +179,7 @@ class ShopRepository {
       await _client.from('cart_items').update({
         'quantity': ((existing['quantity'] as int? ?? 1) + 1).clamp(1, 99),
         'updated_at': DateTime.now().toUtc().toIso8601String(),
-      }).eq('id', existing['id'] as String);
+      }).eq('id', existing['id'] as String).eq('user_id', user.id);
     } else {
       await _client.from('cart_items').insert({
         'user_id': user.id,
