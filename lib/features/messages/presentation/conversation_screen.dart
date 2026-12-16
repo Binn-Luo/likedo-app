@@ -28,6 +28,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _sending = false;
   String? _error;
   String? _activeUserId;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
@@ -47,6 +48,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final currentUserId = AuthService.instance.currentUser?.id;
     final accountChanged = currentUserId != _activeUserId;
     if (accountChanged) {
+      _loadGeneration++;
       _activeUserId = currentUserId;
       final channel = _channel;
       _channel = null;
@@ -87,6 +89,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   Future<void> _load({bool markRead = false}) async {
+    final generation = ++_loadGeneration;
     if (!AuthService.instance.isSignedIn) {
       if (mounted) setState(() { _messages = []; _loading = false; _error = null; });
       return;
@@ -98,18 +101,18 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
     try {
       final rows = await _repository.fetchMessages(widget.conversationId);
-      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _messages = rows; _loading = false; _error = null; });
       if (markRead || rows.isNotEmpty) {
-        if (AuthService.instance.currentUser?.id == requestedUserId) {
+        if (generation == _loadGeneration && AuthService.instance.currentUser?.id == requestedUserId) {
           await _repository.markConversationRead(widget.conversationId);
         }
       }
-      if (mounted && AuthService.instance.currentUser?.id == requestedUserId && _scroll.hasClients) {
+      if (mounted && generation == _loadGeneration && AuthService.instance.currentUser?.id == requestedUserId && _scroll.hasClients) {
         _scroll.jumpTo(_scroll.position.maxScrollExtent);
       }
     } catch (_) {
-      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '消息加载失败，请检查网络后重试。' : 'Could not load messages. Check your connection and retry.'; });
     }
   }
@@ -138,6 +141,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   void dispose() {
+    _loadGeneration++;
     AuthService.instance.removeListener(_handleAuthChanged);
     _composer.dispose();
     _scroll.dispose();
