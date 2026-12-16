@@ -174,3 +174,27 @@ PR #24 的变更文件包含以下候选迁移主题：订单库存预留与取�
 - 不合并 PR #24，不 force-push，不更改仓库可见性。
 
 ---
+
+
+## 11. 已部署生产 Edge Function 源码复核（本轮重新读取）
+
+以下内容来自 Supabase 当前生产函数源码，不是根据仓库候选代码推断：
+
+| 函数 | 生产版本 | 当前确认能力 | 明确未覆盖 |
+|---|---:|---|---|
+| `checkout-create-order` | ACTIVE v1 | 校验 JWT；从已验证用户取得 customer_id；调用服务端 `checkout_create_orders`；响应 `pricing_status: estimate_only` | 真实支付、最终报价保证、SKU 变体保护是否部署 |
+| `checkout-cancel-order` | ACTIVE v1 | 校验 JWT；从已验证用户取得 customer_id；调用取消订单 RPC | 不负责支付渠道退款 |
+| `customer-request-refund` | ACTIVE v2 | 校验 JWT；调用退款申请 RPC；响应明确包含 `provider_refund_started: false` | 不调用支付服务商退款 API，不代表退款已发起或成功 |
+| `order-after-sales` | ACTIVE v4 | 客户/卖家列表、客户创建售后申请、卖家接受/拒绝；卖家更新使用 `request_status='submitted'` 条件保护 | 无退货包裹、退货物流、签收验货、退款批准/执行、库存恢复和售后关闭动作 |
+| `seller-orders` | ACTIVE v2 | 校验 JWT；从已验证用户取得 seller_id；订单列表、备货、发货；列表读取最多 200 条订单行 | 无分页；无 mark_delivered；无物流 Webhook；备货/发货/父订单聚合是多个 REST 请求，不是同一事务 |
+
+### 11.1 生产与候选代码差异
+
+- 仓库候选 `seller-orders` 已改为调用 `seller_update_order_fulfillment` 事务 RPC，但生产仍为 v2 旧实现。候选迁移未应用、Edge Function 未部署。
+- 生产函数清单没有 `payment-intent-create` 与 `airwallex-webhook`。候选代码存在不代表生产可创建真实支付会话或接收支付渠道事件。
+- 生产售后函数仍只覆盖申请与商家初审；卖家接受申请不等于退款、退货完成或库存返还。
+- 生产订单取消与退款申请函数均通过 JWT 验证后使用服务端密钥调用数据库 RPC；函数从认证用户身份推导 customer_id，不信任请求体中的用户 ID。
+
+### 11.2 生产操作边界
+
+本次仅读取生产函数清单与源码，没有调用任何函数业务动作，没有创建订单、取消订单、发货、售后或退款，也没有部署候选函数。
