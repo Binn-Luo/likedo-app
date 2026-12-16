@@ -442,3 +442,11 @@
 - 密码找回代码提交后触发 Actions run `49735367542`（PR #24，head `9d35ba552424baff9df353380b612d6b48e56c31`）；Job 在 Runner 分配前失败，GitHub 返回无执行 steps，故本轮 Analyze、Widget Tests、Android / iOS 构建均没有实际运行。不能将其归类为 Flutter 代码测试失败，也不能视为通过。
 - Create 上传链路审查：当前客户端先上传 `post-media`，再写入 `posts` 与 `post_media` 元数据；失败时有尽力回滚逻辑。客户端 MIME 类型目前可从文件声明或扩展名推断，未知扩展名存在默认回退；上传前没有文件大小限制。
 - 生产 `post-media` bucket 当前未配置 `file_size_limit` 与 `allowed_mime_types`。由于同一 bucket 同时存图片和视频，不能在未明确图片 / 视频容量策略及格式范围前随意设置统一限制。后续需设计分桶或服务端校验，再以迁移方式实施；本轮未改动生产 Storage。
+
+
+### 2026-12-16：Create 媒体上传输入校验
+
+- 新增 `MediaUploadPolicy`，依据扩展名与声明 MIME 一致性检查图片 / 视频类型；拒绝未知扩展名、图片 / 视频类型不匹配及声明类型冲突，不再把未知文件静默标成 JPEG / MP4。
+- 上传前检查文件可读取且非空；元数据中的 MIME 与文件大小复用同一轮校验结果。
+- 新增纯单元测试覆盖支持类型、通用 MIME 声明、未知格式和类型冲突。
+- 这属于客户端输入校验，不是安全边界；生产 Storage bucket 仍缺服务端文件大小 / MIME 限制，不能据此宣称上传安全策略已经闭环。未改动生产 Storage。
