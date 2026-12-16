@@ -350,16 +350,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildChannelBody(AppStrings s) {
-    if (_channel == 1) {
-      return _InfoState(
-        icon: Icons.auto_awesome_outlined,
-        title: s.isZh ? '个性化推荐正在完善' : 'Personalized recommendations are in progress',
-        message: s.isZh
-            ? '当前“全部”频道展示最新公开内容。推荐频道将在观看偏好、互动信号和内容质量排序接入后开放。'
-            : 'The All feed currently shows recent public posts. Recommendations will be enabled after watch preferences, engagement signals and content-quality ranking are connected.',
-      );
-    }
-
     if (_channel == 5) {
       return _InfoState(
         icon: Icons.storefront_outlined,
