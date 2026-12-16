@@ -1064,3 +1064,35 @@
 - 上述代码和文档变更已推送 PR #24。最新候选 head：`9e64cd3f300d4d0ac7229a6f941e4829efa35913`。
 - 最新 push Actions run #842（`49771259312`）中，`validate` 与独立 runner probe 均失败，GitHub jobs API 返回两者 steps 为空；Android emulator smoke test 与 iOS simulator build 均 skipped。该运行没有提供 Flutter Analyze / Tests / Build 的结果，不能归因为源码失败，也不能视为通过。
 - PR #24 仍为 Draft、未合并，GitHub 当前报告 `mergeable=false`。未执行合并、生产迁移或部署。
+
+
+## 订单取消、预留释放与退款闭环审计（2026-12-16）
+
+### 取消订单与库存返还
+
+- 生产数据库 `customer_cancel_checkout_order` 会先锁定订单行（`FOR UPDATE`），仅对 `pending_payment` 且尚未释放预留的订单返还库存，再在同一数据库事务内将订单标记为 `cancelled` 并写入 `reservation_released_at`。重复取消、已付款或已释放订单不会再次返还。
+- 生产 `release_expired_checkout_reservations()` 同样锁定待付款订单，使用 `FOR UPDATE SKIP LOCKED` 避免多个 worker 重复处理；返还商品 / SKU 库存后标记订单取消。生产 pg_cron 中已存在启用的每分钟任务调用该函数。
+- 这两条库存返还路径的订单状态和库存更新位于同一 PostgreSQL 函数事务中；按函数定义，若中途 SQL 失败会整体回滚。这里只读审阅了函数定义和 cron 元数据，没有执行真实订单或并发测试。
+- 卖家端没有硬删除商品入口，商品采用 active / archived / draft 状态切换；因此本轮没有发现卖家从当前 UI 删除基础商品而导致待付款无规格订单的 product_id 被外键 SET NULL、后续无法返还基础库存的直接操作路径。数据库层仍保留该外键语义，未来若增加硬删除功能，必须禁止删除存在未释放库存预留的商品。
+
+### 付款事件与超时竞态
+
+- 候选 Airwallex webhook 的数据库函数先锁定 payment transaction，再锁定 order。成功事件只有在订单仍为 pending_payment、价格已 finalized、库存预留未释放且未过期、金额和币种完全匹配时才把订单置为 paid；否则把订单置为 disputed，避免迟到的支付成功事件把已取消 / 已释放库存的订单伪装成正常付款成功。
+- 候选 webhook 对同一 provider event ID 做幂等记录，并校验支付金额、币种；失败 / 取消事件不会把已成功付款降级。候选 Payment Intent 创建函数只记录服务端意图，Edge Function 明确返回 `payment_ready: false`，并未接入真实支付授权或扣款。
+- **生产与候选的差异：** 生产当前没有 `payment-intent-create` 或 `airwallex-webhook` Edge Function；生产仍没有真实支付通道闭环。上述迟到支付保护仅存在候选迁移 / 代码，未部署生产，也未通过支付沙盒事件验证。
+
+### 退款与退货流程断点
+
+- 生产 `customer_request_refund` 会锁定订单和支付交易、校验已验证支付、币种和剩余可退款金额，并通过幂等键防止重复请求；但生产 Edge Function 返回 `provider_refund_started: false`，仅创建退款申请，不会向支付服务商发起退款。
+- 生产 `order-after-sales` 允许卖家将退货 / 售后申请从 submitted 更新为 seller_accepted 或 seller_rejected，并用条件更新避免重复审核；卖家接受申请本身不会调用退款函数、支付服务商退款或库存返还。
+- 当前 `refund_records` 没有 `order_return_request_id` / `order_item_id` 关联字段；售后申请和金额退款记录是两套独立记录。当前流程没有“卖家接受退货 → 买家寄回 → 卖家验收 → 按商品行金额创建退款 → 支付渠道确认 → 订单 / 退款状态同步”的完整闭环。
+- 实物退货不应在卖家刚接受申请时就自动加回可售库存；应在退货实物收回并验收后，根据商品状态和可再次销售条件执行库存入库，并写入库存流水。数字商品或无需退货的退款则应走不同策略。
+- 生产数据库现有 refund_records、order_return_requests 均无业务样本，不能声称真实退款或退货已完成验收。
+
+### 本轮结论与上线门槛
+
+- **已确认可用的基础能力：** 待付款订单取消和每分钟超时释放有数据库事务保护；重复处理不会重复返还库存。生产 cron 任务处于 active。
+- **支付上线阻断：** 生产尚无真实 Payment Intent / provider webhook；候选迟到支付保护未部署、未经过 provider sandbox 验证。
+- **退款 / 售后上线阻断：** 退款申请没有真实 provider refund；卖家接受售后申请与金额退款、库存验收没有闭环关联。
+- 本轮仅检查候选代码、生产 SQL 函数、外键、索引、Edge Function 清单和 cron 元数据；未创建 / 取消订单、未修改库存、未发起退款、未触发 cron、未部署函数或迁移，也未改动生产数据。
+- 未创建收费 Supabase 分支。并发、支付 webhook 重放 / 乱序、退款沙盒、退货验收入库测试均未执行；Flutter Analyze / Tests / Build 与设备验收仍未执行。
