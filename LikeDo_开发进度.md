@@ -773,3 +773,11 @@
 - 修改文件：`lib/features/shop/presentation/orders_screen.dart`。
 - 提交：`3c0cf71c5d7f394f45ca6686fe0f634c8f797639`。
 - 仅修改候选分支 UI；未触发真实售后申请、退款或生产数据写入。Flutter Analyze / Tests / 设备验收尚未运行。
+
+
+## SKU 必选规则与结算错误提示对齐（2026-12-16）
+- 复核 `20261216070000_require_sku_for_variant_products.sql` 发现：商品存在规格记录时，数据库结算函数会拒绝不带 variant_id 的普通商品行，并返回 `VARIANT_REQUIRED`，避免绕过 SKU 级价格和库存。
+- 原 `checkout-create-order` Edge Function 未把 `VARIANT_REQUIRED` 列入已知业务错误，导致其被包装为通用 500 `CHECKOUT_FAILED`；结算页也没有专属提示。
+- 已将该错误加入 Edge Function 的业务错误映射，并在结算页提示买家返回购物车选择具体 SKU。
+- 修改提交：`adc2aa9114d696bada4027349eea63002b45c21c`（Edge Function）、`72713be931ce29a7422a0c5d8e522ec16f4842e7`（Flutter UI）。
+- 仅候选分支修改；未部署 Edge Function、未应用数据库迁移、未创建真实订单或扣款。Flutter 分析、测试与设备验收尚未运行。
