@@ -115,11 +115,13 @@ class _PostDetailScreenState extends State<PostDetailScreen>
   Future<void> _loadEngagement() async {
     if (!AuthService.instance.isSignedIn) return;
     try {
+      final userId = AuthService.instance.currentUser?.id;
+      if (userId == null) return;
       final values = await Future.wait([
         _repository.hasLiked(widget.postId),
         _repository.hasBookmarked(widget.postId),
       ]);
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       setState(() {
         _liked = values[0];
         _saved = values[1];
@@ -148,15 +150,20 @@ class _PostDetailScreenState extends State<PostDetailScreen>
 
   Future<void> _toggleLike() async {
     if (_busy || !await _ensureSignedIn('like')) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
     setState(() => _busy = true);
     try {
       final value = await _repository.toggleLike(widget.postId);
-      if (mounted) {
-        setState(() {
-          _liked = value;
-          _likeCount = (_likeCount + (value ? 1 : -1)).clamp(0, 1 << 31).toInt();
-        });
-      }
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      final counts = await _repository.fetchPostCounts(widget.postId);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      setState(() {
+        _liked = value;
+        _likeCount = counts?.likeCount ??
+            (_likeCount + (value ? 1 : -1)).clamp(0, 1 << 31).toInt();
+        if (counts != null) _commentCount = counts.commentCount;
+      });
     } catch (_) {
       _showError();
     } finally {
@@ -166,10 +173,13 @@ class _PostDetailScreenState extends State<PostDetailScreen>
 
   Future<void> _toggleSave() async {
     if (_busy || !await _ensureSignedIn('bookmark')) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
     setState(() => _busy = true);
     try {
       final value = await _repository.toggleBookmark(widget.postId);
-      if (mounted) setState(() => _saved = value);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      setState(() => _saved = value);
     } catch (_) {
       _showError();
     } finally {
@@ -194,7 +204,14 @@ class _PostDetailScreenState extends State<PostDetailScreen>
       useSafeArea: true,
       builder: (_) => _PostCommentsSheet(postId: post.id, repository: _repository),
     );
-    if (created == true && mounted) setState(() => _commentCount++);
+    if (created == true && mounted) {
+      final counts = await _repository.fetchPostCounts(post.id);
+      if (!mounted) return;
+      setState(() {
+        _commentCount = counts?.commentCount ?? (_commentCount + 1);
+        if (counts != null) _likeCount = counts.likeCount;
+      });
+    }
   }
 
   @override
