@@ -159,7 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _selectChannel(int index) async {
     if (index == 5) {
-      context.go('/shop');
+      context.push('/shop');
       return;
     }
 
