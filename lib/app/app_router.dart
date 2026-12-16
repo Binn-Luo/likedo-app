@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -85,66 +86,92 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/shop/seller/:productId/variants',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => SellerVariantsScreen(productId: state.pathParameters['productId']!),
+      pageBuilder: (context, state) => _cupertinoPage(
+        state,
+        SellerVariantsScreen(productId: state.pathParameters['productId']!),
+      ),
     ),
     GoRoute(
       path: '/shop/seller/after-sales',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const AfterSalesScreen(sellerMode: true),
+      pageBuilder: (context, state) => _cupertinoPage(
+        state,
+        const AfterSalesScreen(sellerMode: true),
+      ),
     ),
     GoRoute(
       path: '/after-sales',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const AfterSalesScreen(),
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const AfterSalesScreen()),
     ),
     GoRoute(
       path: '/shop/seller/orders',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const SellerOrdersScreen(),
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const SellerOrdersScreen()),
     ),
     GoRoute(
       path: '/shop/seller',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const SellerProductsScreen(),
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const SellerProductsScreen()),
     ),
     GoRoute(
       path: '/addresses',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const AddressesScreen(),
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const AddressesScreen()),
     ),
     GoRoute(
       path: '/orders',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const OrdersScreen(),
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const OrdersScreen()),
     ),
     GoRoute(
       path: '/shop',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const ShopScreen(),
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const ShopScreen()),
       routes: [
         GoRoute(
           path: 'product/:productId',
-          builder: (context, state) => ProductDetailScreen(productId: state.pathParameters['productId']!),
+          pageBuilder: (context, state) => _cupertinoPage(
+            state,
+            ProductDetailScreen(productId: state.pathParameters['productId']!),
+          ),
         ),
         GoRoute(
           path: 'cart',
-          builder: (context, state) => const CartScreen(),
+          pageBuilder: (context, state) =>
+              _cupertinoPage(state, const CartScreen()),
         ),
         GoRoute(
           path: 'checkout',
-          builder: (context, state) => const CheckoutScreen(),
+          pageBuilder: (context, state) =>
+              _cupertinoPage(state, const CheckoutScreen()),
         ),
       ],
     ),
     GoRoute(
       path: '/search',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const SearchScreen(),
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const SearchScreen()),
     ),
     GoRoute(
       path: '/settings',
       parentNavigatorKey: _rootNavigatorKey,
-      builder: (context, state) => const SettingsScreen(),
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const SettingsScreen()),
     ),
   ],
 );
+
+
+/// Detail routes use CupertinoPage so iOS users get the native leading-edge
+/// swipe-to-pop gesture. Android continues to use the system back navigation.
+Page<void> _cupertinoPage(GoRouterState state, Widget child) {
+  return CupertinoPage<void>(key: state.pageKey, child: child);
+}
