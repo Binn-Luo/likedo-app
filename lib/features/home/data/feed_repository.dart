@@ -69,9 +69,17 @@ class FeedRepository {
         query = query.inFilter('author_id', followedIds);
     }
 
-    final rows = await query
-        .order('created_at', ascending: false)
-        .range(offset, offset + _pageSize - 1);
+    // Recommended is currently a transparent, deterministic popularity feed.
+    // It uses engagement counts already maintained on posts, then recency as a
+    // tie-breaker. Personalized ranking can replace this once watch/quality
+    // signals and recommendation infrastructure are available.
+    final orderedQuery = channel == FeedChannel.recommended
+        ? query
+            .order('like_count', ascending: false)
+            .order('comment_count', ascending: false)
+            .order('created_at', ascending: false)
+        : query.order('created_at', ascending: false);
+    final rows = await orderedQuery.range(offset, offset + _pageSize - 1);
 
     return Future.wait(rows.map((row) async {
       final path = (row['thumbnail_url'] as String?)?.trim().isNotEmpty == true
