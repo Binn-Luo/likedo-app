@@ -739,3 +739,5 @@
 - 生产 `checkout-create-order` v1 和 `customer-request-refund` v2 已启用 JWT 验证。订单创建 RPC 与退款请求 RPC 均仅允许 service_role 执行；退款 Edge Function 明确返回 `provider_refund_started: false`。当前支付仍是 estimate-only / 退款申请记录，不是已接通支付渠道的真实收付款。
 - CI run #788 新增的独立 GitHub runner probe 也在没有任何 step 记录的情况下失败，且 validate job 同样 steps=null；日志接口返回 BlobNotFound，未生成 artifacts。由于与 Flutter 无关的基础 runner job 也失败，当前证据更偏向 Actions job 启动/运行环境或日志可观测性问题，不能归因于 Flutter 源码，也不能宣称构建通过。
 - PR #24 仍 Draft、未合并；候选分支相对 main ahead 473 / behind 8，GitHub 报告 mergeable=false。暂不进行强推、合并或覆盖 main。
+
+- 对 run #788 的失败任务执行了一次 GitHub 原生 rerun；重跑后 `runner-health` 与 `validate` 仍均在无 steps / 无日志的状态下失败，iOS/Android 后续任务跳过。当前不是可定位的 Flutter analyzer/test 错误；需待 Actions job 能正常启动并提供日志后再继续源码级 CI 修复。
