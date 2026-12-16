@@ -953,3 +953,32 @@
 - **真实支付、最终税费 / 运费报价、退款执行均未就绪。商城与支付仍属于第一阶段目标，但不能标记为已上线。**
 - 本轮只读检查生产 Supabase；未修改生产数据库、RLS、Storage、Edge Function 或真实交易数据。
 - 未创建收费 Supabase 分支；Flutter Analyze / Tests / Build 和设备验收仍未执行。
+
+## 游客浏览与认证边界复核（2026-12-16）
+
+### 路由与页面代码检查
+
+- `app_router.dart` 使用五个 StatefulShell 分支：Home、Shorts、Create、Messages、Profile；全局 redirect 仅处理密码恢复流程，没有全局 AuthGate。
+- 登录 / 注册通过可关闭 AuthDialog 呈现；`requireSignIn` 对游客显示弹窗，关闭后返回 false，不应阻断主页面导航。
+- Home / Shorts 的公开内容读取保持游客可用；点赞、评论、收藏、关注等操作在交互入口要求登录。
+- Create 页面可作为主导航页面打开，但保存草稿、发布等账号动作要求登录。
+- Messages 页面游客可进入，但私信与通知数据区域提示登录，不向游客暴露会话数据。
+- Profile 页面游客可打开并浏览访客态；编辑资料、账号数据分类和订单等账号操作要求登录。退出登录入口只在已登录状态显示。
+- AuthService 通过 Supabase Auth 状态流通知页面；Home、Shorts、Messages、Profile 等相关页面按当前用户身份刷新或清理状态。此前已完成的消息 / 详情 / 合集账号切换竞态修复继续保留。
+
+### 生产 RLS 只读核验
+
+- `posts`：anon 仅可读取 public；authenticated 可读取 public、本人及关注作者的 followers 内容。
+- `comments`：anon 仅可读取 public 帖子评论；authenticated 读取范围受帖子可见性限制，新增评论必须以当前用户身份写入。
+- `post_likes` / `bookmarks`：读写仅授予 authenticated；写入和删除受当前用户 ID 与目标帖子可见性约束。
+- `follows`：读取仅授予 authenticated；新增关注必须满足 follower_id = auth.uid()，取消关注仅能删除自己的关系。
+- `conversations` / `conversation_members` / `messages`：读取要求 authenticated 且为会话成员；消息写入要求 sender_id = auth.uid() 且属于该会话。
+- `notifications`：仅收件人可读取和更新自己的通知。
+- `profiles`：anon / authenticated 可读取公开资料字段；用户只能插入或更新自己的 profile 行。当前 profiles 表只包含公开资料字段，不含认证凭据。
+
+### 本轮结论与待验收
+
+- 代码路由和生产 RLS 与“游客浏览五个主页面、账户操作才要求登录”的产品决定基本一致；没有发现全局登录拦截。
+- 这是静态代码审查与生产策略只读核验，不代表已经完成游客 / 登录 / 退出 / 双账号真机验收。
+- 邮箱验证回跳、密码恢复深链、登录弹窗关闭、游客连续浏览五个页面、账号切换时所有页面状态清理，仍需设备验收。
+- 本轮未修改生产数据库、RLS、Auth 配置或 Edge Function；Flutter Analyze / Tests / Build 未执行。
