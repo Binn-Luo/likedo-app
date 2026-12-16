@@ -666,3 +666,6 @@
 - 本轮只修改候选分支代码，没有创建真实订单、预留库存、修改生产 Supabase 或触发真实支付。
 - 验证边界：已从 GitHub 回读确认三处保护代码已写入；最新提交尚无可读取的 Actions workflow run。当前环境无 Flutter/Dart SDK，未运行 analyze、tests、build 或设备端双账号切换验收。PR #24 继续保持 Open / Draft，未合并。
 - 代码提交：`e3b6241c7d3e556358d7a5e62048c3d7b2b81eed`、`049db4a723412e2b39970e24ab7dc669dbb0c298`、`1dbcf7eec74e2cfdeb0af0ee1395dd1998f63e6f`。
+
+
+- 商城账号隔离复核继续扩展：订单列表和收货地址列表也增加身份变更监听与请求代次校验；账号切换时替换列表 Future，使旧账号的异步返回不能继续显示在新账号页面。相关提交：`59df02e6037298f13edc7c44b52bf7f76a6b2e66`、`37481dc1dcd1713d39e8cf05df0f062d46efd6f4`。
