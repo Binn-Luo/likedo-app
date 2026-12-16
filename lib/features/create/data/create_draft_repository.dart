@@ -274,15 +274,21 @@ class CreateDraftRepository {
           .map((row) => row['object_path'] as String)
           .where((path) => !newMedia.any((item) => item['object_path'] == path))
           .toList(growable: false);
+      var oldRowsRemoved = oldIds.isEmpty;
       if (oldIds.isNotEmpty) {
-        await _client
-            .from('post_draft_media')
-            .delete()
-            .eq('draft_id', draftId)
-            .eq('author_id', userId)
-            .inFilter('id', oldIds);
+        try {
+          await _client
+              .from('post_draft_media')
+              .delete()
+              .eq('draft_id', draftId)
+              .eq('author_id', userId)
+              .inFilter('id', oldIds);
+          oldRowsRemoved = true;
+        } catch (_) {
+          // Keep the old rows and objects if replacement cleanup is incomplete.
+        }
       }
-      if (oldPaths.isNotEmpty) {
+      if (oldRowsRemoved && oldPaths.isNotEmpty) {
         try {
           await _client.storage.from('post-media').remove(oldPaths);
         } catch (_) {}
