@@ -348,3 +348,32 @@
 - 增加 USD（2 位）、JPY（0 位）、KWD（3 位）及异常币种代码的格式化测试。
 - 此次仅修改客户端显示与测试，不修改价格计算、汇率、税率或支付逻辑。
 - 待 CI 验证和代码审查。
+
+
+## 2026-12-16：整合候选分支审查记录
+
+### 本轮已核验
+
+- PR #24 仍为 Draft / Open，目标分支为 `main`；整合分支为 `integration/likedo-release-candidate-20261215`。本轮读取时包含 268 个提交、75 个变更文件；未合并。
+- GitHub Actions 最近一次 Runner 尝试在 job steps 尚未生成时失败，不能据此判断 Flutter Analyze、Tests 或 Android / iOS 构建失败。开发继续采用代码审查、数据库只读审计和可用的本地 / 替代执行环境；Runner 恢复后补齐正式 CI 证据。
+- Supabase 项目状态为 ACTIVE_HEALTHY。生产环境当前列出的 5 个 ACTIVE Edge Functions 为 checkout-create-order、checkout-cancel-order、seller-orders、customer-request-refund、order-after-sales，均开启 JWT 验证。
+- 生产环境迁移记录当前止于 `20261216052412 index_conversations_created_by`。整合分支新增的支付事件账本、支付意图、订单定价和支付交易关联迁移（`20261214020100` 至 `20261214020400`）尚未出现在生产迁移记录中。
+- 整合分支包含 `airwallex-webhook`、`payment-intent-create`、`order-finalize-pricing` 等支付相关 Edge Function 源码；这些函数尚未出现在生产 ACTIVE 函数清单中。当前不得把分支源码视为已部署能力。
+- 当前结算客户端会调用 `order-finalize-pricing`，但该函数尚未部署到生产环境；因此生产端最终报价流程尚未完成联调。
+- `payment-intent-create` 源码明确返回 `payment_ready=false` 和 `PAYMENT_PROVIDER_NOT_CONFIGURED`；Airwallex Webhook 源码存在签名验证与事件账本处理逻辑，但仅有源码不代表支付商账户、密钥、回调配置和生产部署均已完成。真实扣款、支付成功、退款成功仍未验收。
+- 首页“附近”频道当前尚未接入真实地理位置 / 附近内容查询；代码对该频道不执行普通 Feed 查询。不可标记为已完成。
+- 首页“推荐”当前使用公开内容的点赞数、评论数及发布时间进行确定性排序，不是个性化推荐系统。
+- Supabase 安全检查仍报告 Auth 泄露密码保护未启用；该设置需在 Supabase Auth 配置中处理，不能通过现有数据库迁移假装修复。
+
+### 发布前阻断项
+
+1. 审查并验证 PR #24 中新增的数据库迁移，再按顺序部署 Edge Functions；不得先部署后审查，也不得把未应用迁移的函数单独投入生产。
+2. 完成支付服务商商户账户、环境密钥、Webhook 回调配置、签名验证、幂等、金额 / 币种一致性和失败 / 重试 / 退款测试；在此之前商城只能作为目录、购物车和订单基础，不得开放真实收款。
+3. 完成游客浏览、登录 / 注册 / 邮箱验证 / 退出、发布互动、消息权限和媒体访问的端到端测试。
+4. 完成 Android / iOS 设备验收；CI 恢复后补充 Analyze、单元测试、构建及模拟器运行证据。
+5. 启用并验证泄露密码保护；继续审查未成年人保护、举报审核和全球地区合规规则。
+
+### 操作边界
+
+- 本轮只读检查 GitHub 分支源码和 Supabase 生产元数据；没有应用生产数据库迁移、部署 Edge Function、创建测试订单或触发真实支付。
+- PR #24 保持 Draft，未合并到 main。
