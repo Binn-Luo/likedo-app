@@ -873,3 +873,13 @@
 - 发现 Storage helper `private.can_read_post_media` 原先只匹配 `posts.media_url` 和 `post_media.object_path`，不匹配独立缩略图路径 `posts.thumbnail_url` / `post_media.thumbnail_path`。对于存储在 private bucket 的独立私密视频缩略图，可能导致合法 signed URL 读取失败。已在候选迁移 `20261216090000_add_multi_media_post_drafts.sql` 扩展匹配，并保留作者 / public / followers 三种可见性判断、SECURITY DEFINER 和空 search_path。提交：`37df6f6ecca04c929cc6482201ddd215858bcf36`。未应用生产。
 - 仍需隔离环境验证：不同身份对 public / followers / private 主媒体和缩略图的 signed URL；账号 A 打开编辑窗口后切换账号 B 再保存；likes / bookmarks 的跨账号查询；资料表公开字段范围。生产无 private 帖子样本，无法进行端到端验证。
 - 本轮生产数据库只执行只读查询，未改 RLS / Storage / 函数或数据。未部署、未创建测试用户。Flutter Analyze / Tests / build 未执行。
+
+
+## 详情页与会话账号切换隔离复核（2026-12-16）
+
+- 发现作品详情页在账号切换或退出登录后，只重置点赞 / 收藏状态，没有清空已加载的作品正文、图片和视频控制器。若账号 A 正在查看私密作品后切换到账号 B / 游客，旧内容可能继续留在当前页面。已修复：监听用户 ID 变化，立即清空作品数据和视频控制器，递增加载代次，并在新身份下重新请求作品；旧请求和旧视频初始化结果不能覆盖新身份页面。提交：`0d8fdb88736b20fa384f5841644860e34e2730ba`。
+- 评论弹层原先不监听身份变化，账号切换时可能继续显示之前身份加载的评论。现改为检测用户 ID 变化并关闭评论弹层。提交：`13baa785125feed2199633a0414a092a3cc52a19`。
+- 合集详情页原先不监听身份变化，可能在切换账号后继续显示之前读取的私密合集和成员作品。现监听用户 ID 变化并重新执行合集、成员、媒体查询；加载期间不继续展示旧快照。提交：`ad9f85988e31f07f4c23b6c1f2c51723988063a9`。
+- 消息列表、通知列表、会话详情此前已有 active user ID / generation 检查和账号变化时清空状态；本轮回读确认通知加载、已读操作和会话加载均在异步返回后校验当前身份。Repository 对通知已读更新也同时按 notification ID 和 recipient_id 限定。
+- 媒体 signed URL 当前使用 3600 秒有效期。签名 URL 在有效期内属于可转发的 bearer URL，退出登录不会主动撤销已签发链接；页面状态清空可阻止应用继续展示旧内容，但不能使已复制的 URL 立即失效。后续需考虑更短有效期与长视频播放续签策略，不能简单缩短而造成播放中断。
+- 生产数据与 RLS 核查仍不能代替两个真实账号的设备验收；没有创建测试账号或生成私密帖子。Flutter Analyze / Tests / build 未执行，本轮所有修复仍只在候选分支。
