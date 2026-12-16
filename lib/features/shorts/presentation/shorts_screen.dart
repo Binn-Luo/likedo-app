@@ -392,7 +392,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
   Future<void> _openDetails() async {
     final controller = _controller;
     final resumeAfterDetails = controller?.value.isPlaying == true && !_userPaused;
-    if (controller?.value.isPlaying == true) await controller.pause();
+    if (controller?.value.isPlaying == true) await controller?.pause();
     if (!mounted) return;
     setState(() => _detailsOpen = true);
     await context.push('/posts/${widget.post.id}');
