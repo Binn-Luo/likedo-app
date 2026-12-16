@@ -153,11 +153,31 @@ class _SearchScreenState extends State<SearchScreen> {
                                   children: [
                                     if (post.contentType == 'video' ||
                                         post.contentType == 'short_video')
-                                      const SizedBox(
+                                      SizedBox(
                                         width: 104,
                                         height: 84,
-                                        child: Center(
-                                          child: Icon(Icons.play_circle_outline, size: 36),
+                                        child: Stack(
+                                          fit: StackFit.expand,
+                                          alignment: Alignment.center,
+                                          children: [
+                                            if (post.thumbnailUrl?.isNotEmpty == true)
+                                              Image.network(
+                                                post.thumbnailUrl!,
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, __, ___) => const ColoredBox(
+                                                  color: Color(0x11000000),
+                                                  child: Icon(Icons.play_circle_outline, size: 36),
+                                                ),
+                                              )
+                                            else
+                                              const ColoredBox(
+                                                color: Color(0x11000000),
+                                                child: Icon(Icons.play_circle_outline, size: 36),
+                                              ),
+                                            const Center(
+                                              child: Icon(Icons.play_circle_fill, color: Colors.white, size: 30),
+                                            ),
+                                          ],
                                         ),
                                       )
                                     else if (post.mediaUrl?.isNotEmpty == true)
