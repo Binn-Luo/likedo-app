@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -30,6 +32,8 @@ class _PostDetailScreenState extends State<PostDetailScreen>
   late int _commentCount;
   bool _appResumed = true;
   String? _error;
+  String? _activeUserId;
+  int _loadGeneration = 0;
 
   bool get _isVideo =>
       _post?.contentType == 'video' || _post?.contentType == 'short_video';
@@ -38,6 +42,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _activeUserId = AuthService.instance.currentUser?.id;
     AuthService.instance.addListener(_authChanged);
     _appResumed =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -54,20 +59,39 @@ class _PostDetailScreenState extends State<PostDetailScreen>
 
   void _authChanged() {
     if (!mounted) return;
-    if (!AuthService.instance.isSignedIn) {
-      setState(() {
-        _liked = false;
-        _saved = false;
-      });
-    } else {
-      _loadEngagement();
+    final currentUserId = AuthService.instance.currentUser?.id;
+    if (currentUserId == _activeUserId) return;
+    _activeUserId = currentUserId;
+    _loadGeneration++;
+    final previousController = _videoController;
+    _videoController = null;
+    if (previousController != null) {
+      unawaited(previousController.dispose());
     }
+    setState(() {
+      // Clear private post content immediately. A new session must pass RLS
+      // again before any previously loaded text or media is displayed.
+      _post = null;
+      _liked = false;
+      _saved = false;
+      _busy = false;
+      _loading = true;
+      _error = null;
+    });
+    _load();
   }
 
+  bool _isCurrentLoad(int generation, String? userId) =>
+      mounted &&
+      generation == _loadGeneration &&
+      AuthService.instance.currentUser?.id == userId;
+
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
+    final requestedUserId = AuthService.instance.currentUser?.id;
     try {
       final post = await _repository.fetchPostById(widget.postId);
-      if (!mounted) return;
+      if (!_isCurrentLoad(generation, requestedUserId)) return;
       if (post == null) {
         setState(() {
           _loading = false;
@@ -84,11 +108,12 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         _loading = false;
       });
       if (_isVideo && post.mediaUrl?.isNotEmpty == true) {
-        await _initializeVideo(post.mediaUrl!);
+        await _initializeVideo(post.mediaUrl!, generation, requestedUserId);
       }
-      await _loadEngagement();
+      if (!_isCurrentLoad(generation, requestedUserId)) return;
+      await _loadEngagement(expectedUserId: requestedUserId, generation: generation);
     } catch (_) {
-      if (!mounted) return;
+      if (!_isCurrentLoad(generation, requestedUserId)) return;
       setState(() {
         _loading = false;
         _error = AppStrings.of(context).isZh
@@ -98,30 +123,49 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     }
   }
 
-  Future<void> _initializeVideo(String url) async {
+  Future<void> _initializeVideo(
+    String url,
+    int generation,
+    String? requestedUserId,
+  ) async {
     final controller = VideoPlayerController.networkUrl(Uri.parse(url));
     _videoController = controller;
     try {
       await controller.initialize();
+      if (!_isCurrentLoad(generation, requestedUserId)) {
+        await controller.dispose();
+        return;
+      }
       await controller.setLooping(false);
-      if (!mounted) return;
+      if (!_isCurrentLoad(generation, requestedUserId)) {
+        await controller.dispose();
+        return;
+      }
       setState(() {});
       if (!_appResumed) await controller.pause();
     } catch (_) {
-      if (mounted) setState(() {});
+      if (_isCurrentLoad(generation, requestedUserId)) setState(() {});
     }
   }
 
-  Future<void> _loadEngagement() async {
-    if (!AuthService.instance.isSignedIn) return;
+  Future<void> _loadEngagement({
+    String? expectedUserId,
+    int? generation,
+  }) async {
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null || (expectedUserId != null && userId != expectedUserId)) {
+      if (mounted && AuthService.instance.currentUser?.id == null) {
+        setState(() { _liked = false; _saved = false; });
+      }
+      return;
+    }
     try {
-      final userId = AuthService.instance.currentUser?.id;
-      if (userId == null) return;
       final values = await Future.wait([
         _repository.hasLiked(widget.postId),
         _repository.hasBookmarked(widget.postId),
       ]);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId ||
+          (generation != null && generation != _loadGeneration)) return;
       setState(() {
         _liked = values[0];
         _saved = values[1];
@@ -167,7 +211,9 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     } catch (_) {
       _showError();
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && AuthService.instance.currentUser?.id == userId) {
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -183,7 +229,9 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     } catch (_) {
       _showError();
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && AuthService.instance.currentUser?.id == userId) {
+        setState(() => _busy = false);
+      }
     }
   }
 
