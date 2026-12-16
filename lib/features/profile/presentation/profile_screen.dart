@@ -195,6 +195,49 @@ class _ProfileBodyState extends State<_ProfileBody> {
         _shortcuts(zh),
         const SizedBox(height: 18),
         _MyWorksSection(signedIn: _signedIn),
+        if (_signedIn) ...[
+          const SizedBox(height: 12),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.logout),
+            title: Text(zh ? '退出登录' : 'Log out'),
+            onTap: () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: Text(zh ? '退出登录' : 'Log out'),
+                  content: Text(
+                    zh ? '确定要退出当前账号吗？' : 'Are you sure you want to log out?',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(false),
+                      child: Text(zh ? '取消' : 'Cancel'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.of(dialogContext).pop(true),
+                      child: Text(zh ? '退出登录' : 'Log out'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true || !mounted) return;
+              try {
+                await AuthService.instance.signOut();
+              } catch (_) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        zh ? '退出登录失败，请重试。' : 'Could not log out. Please try again.',
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
+          ),
+        ],
       ]),
     );
   }
