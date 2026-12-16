@@ -11,7 +11,11 @@ class MainShell extends StatelessWidget {
 
   void _onDestinationSelected(int index) {
     final isReselected = index == navigationShell.currentIndex;
-    navigationShell.goBranch(index, initialLocation: isReselected);
+    // Keep an in-progress creation editor intact when Create is tapped again.
+    navigationShell.goBranch(
+      index,
+      initialLocation: isReselected && index != 2,
+    );
 
     // A second tap on the active destination refreshes its root page.
     if (isReselected) {
