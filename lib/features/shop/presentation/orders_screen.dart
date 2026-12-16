@@ -95,6 +95,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
     Map<String, dynamic> payment,
     num remaining,
   ) async {
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
     final s = AppStrings.of(context);
     final amountController = TextEditingController(text: remaining.toString());
     final reasonController = TextEditingController(text: 'other');
@@ -138,7 +140,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
     amountController.dispose();
     reasonController.dispose();
-    if (values == null || !mounted) return;
+    if (values == null || !mounted || AuthService.instance.currentUser?.id != userId) return;
 
     final amount = num.tryParse(values[0]);
     final reason = values[1];
@@ -165,7 +167,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         idempotencyKey: idempotencyKey,
       );
       _refundIdempotencyKeys.remove(requestScope);
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(s.isZh
             ? '退款申请已提交，尚未向支付渠道发起退款。'
@@ -173,7 +175,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       );
       await _refresh();
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       final raw = error.toString();
       final message = raw.contains('REFUND_AMOUNT_EXCEEDS_REMAINING')
           ? (s.isZh ? '可退款余额已变化，请刷新订单。' : 'Refundable balance changed. Refresh and retry.')
@@ -185,6 +187,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Future<void> _cancel(Map<String, dynamic> order) async {
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
     final s = AppStrings.of(context);
     final zh = s.isZh;
     final id = order['id'] as String;
@@ -207,11 +211,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || AuthService.instance.currentUser?.id != userId) return;
     setState(() => _cancelling.add(id));
     try {
       final cancelled = await _repository.cancelOrder(id);
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(cancelled
@@ -221,17 +225,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
       );
       await _refresh();
     } catch (_) {
-      if (mounted) {
+      if (mounted && AuthService.instance.currentUser?.id == userId) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(zh ? '取消失败，请稍后重试' : 'Could not cancel order')),
         );
       }
     } finally {
-      if (mounted) setState(() => _cancelling.remove(id));
+      if (mounted && AuthService.instance.currentUser?.id == userId) setState(() => _cancelling.remove(id));
     }
   }
 
   Future<void> _requestAfterSales(Map<String, dynamic> item) async {
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
     final zh = AppStrings.of(context).isZh;
     final maxQuantity = (item['quantity'] as num?)?.toInt() ?? 1;
     var selectedQuantity = maxQuantity;
@@ -302,7 +308,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
     final detailsText = details.text.trim();
     details.dispose();
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || AuthService.instance.currentUser?.id != userId) return;
     try {
       await AfterSalesRepository().createRequest(
         orderItemId: item['id'] as String,
@@ -310,12 +316,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
         reasonCode: reason,
         details: detailsText,
       );
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(zh ? '售后申请已提交' : 'After-sales request submitted')),
       );
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       final raw = error.toString();
       final message = raw.contains('ACTIVE_REQUEST_EXISTS')
           ? (zh ? '该商品已有正在处理的售后申请。' : 'An active request already exists for this item.')
