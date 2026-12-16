@@ -350,10 +350,12 @@ class FeedRepository {
     return Future.wait(rows.map((row) async {
       final postId = row['id'] as String;
       final attached = mediaByPost[postId] ?? const <Map<String, dynamic>>[];
-      final paths = attached
-          .map((media) => media['object_path'] as String?)
-          .whereType<String>()
-          .where((path) => path.trim().isNotEmpty)
+      final validMedia = attached.where((media) {
+        final path = media['object_path'] as String?;
+        return path != null && path.trim().isNotEmpty;
+      }).toList(growable: false);
+      final paths = validMedia
+          .map((media) => media['object_path'] as String)
           .toList(growable: false);
 
       final fallbackPath =
@@ -361,27 +363,26 @@ class FeedRepository {
               ? row['thumbnail_url'] as String
               : row['media_url'] as String?;
 
-      final mediaUrls = <String>[];
+      final resolvedByPath = <String, String>{};
       for (final path in paths) {
         final url = await _resolveMediaUrl(client, path);
-        if (url != null) mediaUrls.add(url);
+        if (url != null) resolvedByPath[path] = url;
       }
+      final mediaUrls = paths
+          .map((path) => resolvedByPath[path])
+          .whereType<String>()
+          .toList(growable: false);
 
       if (mediaUrls.isEmpty) {
         final fallback = await _resolveMediaUrl(client, fallbackPath);
         if (fallback != null) mediaUrls.add(fallback);
       }
 
-      final primaryIndex = attached.indexWhere(
-        (media) => media['is_primary'] == true,
-      );
-      final primaryPath = primaryIndex >= 0 &&
-              primaryIndex < paths.length
-          ? paths[primaryIndex]
-          : null;
-      final primaryUrl = primaryPath == null
-          ? null
-          : await _resolveMediaUrl(client, primaryPath);
+      final primary = validMedia.where((media) => media['is_primary'] == true);
+      final primaryPath =
+          primary.isEmpty ? null : primary.first['object_path'] as String?;
+      final primaryUrl =
+          primaryPath == null ? null : resolvedByPath[primaryPath];
 
       return FeedPost.fromMap(
         row,
