@@ -95,7 +95,10 @@ class _SellerVariantsScreenState extends State<SellerVariantsScreen> {
           sku: sku.text, price: price.text.trim().isEmpty ? null : num.parse(price.text),
           stockQuantity: int.parse(stock.text), isActive: active,
         );
-        if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+        if (!mounted || AuthService.instance.currentUser?.id != userId) {
+          for (final controller in [title, sku, price, stock]) { controller.dispose(); }
+          return;
+        }
         await _reload();
       } catch (_) {
         if (mounted && AuthService.instance.currentUser?.id == userId) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '规格保存失败' : 'Could not save variant')));
