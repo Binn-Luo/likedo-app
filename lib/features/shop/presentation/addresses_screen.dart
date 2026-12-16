@@ -14,14 +14,47 @@ class _AddressesScreenState extends State<AddressesScreen> {
   final _repository = AddressRepository();
   late Future<List<CustomerAddress>> _future;
   bool _busy = false;
+  int _requestGeneration = 0;
+  String? _activeUserId;
 
   @override
-  void initState() { super.initState(); _future = _repository.fetchAddresses(); }
+  void initState() {
+    super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_handleAuthChanged);
+    _future = _loadAddresses();
+  }
+
+  void _handleAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _activeUserId) return;
+    _activeUserId = nextUserId;
+    _requestGeneration++;
+    if (!mounted) return;
+    setState(() => _future = _loadAddresses());
+  }
+
+  Future<List<CustomerAddress>> _loadAddresses() async {
+    final userId = AuthService.instance.currentUser?.id;
+    final generation = ++_requestGeneration;
+    if (userId == null) return [];
+    final rows = await _repository.fetchAddresses();
+    if (!mounted || generation != _requestGeneration ||
+        AuthService.instance.currentUser?.id != userId) return [];
+    return rows;
+  }
 
   Future<void> _reload() async {
-    final next = _repository.fetchAddresses();
+    final next = _loadAddresses();
     setState(() => _future = next);
     await next;
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    _requestGeneration++;
+    super.dispose();
   }
 
   Future<void> _edit({CustomerAddress? address}) async {
