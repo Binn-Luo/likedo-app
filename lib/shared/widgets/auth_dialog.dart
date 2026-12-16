@@ -134,6 +134,7 @@ class _AuthDialogState extends State<AuthDialog> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final isZh = strings.isZh;
+    final reasonText = widget.reasonLabel(isZh);
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 24),
@@ -166,7 +167,7 @@ class _AuthDialogState extends State<AuthDialog> {
                     : strings.login,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
-              if (widget.reasonLabel(isZh) case final reasonText?) ...[
+              if (reasonText != null) ...[
                 const SizedBox(height: 8),
                 Text(reasonText, style: Theme.of(context).textTheme.bodyMedium),
               ],
