@@ -261,6 +261,43 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
     return mime;
   }
 
+  void _normalizeDraftMediaItems() {
+    _draftMediaItems = List.generate(
+      _draftMediaItems.length,
+      (index) {
+        final item = _draftMediaItems[index];
+        return PostDraftMedia(
+          objectPath: item.objectPath,
+          mimeType: item.mimeType,
+          fileSizeBytes: item.fileSizeBytes,
+          sortOrder: index,
+          isPrimary: index == 0,
+        );
+      },
+    );
+    final primary = _draftMediaItems.isEmpty ? null : _draftMediaItems.first;
+    _draftMediaPath = primary?.objectPath;
+    _draftMediaMimeType = primary?.mimeType;
+    _draftMediaSizeBytes = primary?.fileSizeBytes;
+  }
+
+  void _moveDraftMedia(int index, int direction) {
+    final next = index + direction;
+    if (next < 0 || next >= _draftMediaItems.length) return;
+    setState(() {
+      final item = _draftMediaItems.removeAt(index);
+      _draftMediaItems.insert(next, item);
+      _normalizeDraftMediaItems();
+    });
+  }
+
+  void _removeDraftMedia(int index) {
+    setState(() {
+      _draftMediaItems.removeAt(index);
+      _normalizeDraftMediaItems();
+    });
+  }
+
   void _moveImage(int index, int direction) {
     final next = index + direction;
     if (next < 0 || next >= _images.length) return;
@@ -635,13 +672,59 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                 ),
               ),
               if (_media == null && _images.isEmpty &&
-                  (_draftMediaItems.isNotEmpty || _draftMediaPath != null))
+                  widget.contentType == 'image_text' &&
+                  _draftMediaItems.isNotEmpty) ...[
+                Text(isZh ? '已保存图片顺序（第一张为封面）' : 'Saved image order (first image is cover)'),
+                const SizedBox(height: 8),
+                for (var index = 0; index < _draftMediaItems.length; index++)
+                  Card(
+                    child: ListTile(
+                      leading: Icon(
+                        index == 0 ? Icons.image : Icons.photo_outlined,
+                      ),
+                      title: Text(
+                        _draftMediaItems[index].objectPath.split('/').last,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: Text(index == 0
+                          ? (isZh ? '封面 · 已保存' : 'Cover · Saved')
+                          : (isZh ? '第 ${index + 1} 张 · 已保存' : 'Image ${index + 1} · Saved')),
+                      trailing: SizedBox(
+                        width: 144,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            IconButton(
+                              tooltip: isZh ? '上移' : 'Move up',
+                              onPressed: _busy || index == 0
+                                  ? null
+                                  : () => _moveDraftMedia(index, -1),
+                              icon: const Icon(Icons.arrow_upward),
+                            ),
+                            IconButton(
+                              tooltip: isZh ? '下移' : 'Move down',
+                              onPressed: _busy || index == _draftMediaItems.length - 1
+                                  ? null
+                                  : () => _moveDraftMedia(index, 1),
+                              icon: const Icon(Icons.arrow_downward),
+                            ),
+                            IconButton(
+                              tooltip: isZh ? '移除' : 'Remove',
+                              onPressed: _busy ? null : () => _removeDraftMedia(index),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ] else if (_media == null && _images.isEmpty &&
+                  _draftMediaPath != null)
                 ListTile(
                   leading: const Icon(Icons.check_circle_outline),
-                  title: Text(isZh
-                      ? '草稿媒体已保存（${_draftMediaItems.isNotEmpty ? _draftMediaItems.length : 1} 项）'
-                      : 'Draft media saved (${_draftMediaItems.isNotEmpty ? _draftMediaItems.length : 1})'),
-                  subtitle: Text(isZh ? '发布时将复用已保存文件' : 'Saved files will be reused on publish'),
+                  title: Text(isZh ? '草稿媒体已保存' : 'Draft media saved'),
+                  subtitle: Text(_draftMediaMimeType ?? ''),
                 ),
               if (_images.isNotEmpty) ...[
                 const SizedBox(height: 10),
