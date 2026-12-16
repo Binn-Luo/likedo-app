@@ -28,12 +28,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   ShopProductVariant? _selectedVariant(ShopProduct product) {
     if (product.variants.isEmpty) return null;
     for (final variant in product.variants) {
-      if (variant.id == _selectedVariantId) return variant;
+      if (variant.id == _selectedVariantId && variant.isActive) return variant;
     }
     for (final variant in product.variants) {
-      if (variant.stockQuantity > 0) return variant;
+      if (variant.isActive && variant.stockQuantity > 0) return variant;
     }
-    return product.variants.first;
+    for (final variant in product.variants) {
+      if (variant.isActive) return variant;
+    }
+    return null;
   }
 
   Future<void> _add(ShopProduct product, ShopProductVariant? variant) async {
@@ -77,7 +80,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           }
           final variant = _selectedVariant(product);
           final price = variant?.price ?? product.price;
-          final stock = variant?.stockQuantity ?? product.stockQuantity;
+          final stock = product.variants.isNotEmpty
+              ? (variant?.stockQuantity ?? 0)
+              : product.stockQuantity;
           final images = <String>{
             if (product.coverImageUrl?.isNotEmpty == true) product.coverImageUrl!,
             ...product.imageUrls,
@@ -148,11 +153,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           final label = item.title
                               + (item.price == null
                                   ? ''
-                                  : ' · ' + formatCurrencyAmount(item.price!, product.currency, locale: Localizations.localeOf(context).toString()));
+                                  : ' · ' + formatCurrencyAmount(item.price!, product.currency, locale: Localizations.localeOf(context).toString()))
+                              + (!item.isActive
+                                  ? (zh ? ' · 已停用' : ' · Unavailable')
+                                  : item.stockQuantity == 0
+                                      ? (zh ? ' · 缺货' : ' · Out of stock')
+                                      : '');
                           return ChoiceChip(
                             label: Text(label),
                             selected: selected,
-                            onSelected: item.stockQuantity > 0
+                            onSelected: item.isActive && item.stockQuantity > 0
                                 ? (_) => setState(() => _selectedVariantId = item.id)
                                 : null,
                           );
@@ -181,7 +191,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           final product = snapshot.data;
           if (product == null) return const SizedBox.shrink();
           final variant = _selectedVariant(product);
-          final stock = variant?.stockQuantity ?? product.stockQuantity;
+          final stock = product.variants.isNotEmpty
+              ? (variant?.stockQuantity ?? 0)
+              : product.stockQuantity;
           return SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(14),
