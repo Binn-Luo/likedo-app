@@ -39,7 +39,11 @@ class FeedRepository {
     if (!AppConfig.supabaseConfigured) return [];
 
     final client = Supabase.instance.client;
-    var query = client.from('posts').select(_postColumns);
+    // Commerce belongs in the dedicated Shop tab, never in the Home feed.
+    var query = client
+        .from('posts')
+        .select(_postColumns)
+        .neq('content_type', 'product');
 
     switch (channel) {
       case FeedChannel.all:
