@@ -29,6 +29,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
   final _repo = ProfileRepository();
   late Future<Map<String, dynamic>?> _profile;
   late Future<Map<String, dynamic>> _stats;
+  int _worksRefreshEpoch = 0;
 
   bool get _signedIn => AuthService.instance.isSignedIn;
 
@@ -46,7 +47,24 @@ class _ProfileBodyState extends State<_ProfileBody> {
   }
 
   void _handleTabReselected() {
-    if (mounted) setState(_refresh);
+    if (!mounted) return;
+    setState(() {
+      _refresh();
+      _worksRefreshEpoch++;
+    });
+  }
+
+  Future<void> _refreshAll() async {
+    if (!mounted) return;
+    setState(() {
+      _refresh();
+      _worksRefreshEpoch++;
+    });
+    try {
+      await Future.wait([_profile, _stats]);
+    } catch (_) {
+      // FutureBuilder presents the individual loading errors and retry actions.
+    }
   }
 
   void _refresh() {
@@ -94,7 +112,12 @@ class _ProfileBodyState extends State<_ProfileBody> {
           icon: const Icon(Icons.qr_code_scanner),
         ),
       ]),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: RefreshIndicator(
+        onRefresh: _refreshAll,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
         FutureBuilder<Map<String, dynamic>?>(
           future: _profile,
           builder: (context, snapshot) {
@@ -194,7 +217,10 @@ class _ProfileBodyState extends State<_ProfileBody> {
         const SizedBox(height: 24),
         _shortcuts(zh),
         const SizedBox(height: 18),
-        _MyWorksSection(signedIn: _signedIn),
+        _MyWorksSection(
+          signedIn: _signedIn,
+          refreshEpoch: _worksRefreshEpoch,
+        ),
         if (_signedIn) ...[
           const SizedBox(height: 12),
           const Divider(),
@@ -238,7 +264,9 @@ class _ProfileBodyState extends State<_ProfileBody> {
             },
           ),
         ],
-      ]),
+          ],
+        ),
+      ),
     );
   }
 
@@ -277,9 +305,13 @@ class _ProfileBodyState extends State<_ProfileBody> {
 }
 
 class _MyWorksSection extends StatefulWidget {
-  const _MyWorksSection({required this.signedIn});
+  const _MyWorksSection({
+    required this.signedIn,
+    required this.refreshEpoch,
+  });
 
   final bool signedIn;
+  final int refreshEpoch;
 
   @override
   State<_MyWorksSection> createState() => _MyWorksSectionState();
@@ -325,7 +357,9 @@ class _MyWorksSectionState extends State<_MyWorksSection> {
         SizedBox(
           height: 260,
           child: _ProfilePostsTab(
-            key: ValueKey('my-works-${_selected.name}-${widget.signedIn}'),
+            key: ValueKey(
+              'my-works-${_selected.name}-${widget.signedIn}-${widget.refreshEpoch}',
+            ),
             category: _selected,
             signedIn: widget.signedIn,
           ),
