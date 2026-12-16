@@ -15,6 +15,8 @@ void main() {
       ),
     );
 
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('Save new password'));
     await tester.pumpAndSettle();
 
