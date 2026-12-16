@@ -75,6 +75,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
   }
 
   Future<void> _edit(Map<String, dynamic> profile) async {
+    final editingUserId = AuthService.instance.currentUser?.id;
+    if (editingUserId == null) return;
     final zh = AppStrings.of(context).isZh;
     final name = TextEditingController(text: profile['display_name'] as String? ?? '');
     final bio = TextEditingController(text: profile['bio'] as String? ?? '');
@@ -91,10 +93,17 @@ class _ProfileBodyState extends State<_ProfileBody> {
     ));
     name.dispose();
     bio.dispose();
-    if (result == null) return;
+    if (result == null || !mounted) return;
+    if (AuthService.instance.currentUser?.id != editingUserId) return;
     try {
-      await _repo.updateProfile(displayName: result[0], bio: result[1]);
-      if (mounted) setState(_refresh);
+      await _repo.updateProfile(
+        expectedUserId: editingUserId,
+        displayName: result[0],
+        bio: result[1],
+      );
+      if (mounted && AuthService.instance.currentUser?.id == editingUserId) {
+        setState(_refresh);
+      }
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '资料保存失败。' : 'Could not save profile.')));
     }
