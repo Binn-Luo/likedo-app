@@ -482,10 +482,11 @@ class _FeedPostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hasMedia = post.mediaUrl != null && post.mediaUrl!.isNotEmpty;
     final isTextOnly = post.contentType == 'text';
     final isVideo = post.contentType == 'video' ||
         post.contentType == 'short_video';
+    final previewUrl = isVideo ? post.thumbnailUrl : post.mediaUrl;
+    final hasMedia = previewUrl != null && previewUrl.isNotEmpty;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -580,7 +581,7 @@ class _FeedPostCard extends StatelessWidget {
                           children: [
                             Positioned.fill(
                               child: Image.network(
-                                post.mediaUrl!,
+                                previewUrl!,
                                 fit: BoxFit.cover,
                                 loadingBuilder: (context, child, progress) {
                                   if (progress == null) return child;
