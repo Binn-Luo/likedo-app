@@ -365,7 +365,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
     final client = Supabase.instance.client;
     String? objectPath;
     String? postId;
-    var uploadedThisAttempt = false;
+    final uploadedPaths = <String>[];
     try {
       final mediaRecords = <Map<String, dynamic>>[];
       if (widget.contentType == 'image_text' && _images.isNotEmpty) {
@@ -384,7 +384,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                 File(image.path),
                 fileOptions: FileOptions(contentType: mime, upsert: false),
               );
-          uploadedThisAttempt = true;
+          uploadedPaths.add(path);
           objectPath ??= path;
           mediaRecords.add({
             'post_id': '',
@@ -412,7 +412,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                 upsert: false,
               ),
             );
-        uploadedThisAttempt = true;
+        uploadedPaths.add(objectPath);
         mediaRecords.add({
           'post_id': '',
           'owner_id': currentUser.id,
@@ -497,9 +497,9 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           // Best-effort rollback if media metadata could not be recorded.
         }
       }
-      if (objectPath != null && uploadedThisAttempt) {
+      if (uploadedPaths.isNotEmpty) {
         try {
-          await client.storage.from('post-media').remove([objectPath]);
+          await client.storage.from('post-media').remove(uploadedPaths);
         } catch (_) {
           // Keep the original publish error visible.
         }
