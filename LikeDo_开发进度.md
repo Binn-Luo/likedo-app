@@ -396,3 +396,12 @@
 - 发现支付接入仍处于基础设施阶段：`payment-intent-create` 只建立内部支付意图并返回 `payment_ready=false`；Webhook 与支付相关函数尚未部署生产，且真实支付服务商配置、密钥、商户开户与回调联调未完成。商城不能标记为已具备真实收款能力。
 - Security Advisor 的 `moderation_review_queue` 项属于无客户端策略的后台专用表提示；`auth_leaked_password_protection` 仍是实际待处理的 Auth 安全设置。未擅自修改生产 Auth 配置。
 - 本轮为只读生产权限检查与候选迁移源码审查；没有执行 DDL、部署函数、创建订单或触发支付。PR #24 继续保持 Draft / Open，未合并。
+
+### 2026-12-16 追加：生产商城 Edge Function 逐项复核
+
+- 生产 `checkout-create-order`：要求 Bearer token 并通过 Supabase Auth `getUser` 验证真实用户；RPC 参数中的 customer_id 来自已验证用户，不接受客户端指定买家身份；服务端创建订单并明确返回 `pricing_status=estimate_only`。
+- 生产 `checkout-cancel-order`：同样先验证 JWT，再以当前用户 ID 调用取消 RPC；数据库函数按订单 customer_id 锁定订单，并只允许取消尚未付款且库存预留未释放的订单。
+- 生产 `customer-request-refund`：JWT 验证后以当前用户 ID 调用退款申请 RPC；数据库再次校验订单、支付交易归属、支付已验证状态、币种及剩余可退款金额，并以幂等键防止重复申请。该接口只创建 `requested` 退款记录，Edge Function 明确返回 `provider_refund_started=false`，不代表已向支付渠道发起退款。
+- 生产 `order-after-sales`：客户列表按 customer_id 限定，商家列表 / 审核按 seller_id 限定；商家审核更新附带 seller_id 与 submitted 状态条件，避免越权审核或重复审核。该流程仍不等于真实退款。
+- 生产 `seller-orders`：以已验证用户作为 seller_id；订单操作前先验证该订单存在属于该卖家的订单行；仅 paid / processing 订单允许进入备货 / 发货流程。
+- 以上为读取生产函数源码后的静态复核；未执行真实订单、退款或发货操作。当前真实支付、退款渠道能力仍未上线。
