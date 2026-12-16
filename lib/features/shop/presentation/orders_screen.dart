@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/order_repository.dart';
 import '../data/after_sales_repository.dart';
@@ -17,17 +18,49 @@ class _OrdersScreenState extends State<OrdersScreen> {
   late Future<List<Map<String, dynamic>>> _future;
   final Set<String> _cancelling = {};
   final Map<String, String> _refundIdempotencyKeys = {};
+  int _requestGeneration = 0;
+  String? _activeUserId;
 
   @override
   void initState() {
     super.initState();
-    _future = _repository.fetchMyOrders();
+    _activeUserId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_handleAuthChanged);
+    _future = _loadOrders();
+  }
+
+  void _handleAuthChanged() {
+    final nextUserId = AuthService.instance.currentUser?.id;
+    if (nextUserId == _activeUserId) return;
+    _activeUserId = nextUserId;
+    _requestGeneration++;
+    _cancelling.clear();
+    _refundIdempotencyKeys.clear();
+    if (!mounted) return;
+    setState(() => _future = _loadOrders());
+  }
+
+  Future<List<Map<String, dynamic>>> _loadOrders() async {
+    final userId = AuthService.instance.currentUser?.id;
+    final generation = ++_requestGeneration;
+    if (userId == null) return [];
+    final rows = await _repository.fetchMyOrders();
+    if (!mounted || generation != _requestGeneration ||
+        AuthService.instance.currentUser?.id != userId) return [];
+    return rows;
   }
 
   Future<void> _refresh() async {
-    final next = _repository.fetchMyOrders();
+    final next = _loadOrders();
     setState(() => _future = next);
     await next;
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    _requestGeneration++;
+    super.dispose();
   }
 
   String _status(String status, bool zh) {
