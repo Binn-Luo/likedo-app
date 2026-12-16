@@ -368,14 +368,27 @@ class FeedRepository {
             .from('posts')
             .select(_postColumns)
             .inFilter('id', coverIds);
-        final resolvedCovers = await _resolvePostsMedia(
-          client,
-          coverPosts.map((row) => Map<String, dynamic>.from(row)).toList(),
-        );
-        final urlByCoverId = {
-          for (final post in resolvedCovers)
-            post.id: post.mediaUrl,
+        final coverPostMaps = coverPosts
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList(growable: false);
+        final imageCoverRows = coverPostMaps
+            .where((row) => row['content_type'] != 'video' && row['content_type'] != 'short_video')
+            .toList(growable: false);
+        final resolvedImageCovers = imageCoverRows.isEmpty
+            ? <FeedPost>[]
+            : await _resolvePostsMedia(client, imageCoverRows);
+        final urlByCoverId = <String, String?>{
+          for (final post in resolvedImageCovers) post.id: post.mediaUrl,
         };
+        for (final row in coverPostMaps.where((row) =>
+            row['content_type'] == 'video' || row['content_type'] == 'short_video')) {
+          final coverId = row['id'] as String;
+          final thumbUrl = await _resolveMediaUrl(
+            client,
+            row['thumbnail_url'] as String?,
+          );
+          urlByCoverId[coverId] = thumbUrl;
+        }
         for (final cover in coverRows) {
           final postId = cover['post_id'] as String;
           final coverId = cover['cover_post_id'] as String?;
