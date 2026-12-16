@@ -20,6 +20,7 @@ void main() {
       expect(product.categoryNameZh, '家居生活');
       expect(product.categoryNameEn, 'Home & Living');
       expect(product.imageUrls, ['https://cdn.example.com/second.webp']);
+      expect(product.hasPurchasableStock, isTrue);
     });
 
     test('parses active SKU variants and variant-specific stock', () {
@@ -45,6 +46,7 @@ void main() {
       expect(product.variants.single.price, 22);
       expect(product.variants.single.stockQuantity, 4);
       expect(product.variants.single.isActive, isTrue);
+      expect(product.hasPurchasableStock, isTrue);
     });
 
     test('preserves inactive SKU state from the database', () {
@@ -112,6 +114,22 @@ void main() {
 
       expect(item.variantUnavailable, isTrue);
       expect(item.stockQuantity, 0);
+    });
+
+    test('does not advertise a variant product with no purchasable SKU', () {
+      final product = ShopProduct.fromMap({
+        'id': 'product-3',
+        'title': 'Unavailable item',
+        'description': '',
+        'currency': 'USD',
+        'price': 10,
+        'stock_quantity': 99,
+        'product_variants': [
+          {'id': 'v1', 'title': 'Disabled', 'stock_quantity': 20, 'is_active': false},
+          {'id': 'v2', 'title': 'Sold out', 'stock_quantity': 0, 'is_active': true},
+        ],
+      });
+      expect(product.hasPurchasableStock, isFalse);
     });
   });
 }
