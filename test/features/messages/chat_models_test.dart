@@ -59,6 +59,18 @@ void main() {
       expect(message.readAt, isNull);
     });
 
+    test('uses a safe fallback when sender profile fields are missing', () {
+      final message = ChatMessage.fromMap({
+        'id': 'message-3',
+        'conversation_id': 'conversation-3',
+        'sender_id': 'user-3',
+        'content': 'Hello',
+        'created_at': '2026-12-17T10:00:00.000Z',
+      });
+
+      expect(message.senderName, 'LikeDo');
+    });
+
     test('falls back to username when display name is empty', () {
       final message = ChatMessage.fromMap({
         'id': 'message-2',
