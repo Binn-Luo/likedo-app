@@ -68,6 +68,10 @@ class _CreateScreenState extends State<CreateScreen> {
         isCollection: true,
       ),
       _CreateOption(
+        label: strings.isZh ? '音频' : 'Audio',
+        icon: Icons.headphones_outlined,
+      ),
+      _CreateOption(
         label: strings.isZh ? '开启直播' : 'Go live',
         icon: Icons.wifi_tethering,
       ),
