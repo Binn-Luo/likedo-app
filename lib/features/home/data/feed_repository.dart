@@ -9,6 +9,7 @@ enum FeedChannel {
   recommended,
   following,
   live,
+  audio,
 }
 
 
@@ -78,6 +79,11 @@ class FeedRepository {
         query = query
             .eq('visibility', 'public')
             .eq('content_type', 'live');
+        break;
+      case FeedChannel.audio:
+        query = query
+            .eq('visibility', 'public')
+            .eq('content_type', 'audio');
         break;
       case FeedChannel.following:
         final user = client.auth.currentUser;
