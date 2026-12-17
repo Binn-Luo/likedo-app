@@ -765,9 +765,9 @@ class _FeedPostCard extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(isZh ? '音频作品' : 'Audio track',
+                            Text(AppStrings.of(context).isZh ? '音频作品' : 'Audio track',
                                 style: theme.textTheme.titleSmall),
-                            Text(isZh ? '点击打开播放器' : 'Tap to open the player',
+                            Text(AppStrings.of(context).isZh ? '点击打开播放器' : 'Tap to open the player',
                                 style: theme.textTheme.bodySmall),
                           ],
                         ),
