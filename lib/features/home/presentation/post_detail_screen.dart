@@ -31,6 +31,8 @@ class _PostDetailScreenState extends State<PostDetailScreen>
   late int _likeCount;
   late int _commentCount;
   bool _appResumed = true;
+  bool _videoFailed = false;
+  bool _videoInitializing = false;
   String? _error;
   String? _activeUserId;
   int _loadGeneration = 0;
@@ -76,6 +78,8 @@ class _PostDetailScreenState extends State<PostDetailScreen>
       _saved = false;
       _busy = false;
       _loading = true;
+      _videoFailed = false;
+      _videoInitializing = false;
       _error = null;
     });
     _load();
@@ -105,6 +109,8 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         _post = post;
         _likeCount = post.likeCount;
         _commentCount = post.commentCount;
+        _videoFailed = false;
+        _videoInitializing = _isVideo && post.mediaUrl?.isNotEmpty == true;
         _loading = false;
       });
       if (_isVideo && post.mediaUrl?.isNotEmpty == true) {
@@ -141,10 +147,61 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         await controller.dispose();
         return;
       }
-      setState(() {});
+      setState(() {
+        _videoInitializing = false;
+        _videoFailed = false;
+      });
       if (!_appResumed) await controller.pause();
     } catch (_) {
-      if (_isCurrentLoad(generation, requestedUserId)) setState(() {});
+      if (_isCurrentLoad(generation, requestedUserId)) {
+        setState(() {
+          if (identical(_videoController, controller)) {
+            _videoController = null;
+          }
+          _videoInitializing = false;
+          _videoFailed = true;
+        });
+      }
+      await controller.dispose();
+    }
+  }
+
+  Future<void> _retryVideo() async {
+    if (_videoInitializing) return;
+    final generation = ++_loadGeneration;
+    final requestedUserId = AuthService.instance.currentUser?.id;
+    final previousController = _videoController;
+    _videoController = null;
+    setState(() {
+      _videoFailed = false;
+      _videoInitializing = true;
+    });
+    if (previousController != null) {
+      await previousController.dispose();
+    }
+    if (!_isCurrentLoad(generation, requestedUserId)) return;
+
+    try {
+      // Refresh the post first so a retry also obtains a fresh signed Storage URL.
+      final refreshedPost = await _repository.fetchPostById(widget.postId);
+      if (!_isCurrentLoad(generation, requestedUserId)) return;
+      final mediaUrl = refreshedPost?.mediaUrl;
+      if (refreshedPost == null || mediaUrl == null || mediaUrl.isEmpty) {
+        setState(() {
+          _videoInitializing = false;
+          _videoFailed = true;
+        });
+        return;
+      }
+      setState(() => _post = refreshedPost);
+      await _initializeVideo(mediaUrl, generation, requestedUserId);
+    } catch (_) {
+      if (_isCurrentLoad(generation, requestedUserId)) {
+        setState(() {
+          _videoInitializing = false;
+          _videoFailed = true;
+        });
+      }
     }
   }
 
@@ -375,12 +432,20 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         child: ColoredBox(
           color: Colors.black12,
           child: Center(
-            child: Icon(
-              controller != null && controller.value.hasError
-                  ? Icons.error_outline
-                  : Icons.hourglass_top,
-              size: 42,
-            ),
+            child: _videoFailed
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.error_outline, size: 36),
+                      const SizedBox(height: 8),
+                      Text(zh ? '视频加载失败' : 'Video failed to load'),
+                      TextButton(
+                        onPressed: _videoInitializing ? null : _retryVideo,
+                        child: Text(zh ? '重试播放' : 'Retry playback'),
+                      ),
+                    ],
+                  )
+                : const CircularProgressIndicator(),
           ),
         ),
       );
