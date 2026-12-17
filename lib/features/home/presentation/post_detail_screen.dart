@@ -131,6 +131,10 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     }
   }
 
+  void _refreshAudioProgress() {
+    if (mounted && _isAudio) setState(() {});
+  }
+
   Future<void> _initializeVideo(
     String url,
     int generation,
@@ -140,6 +144,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     _videoController = controller;
     try {
       await controller.initialize();
+      if (_isAudio) controller.addListener(_refreshAudioProgress);
       if (!_isCurrentLoad(generation, requestedUserId)) {
         await controller.dispose();
         return;
