@@ -92,18 +92,27 @@ List<ChatMessage> applyConversationReadPositions({
   required Iterable<Map<String, dynamic>> memberships,
   required String currentUserId,
 }) {
-  final positions = <String, DateTime?>{};
+  final positions = <String, Map<String, DateTime?>>{};
   for (final member in memberships) {
     final userId = member['user_id'] as String?;
     if (userId == null) continue;
-    positions[userId] = DateTime.tryParse(member['last_read_at'] as String? ?? '');
+    positions[userId] = {
+      'lastReadAt': DateTime.tryParse(member['last_read_at'] as String? ?? ''),
+      'joinedAt': DateTime.tryParse(member['joined_at'] as String? ?? ''),
+    };
   }
 
   return messages.map((message) {
     if (message.senderId != currentUserId) return message;
-    final readers = positions.entries.where((entry) => entry.key != message.senderId);
+    // A member who joined after a message was sent should not be included in
+    // that message's read-receipt denominator.
+    final readers = positions.entries.where((entry) {
+      if (entry.key == message.senderId) return false;
+      final joinedAt = entry.value['joinedAt'];
+      return joinedAt == null || !joinedAt.isAfter(message.createdAt);
+    });
     final readCount = readers.where((entry) {
-      final lastReadAt = entry.value;
+      final lastReadAt = entry.value['lastReadAt'];
       return lastReadAt != null && !lastReadAt.isBefore(message.createdAt);
     }).length;
     return message.withReadCounts(
