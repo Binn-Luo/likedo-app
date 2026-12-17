@@ -98,7 +98,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadPage({bool reset = false}) async {
-    if (_channel == 4 || _channel == 5 || _channel == 6) {
+    if (_channel == 4 || _channel == 5) {
       if (mounted) {
         setState(() {
           _loading = false;
@@ -177,7 +177,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _selectChannel(int index) async {
-    if (index == 6) {
+    if (index == 5) {
       context.push('/shop');
       return;
     }
@@ -243,7 +243,6 @@ class _HomeScreenState extends State<HomeScreen> {
       s.recommended,
       s.following,
       s.live,
-      s.audio,
       s.nearby,
       s.marketplace,
     ];
@@ -418,16 +417,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (_channel == 4) {
-      return _InfoState(
-        icon: Icons.headphones_outlined,
-        title: s.audio,
-        message: s.isZh
-            ? '独立音频作品频道已预留，音频上传、播放和版权能力正在建设中。'
-            : 'The audio channel is reserved. Audio publishing, playback and rights management are in development.',
-      );
-    }
-
-    if (_channel == 5) {
       return _InfoState(
         icon: Icons.location_on_outlined,
         title: s.isZh ? '附近内容' : 'Nearby',
