@@ -27,6 +27,8 @@ class ChatMessage {
     required this.content,
     required this.createdAt,
     required this.readAt,
+    this.readCount = 0,
+    this.readerCount = 0,
   });
 
   final String id;
@@ -35,7 +37,27 @@ class ChatMessage {
   final String senderName;
   final String content;
   final DateTime createdAt;
+
+  /// Legacy global receipt. Kept for decoding older rows only.
   final DateTime? readAt;
+
+  /// Number of other conversation members whose read position covers this message.
+  final int readCount;
+  final int readerCount;
+
+  ChatMessage withReadCounts({required int readCount, required int readerCount}) {
+    return ChatMessage(
+      id: id,
+      conversationId: conversationId,
+      senderId: senderId,
+      senderName: senderName,
+      content: content,
+      createdAt: createdAt,
+      readAt: readAt,
+      readCount: readCount,
+      readerCount: readerCount,
+    );
+  }
 
   factory ChatMessage.fromMap(Map<String, dynamic> map) {
     final sender = map['sender'] is Map<String, dynamic>
@@ -62,4 +84,31 @@ List<ChatMessage> chatMessagesFromNewestFirst(
   Iterable<Map<String, dynamic>> rows,
 ) {
   return rows.map(ChatMessage.fromMap).toList(growable: false).reversed.toList(growable: false);
+}
+
+/// Derives per-message read counts from per-member read positions.
+List<ChatMessage> applyConversationReadPositions({
+  required Iterable<ChatMessage> messages,
+  required Iterable<Map<String, dynamic>> memberships,
+  required String currentUserId,
+}) {
+  final positions = <String, DateTime?>{};
+  for (final member in memberships) {
+    final userId = member['user_id'] as String?;
+    if (userId == null) continue;
+    positions[userId] = DateTime.tryParse(member['last_read_at'] as String? ?? '');
+  }
+
+  return messages.map((message) {
+    if (message.senderId != currentUserId) return message;
+    final readers = positions.entries.where((entry) => entry.key != message.senderId);
+    final readCount = readers.where((entry) {
+      final lastReadAt = entry.value;
+      return lastReadAt != null && !lastReadAt.isBefore(message.createdAt);
+    }).length;
+    return message.withReadCounts(
+      readCount: readCount,
+      readerCount: readers.length,
+    );
+  }).toList(growable: false);
 }
