@@ -76,6 +76,14 @@ The following functions **were found** in production:
 
 This confirms the production database is a mixed state: some behavior from unrecorded candidate migrations is already present, while other dependent objects are definitely absent.
 
+### Critical checkout integrity difference: required SKU check is not deployed
+
+A read-only `pg_get_functiondef('public.checkout_create_orders(uuid,uuid,text)')` inspection confirmed the production checkout RPC handles a selected `variant_id`, but when `variant_id IS NULL` it immediately validates and decrements parent-product stock. It does **not** check whether that product has any `product_variants`.
+
+The repository candidate migration `20261216070000_require_sku_for_variant_products.sql` adds this missing guard and raises `VARIANT_REQUIRED` whenever a product has variants but the cart row has no selected SKU. That migration version is not recorded in production, and the live RPC definition does not contain the guard.
+
+**Risk:** a variant product may be checked out against the parent product's stock and base price instead of a selected SKU's price and inventory. Treat variant-product checkout as blocked until this exact RPC change is validated in isolation and safely deployed. Do not assume that the presence of `order_items.variant_id` alone enforces the SKU requirement.
+
 ## 4. Deployed Edge Function inventory
 
 Production currently reports these ACTIVE functions (all with JWT verification enabled):
