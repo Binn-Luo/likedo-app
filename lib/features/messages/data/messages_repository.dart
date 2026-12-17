@@ -123,7 +123,7 @@ class MessagesRepository {
         // Fetch the newest page first. Ascending + LIMIT 200 returned the
         // oldest messages and silently hid the latest part of long chats.
         .order('created_at', ascending: false).limit(limit);
-    return rows.map(ChatMessage.fromMap).toList(growable: false).reversed.toList(growable: false);
+    return chatMessagesFromNewestFirst(rows);
   }
 
   Future<void> sendMessage(String conversationId, String content) async {
