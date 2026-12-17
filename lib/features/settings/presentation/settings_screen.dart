@@ -1,16 +1,53 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/auth/auth_service.dart';
-
 import '../../../core/l10n/app_locale_controller.dart';
 import '../../../core/l10n/app_strings.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
+  Future<void> _confirmSignOut(BuildContext context, bool isZh) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(isZh ? '退出登录' : 'Log out'),
+        content: Text(
+          isZh ? '确定要退出当前账号吗？' : 'Are you sure you want to log out?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(isZh ? '取消' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(isZh ? '退出登录' : 'Log out'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await AuthService.instance.signOut();
+      if (context.mounted) Navigator.of(context).pop();
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isZh ? '退出登录失败，请重试。' : 'Could not log out. Please try again.',
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
+    final isZh = strings.isZh;
 
     return Scaffold(
       appBar: AppBar(
@@ -54,23 +91,10 @@ class SettingsScreen extends StatelessWidget {
             const Divider(height: 32),
             ListTile(
               leading: const Icon(Icons.logout),
-              title: Text(strings.isZh ? '退出登录' : 'Log out'),
+              title: Text(isZh ? '退出登录' : 'Log out'),
               textColor: Theme.of(context).colorScheme.error,
               iconColor: Theme.of(context).colorScheme.error,
-              onTap: () async {
-                try {
-                  await AuthService.instance.signOut();
-                  if (context.mounted) {
-                    Navigator.of(context).pop();
-                  }
-                } catch (error) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(error.toString())),
-                    );
-                  }
-                }
-              },
+              onTap: () => _confirmSignOut(context, isZh),
             ),
           ],
         ],
