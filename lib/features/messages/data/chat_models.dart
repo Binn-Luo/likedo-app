@@ -56,3 +56,10 @@ class ChatMessage {
     );
   }
 }
+
+/// Converts a descending (newest-first) database page into chronological UI order.
+List<ChatMessage> chatMessagesFromNewestFirst(
+  Iterable<Map<String, dynamic>> rows,
+) {
+  return rows.map(ChatMessage.fromMap).toList(growable: false).reversed.toList(growable: false);
+}
