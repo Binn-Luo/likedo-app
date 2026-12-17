@@ -2,6 +2,35 @@
 
 > 本文件是仓库内的事实进度记录。状态以 GitHub Commit、Pull Request、Actions 和 Supabase 实际结构为准，不以口头计划代替交付。
 
+## 最新进度快照（2026-12-17）
+
+> 本节优先于下方较早日期的历史记录；旧 PR / CI 描述作为历史保留，不代表当前状态。
+
+### GitHub 主分支
+- PR #24 已合并到 `main`，merge commit：`de1e19bb74d7b3fb306610899ac7f74575495553`。
+- Node.js 20 弃用警告对应的 Actions 已升级：checkout v5、upload-artifact v6、download-artifact v6。
+- Android emulator smoke 脚本语法已修复，启动等待上限设为 900 秒。修复提交：`243e2d72ba304f07eb601170fae9326739d48d38`。
+- 对应 CI run `49978286627`：Analyze 与 Flutter tests 已通过；Android Debug APK 构建仍在运行，Android emulator smoke 尚未得到最终结论。
+- Actions 版本升级单独验证 run `49959710807` 已成功。
+- 最新生产差异审计文档：[`docs/supabase/PRODUCTION_RUNTIME_GAP_AUDIT_2026-12-17.md`](docs/supabase/PRODUCTION_RUNTIME_GAP_AUDIT_2026-12-17.md)。
+
+### Supabase 生产数据库（只读核验）
+- 生产迁移登记 35 条；仓库有 52 个迁移文件，其中 17 个版本未出现在生产迁移登记。
+- **迁移登记差异不等于所有对象都缺失。** 生产已存在部分 checkout / after-sales 对象，必须按实际 schema 和函数逐项对账，禁止批量重放。
+- 已确认缺失：支付意图、支付事件、最终报价、币种精度、税费、运费、作品草稿、多媒体草稿、作品合集相关表；以及 `conversation_members.last_read_at`。
+- 已确认缺失的数据库函数：`create_payment_intent`、`finalize_order_pricing`、`apply_verified_payment_provider_event`、`link_payment_transaction_to_intent`、`seller_update_order_fulfillment`、`save_post_collection`。
+- 生产 Edge Functions 当前仅有 `order-after-sales`、`customer-request-refund`、`seller-orders`、`checkout-cancel-order`、`checkout-create-order`。候选源码中的 `order-finalize-pricing`、`payment-intent-create`、`airwallex-webhook` 未部署。
+- 当前结论：订单创建有部分生产能力；最终报价、真实支付、支付 Webhook、逐成员群聊已读、草稿和合集不能标记为生产可用。
+- 生产数据库保持只读：没有执行迁移、DDL、DML、Auth 设置修改或 Edge Function 部署；没有创建订单、支付或退款。
+
+### 下一阶段优先级
+1. 等待并验收 run `49978286627` 的 Android APK 与模拟器 smoke 结果。
+2. 在隔离环境验证未登记迁移，先完成 schema/function/policy/grant 依赖对账，再决定生产迁移顺序。
+3. 选择并确认支付服务商与商户主体适用地区，再实现沙盒支付、Webhook 和退款闭环；未确认前不接入真实扣款。
+4. 完成逐成员已读、草稿、合集等候选后端迁移与 Flutter 功能的端到端验证。
+5. 不将 GitHub 合并、CI 成功或源码存在等同于生产部署或设备验收。
+
+
 最后更新：2026-12-16（UTC+8）
 
 ## 当前产品基准
