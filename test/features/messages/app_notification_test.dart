@@ -2,6 +2,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:likedo/features/messages/data/app_notification.dart';
 
 void main() {
+  group('notificationCategoryForKind', () {
+    test('routes each persisted and planned event kind to one category', () {
+      expect(notificationCategoryForKind('comment'), 'comments');
+      expect(notificationCategoryForKind('comment_reply'), 'comments');
+      expect(notificationCategoryForKind('like'), 'likes');
+      expect(notificationCategoryForKind('save'), 'likes');
+      expect(notificationCategoryForKind('follow'), 'followers');
+      expect(notificationCategoryForKind('mention'), 'mentions');
+      expect(notificationCategoryForKind('live_invite'), 'live');
+      expect(notificationCategoryForKind('order_paid'), 'shop');
+      expect(notificationCategoryForKind('payment_succeeded'), 'shop');
+      expect(notificationCategoryForKind('creator_review'), 'creator');
+      expect(notificationCategoryForKind('system'), 'system');
+      expect(notificationCategoryForKind('future_unknown_kind'), 'system');
+    });
+  });
+
   group('AppNotification.fromMap', () {
     test('maps an interaction notification and joined actor/post', () {
       final notification = AppNotification.fromMap({
