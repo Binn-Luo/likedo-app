@@ -31,9 +31,9 @@ The confirmed product decisions and scope are maintained in the single product d
 This repository contains an integrated **release candidate**, not a released production app.
 
 - PR #24 is Draft / Open and has not been merged.
-- GitHub Actions currently has a runner/job-startup observability issue; recent failed runs did not expose job steps or logs. Flutter Analyze, Tests and platform builds therefore remain unverified for the current head.
+- Latest GitHub Actions run #878 for the current head completed with overall success: Flutter Analyze, tests with coverage, Android Debug APK build and iOS simulator build/launch succeeded. The Android emulator launch smoke job failed to boot its emulator, but that job is explicitly non-blocking.
 - Production Supabase has been inspected read-only. Candidate migrations and candidate Edge Function changes have not been deployed unless explicitly recorded as production versions.
-- Live payment collection, provider refunds, complete return logistics and delivery confirmation are not yet production-ready.
+- The current Home feed excludes product content; the Home Shop channel opens the independent `/shop` catalog. Live payment collection, provider refunds, complete return logistics and delivery confirmation are not yet production-ready.
 - No production database writes, real orders, payment captures, refunds or function deployments are performed as part of routine repository review.
 
 ## Local development
