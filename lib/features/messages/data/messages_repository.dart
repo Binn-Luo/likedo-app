@@ -5,6 +5,8 @@ import 'app_notification.dart';
 import 'chat_models.dart';
 
 class MessagesRepository {
+  bool _perMemberReadReceiptsAvailable = false;
+
   Future<List<AppNotification>> fetchNotifications({int limit = 50}) async {
     if (!AppConfig.supabaseConfigured) return [];
     final client = Supabase.instance.client;
@@ -123,15 +125,31 @@ class MessagesRepository {
         // Fetch the newest page first. Ascending + LIMIT 200 returned the
         // oldest messages and silently hid the latest part of long chats.
         .order('created_at', ascending: false).limit(limit);
-    final memberships = await client.from('conversation_members')
-        .select('user_id, last_read_at, joined_at')
-        .eq('conversation_id', conversationId);
     final messages = chatMessagesFromNewestFirst(rows);
-    return applyConversationReadPositions(
-      messages: messages,
-      memberships: memberships,
-      currentUserId: user.id,
-    );
+    try {
+      final memberships = await client.from('conversation_members')
+          .select('user_id, last_read_at, joined_at')
+          .eq('conversation_id', conversationId);
+      _perMemberReadReceiptsAvailable = true;
+      return applyConversationReadPositions(
+        messages: messages,
+        memberships: memberships,
+        currentUserId: user.id,
+      );
+    } on PostgrestException catch (error) {
+      // Keep the existing production app working until the candidate migration
+      // is deliberately applied. Do not fall back to the old global read_at RPC.
+      final missingColumn = error.code == '42703' ||
+          error.code == 'PGRST204' ||
+          error.message.toLowerCase().contains('last_read_at');
+      if (!missingColumn) rethrow;
+      _perMemberReadReceiptsAvailable = false;
+      return messages.map((message) => message.withReadCounts(
+        readCount: 0,
+        readerCount: 0,
+        readReceiptAvailable: false,
+      )).toList(growable: false);
+    }
   }
 
   Future<void> sendMessage(String conversationId, String content) async {
@@ -148,6 +166,7 @@ class MessagesRepository {
   }
 
   Future<void> markConversationRead(String conversationId) async {
+    if (!_perMemberReadReceiptsAvailable) return;
     final client = _requireClient();
     _requireUser(client);
     await client.rpc('mark_conversation_read', params: {'target_conversation_id': conversationId});
