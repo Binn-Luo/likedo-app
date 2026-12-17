@@ -92,13 +92,15 @@ class _HomeScreenState extends State<HomeScreen> {
         return FeedChannel.following;
       case 3:
         return FeedChannel.live;
+      case 4:
+        return FeedChannel.audio;
       default:
         return _channel == 1 ? FeedChannel.recommended : FeedChannel.all;
     }
   }
 
   Future<void> _loadPage({bool reset = false}) async {
-    if (_channel == 4 || _channel == 5 || _channel == 6) {
+    if (_channel == 5 || _channel == 6) {
       if (mounted) {
         setState(() {
           _loading = false;
@@ -417,16 +419,6 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    if (_channel == 4) {
-      return _InfoState(
-        icon: Icons.headphones_outlined,
-        title: s.audio,
-        message: s.isZh
-            ? '独立音频作品频道已预留，音频上传、播放和版权能力正在建设中。'
-            : 'The audio channel is reserved. Audio publishing, playback and rights management are in development.',
-      );
-    }
-
     if (_channel == 5) {
       return _InfoState(
         icon: Icons.location_on_outlined,
@@ -684,8 +676,9 @@ class _FeedPostCard extends StatelessWidget {
     final isTextOnly = post.contentType == 'text';
     final isVideo = post.contentType == 'video' ||
         post.contentType == 'short_video';
+    final isAudio = post.contentType == 'audio';
     final isLive = post.contentType == 'live';
-    final previewUrl = isVideo ? post.thumbnailUrl : post.mediaUrl;
+    final previewUrl = isAudio ? null : (isVideo ? post.thumbnailUrl : post.mediaUrl);
     final hasMedia = previewUrl != null && previewUrl.isNotEmpty;
 
     return Card(
@@ -753,6 +746,37 @@ class _FeedPostCard extends StatelessWidget {
             if (post.description?.trim().isNotEmpty == true) ...[
               const SizedBox(height: 6),
               Text(post.description!),
+            ],
+            if (isAudio) ...[
+              const SizedBox(height: 12),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Icon(Icons.headphones_rounded,
+                          size: 34, color: theme.colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(isZh ? '音频作品' : 'Audio track',
+                                style: theme.textTheme.titleSmall),
+                            Text(isZh ? '点击打开播放器' : 'Tap to open the player',
+                                style: theme.textTheme.bodySmall),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.play_circle_outline, size: 30),
+                    ],
+                  ),
+                ),
+              ),
             ],
             if (post.contentType == 'collection') ...[
               const SizedBox(height: 8),
