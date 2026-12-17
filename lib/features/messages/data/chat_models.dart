@@ -77,7 +77,9 @@ class ChatMessage {
       id: map['id'] as String,
       conversationId: map['conversation_id'] as String,
       senderId: map['sender_id'] as String,
-      senderName: displayName?.isNotEmpty == true ? displayName! : username,
+      senderName: displayName?.isNotEmpty == true
+          ? displayName!
+          : (username.trim().isNotEmpty ? username : 'LikeDo'),
       content: map['content'] as String? ?? '',
       createdAt: DateTime.tryParse(map['created_at'] as String? ?? '') ??
           DateTime.fromMillisecondsSinceEpoch(0),
