@@ -105,6 +105,11 @@ void main() {
           {'user_id': 'reader', 'last_read_at': '2026-12-17T10:00:01.000Z'},
           {'user_id': 'not-yet', 'last_read_at': '2026-12-17T09:59:59.000Z'},
           {'user_id': 'never-opened', 'last_read_at': null},
+          {
+            'user_id': 'joined-later',
+            'last_read_at': '2026-12-17T10:05:00.000Z',
+            'joined_at': '2026-12-17T10:00:01.000Z',
+          },
         ],
       );
 
