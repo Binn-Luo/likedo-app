@@ -164,6 +164,20 @@ void main() {
       expect(post.thumbnailUrl, 'https://example.com/thumbnail.jpg');
     });
 
+    test('maps independent audio posts without treating audio as an image', () {
+      final post = FeedPost.fromMap({
+        'id': 'audio-1',
+        'author_id': 'user-1',
+        'content_type': 'audio',
+        'title': 'Podcast episode',
+        'created_at': '2026-12-16T08:00:00.000Z',
+      }, resolvedMediaUrl: 'https://example.com/episode.mp3');
+
+      expect(post.contentType, 'audio');
+      expect(post.mediaUrl, 'https://example.com/episode.mp3');
+      expect(post.mediaUrls, ['https://example.com/episode.mp3']);
+    });
+
     test('uses safe defaults when optional author fields are absent', () {
       final post = FeedPost.fromMap({
         'id': 'post-2',
