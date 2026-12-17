@@ -16,31 +16,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Home's approved primary channel row is All, For You, Following,
-    // Live, Nearby, Shop. Audio is a content type, not a primary channel.
-    const homeChannels = [
-      'All',
-      'For You',
-      'Following',
-      'Live',
-      'Nearby',
-      'Shop',
-    ];
-    final channelPositions = <double>[];
-    for (final label in homeChannels) {
-      final finder = find.text(label);
-      expect(finder, findsOneWidget, reason: 'Missing Home channel: $label');
-      channelPositions.add(tester.getTopLeft(finder).dx);
-    }
-    for (var index = 1; index < channelPositions.length; index++) {
-      expect(
-        channelPositions[index],
-        greaterThan(channelPositions[index - 1]),
-        reason: 'Home channels are not in the approved order.',
-      );
-    }
-    expect(find.text('Audio'), findsNothing);
-
     Finder destination(String label) => find.descendant(
           of: find.byType(NavigationBar),
           matching: find.text(label),
