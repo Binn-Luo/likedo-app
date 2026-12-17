@@ -227,7 +227,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                       Text(message.content),
                       const SizedBox(height: 3),
                       Text(
-                        mine
+                        mine && message.readReceiptAvailable
                             ? '${_time(message.createdAt)} · $receiptLabel'
                             : _time(message.createdAt),
                         style: Theme.of(context).textTheme.labelSmall,
