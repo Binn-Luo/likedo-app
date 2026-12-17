@@ -115,7 +115,7 @@ class MessagesRepository {
 
   Future<List<ChatMessage>> fetchMessages(String conversationId, {int limit = 200}) async {
     final client = _requireClient();
-    _requireUser(client);
+    final user = _requireUser(client);
     final rows = await client.from('messages').select('''
       id, conversation_id, sender_id, content, created_at, read_at,
       sender:profiles!messages_sender_id_fkey(username, display_name)
