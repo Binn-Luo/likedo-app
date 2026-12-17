@@ -997,3 +997,45 @@ PR #2 当前是“可读取公开内容的首页 Feed 基础”，不是完整�
 - 文件包含 26 张 public 业务表的列定义、155 项约束、97 项索引、63 条 RLS policy、24 个 public/private 函数定义、9 条触发器记录、3 个 Storage bucket 元数据项，以及 378 条 public 表权限记录。
 - Snapshot commit：`adf5bfb385b30be968651fc685c01d5ffdec7460`。
 - 该文件是当前生产结构的只读证据快照，不含业务行数据，不是可直接执行的 SQL migration；后续需在独立空白 Supabase 环境验证可重建性，并逐项对比函数依赖、Storage policy、Realtime publication、默认 ACL 和项目配置。
+
+
+### 34.6 2026-12-17 主干审计与工程治理
+
+#### 主干状态与旧 PR 收敛
+
+- 当前 `main` HEAD：`5d23c59a25171bafbb46f87c7455b1676479d550`（docs: record merged logout confirmation）。
+- 已逐项核对当前 `main` 的认证、首页、短视频、发布、通知、私信/群聊、个人主页和商城实现。
+- 历史 PR #1–#8、#22、#23 已添加审计说明并关闭，全部为 closed / unmerged。关闭原因是这些分支已明显落后或与当前 `main` 分叉，而相关功能已有更完整的当前主干实现。关闭旧 PR 不代表删除功能，也不代表这些功能已经完成生产验收。
+- 当前代码审查与后续开发必须以 `main` 最新代码为准，不再从上述历史分支继续叠加。
+- PR #21（本主规划文档）仍为 Draft，尚未合并；在获得明确批准前不合并到 `main`。
+
+#### 当前代码能力与验收状态区分
+
+- 认证：当前主干已有 PKCE 初始化、邮箱回调、游客浏览入口、登录注册弹窗、会话状态监听、密码重置/恢复及退出确认。Supabase Auth stream listener 已提供 `onError` 处理。仍需真实邮箱、冷启动回调、过期会话和双账号设备验收。
+- Home / Shorts / Create：当前主干已有 Supabase feed、短视频播放与翻页、互动入口、发布和媒体上传代码。仍需真实媒体、私有 Storage、异常重试、账号隔离和设备验收。
+- Messages：当前主干已有通知分类、私信/群聊、Realtime 更新及按账号切换清理消息状态的保护。仍需双账号实时收发、成员权限、RLS 和未成年人保护验收。
+- Profile：当前主干已有个人资料与社交数据读取/编辑实现。社交关系完整闭环和真实账号验收仍需继续。
+- Shop：当前主干已有商品目录、商品详情/规格、购物车、地址、订单和卖家商品管理页面。不能据此宣称支付闭环完成；服务端定价、库存锁定、真实支付、Webhook、退款和对账仍未验收。
+
+#### 新发现的 Android 发布风险
+
+- 当前 `android/app/src/main/AndroidManifest.xml` 原先缺少 `android.permission.INTERNET`，而 debug/profile manifest 单独声明该权限，不能据此证明 release APK 含有网络权限。
+- 已建立修复 PR #33：`fix(android-release-internet-permission-20261217`，在主 manifest 声明 INTERNET 权限。
+- PR #33 同时扩展现有 GitHub Actions 校验：构建 Android release APK，并通过 Android build-tools 的 `aapt dump permissions` 验证最终 APK 含有 INTERNET 权限。该 PR 尚未合并，须以最终 CI 结果为准。
+
+#### CI 与仓库治理
+
+- 保留现有 GitHub-hosted CI，不更换 runner 架构。
+- 当前 main commit 的重新验证运行：GitHub Actions run `50057770432`，记录时仍在运行；较早 run `50028301157` 的 validate 与 Android emulator smoke job 成功，但 iOS job 被取消，因此不能标记为完整通过。
+- PR #33 当前验证运行：`50065803225`，记录时仍在运行，包含 Android release build 和权限检查。
+- GitHub 当前返回 `main` 未启用 branch protection（`protected=false`）。这意味着 required reviews / required status checks 尚未由分支保护规则强制执行。需要仓库管理员权限配置；当前连接未执行该设置。
+- 生产 Supabase 仍保持只读审计。本轮没有生产 DDL、DML、权限变更、Edge Function 部署或真实支付操作。
+- PR #32 音频功能已合并到 `integration/likedo-system-test-20261217`，不是 `main`，也不是生产部署；其数据库迁移仍需独立环境验证与审批。
+
+#### 下一步执行顺序
+
+1. 完成 PR #33 Android release APK 权限验证，修复任何 CI 暴露的问题。
+2. 完成当前 main 的完整 CI，保留 iOS 模拟器和 Android smoke 证据。
+3. 在当前 main 基线上建立认证、游客浏览、发布、消息的端到端验收清单，重点覆盖游客、账号 A、账号 B。
+4. 检查 Supabase RLS / Storage policy 与客户端调用的一致性；仅在独立测试环境执行写入测试。
+5. 之后再推进商城支付沙盒闭环；生产支付和生产数据库变更必须单独审批。
