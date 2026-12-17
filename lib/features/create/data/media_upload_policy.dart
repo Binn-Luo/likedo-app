@@ -16,12 +16,20 @@ class MediaUploadPolicy {
     'm4v': 'video/x-m4v',
     'webm': 'video/webm',
     'mkv': 'video/x-matroska',
+    'mp3': 'audio/mpeg',
+    'm4a': 'audio/mp4',
+    'aac': 'audio/aac',
+    'wav': 'audio/wav',
+    'ogg': 'audio/ogg',
+    'opus': 'audio/ogg',
+    'flac': 'audio/flac',
   };
 
   static String? mimeTypeFor({
     required String fileName,
     required String? declaredMimeType,
     required bool isVideo,
+    bool isAudio = false,
   }) {
     final extension = fileName.contains('.')
         ? fileName.split('.').last.toLowerCase()
@@ -29,9 +37,11 @@ class MediaUploadPolicy {
     final inferred = _mimeTypesByExtension[extension];
     if (inferred == null) return null;
 
-    final isExpectedMedia = isVideo
-        ? inferred.startsWith('video/')
-        : inferred.startsWith('image/');
+    final isExpectedMedia = isAudio
+        ? inferred.startsWith('audio/')
+        : isVideo
+            ? inferred.startsWith('video/')
+            : inferred.startsWith('image/');
     if (!isExpectedMedia) return null;
 
     final declared = declaredMimeType?.split(';').first.trim().toLowerCase();
