@@ -40,6 +40,8 @@ class _PostDetailScreenState extends State<PostDetailScreen>
   bool get _isVideo =>
       _post?.contentType == 'video' || _post?.contentType == 'short_video';
 
+  bool get _isAudio => _post?.contentType == 'audio';
+
   @override
   void initState() {
     super.initState();
@@ -110,10 +112,10 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         _likeCount = post.likeCount;
         _commentCount = post.commentCount;
         _videoFailed = false;
-        _videoInitializing = _isVideo && post.mediaUrl?.isNotEmpty == true;
+        _videoInitializing = (_isVideo || _isAudio) && post.mediaUrl?.isNotEmpty == true;
         _loading = false;
       });
-      if (_isVideo && post.mediaUrl?.isNotEmpty == true) {
+      if ((_isVideo || _isAudio) && post.mediaUrl?.isNotEmpty == true) {
         await _initializeVideo(post.mediaUrl!, generation, requestedUserId);
       }
       if (!_isCurrentLoad(generation, requestedUserId)) return;
@@ -129,6 +131,10 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     }
   }
 
+  void _refreshAudioProgress() {
+    if (mounted && _isAudio) setState(() {});
+  }
+
   Future<void> _initializeVideo(
     String url,
     int generation,
@@ -138,6 +144,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     _videoController = controller;
     try {
       await controller.initialize();
+      if (_isAudio) controller.addListener(_refreshAudioProgress);
       if (!_isCurrentLoad(generation, requestedUserId)) {
         await controller.dispose();
         return;
@@ -378,6 +385,9 @@ class _PostDetailScreenState extends State<PostDetailScreen>
                         if (_isVideo) ...[
                           const SizedBox(height: 18),
                           _videoContent(zh),
+                        ] else if (_isAudio) ...[
+                          const SizedBox(height: 18),
+                          _audioContent(zh),
                         ] else if (post.mediaUrls.isNotEmpty) ...[
                           const SizedBox(height: 18),
                           ...post.mediaUrls.map((url) => Padding(
@@ -469,6 +479,113 @@ class _PostDetailScreenState extends State<PostDetailScreen>
               },
               iconSize: 34,
               icon: Icon(controller.value.isPlaying ? Icons.pause : Icons.play_arrow),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _audioContent(bool zh) {
+    final controller = _videoController;
+    if (controller == null || !controller.value.isInitialized) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              const Icon(Icons.headphones_rounded, size: 42),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  _videoFailed
+                      ? (zh ? '音频加载失败' : 'Audio failed to load')
+                      : (zh ? '正在加载音频...' : 'Loading audio...'),
+                ),
+              ),
+              if (_videoFailed)
+                TextButton(
+                  onPressed: _videoInitializing ? null : _retryVideo,
+                  child: Text(zh ? '重试' : 'Retry'),
+                )
+              else
+                const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final duration = controller.value.duration;
+    final position = controller.value.position;
+    String clock(Duration value) {
+      final minutes = value.inMinutes.remainder(60).toString().padLeft(2, '0');
+      final seconds = value.inSeconds.remainder(60).toString().padLeft(2, '0');
+      final hours = value.inHours;
+      return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.graphic_eq_rounded, size: 38),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _post?.title.trim().isNotEmpty == true
+                        ? _post!.title
+                        : (zh ? '音频播放' : 'Audio playback'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton.filledTonal(
+                  tooltip: controller.value.isPlaying
+                      ? (zh ? '暂停' : 'Pause')
+                      : (zh ? '播放' : 'Play'),
+                  onPressed: () async {
+                    if (controller.value.isPlaying) {
+                      await controller.pause();
+                    } else {
+                      await controller.play();
+                    }
+                    if (mounted) setState(() {});
+                  },
+                  icon: Icon(controller.value.isPlaying
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            VideoProgressIndicator(
+              controller,
+              allowScrubbing: true,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(clock(position), style: Theme.of(context).textTheme.bodySmall),
+                Text(clock(duration), style: Theme.of(context).textTheme.bodySmall),
+              ],
             ),
           ],
         ),
