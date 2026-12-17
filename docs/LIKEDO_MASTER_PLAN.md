@@ -1068,3 +1068,35 @@ PR #2 当前是“可读取公开内容的首页 Feed 基础”，不是完整�
 - 现有 widget/unit tests 证明部分页面和模型行为，不等于 Supabase 真实账号集成测试。
 - GitHub Actions 模拟器启动成功不等于真实设备验收。
 - 在上述关键项形成可复现证据前，认证、社交、消息和发布均只能标记为“代码基础已存在 / 部分自动化验证”，不得标记为“端到端完成”或“可正式发布”。
+
+
+### 34.8 2026-12-17 商城结算安全复核
+
+#### 历史 PR 与当前主干
+
+- PR #9–#10、#12–#20 已添加审计说明并关闭，全部 closed / unmerged。PR #11 此前已关闭。
+- PR #10、#12–#20 的 head commits 已包含在当前 main（对比 main 与对应 head，ahead_by=0）；PR #9 仅剩旧 UI 差异，当前 main 已有更新版本的购物车、结算、订单和卖家订单页面，并包含账号切换监听及异步请求用户绑定保护。
+- 关闭旧 PR 不代表支付、退款、售后或 Airwallex 已在生产部署，也不代表这些业务已端到端验收。
+
+#### 生产只读审计：checkout_create_orders
+
+2026-12-17 通过只读 SQL 查询生产 Supabase 项目 `fjrqkucfylfxmsyvvfvq`：
+
+- 生产函数 `public.checkout_create_orders(uuid, uuid, text)` 存在，owner 为 `postgres`，属性为 `SECURITY DEFINER`。
+- 当前函数配置为 `search_path=public, pg_temp`，需要收紧。
+- 当前 ACL 为 `postgres` 和 `service_role` 可执行，未授予 `anon` / `authenticated`；保留这一服务端权限边界。
+- 当前生产函数缺少 `VARIANT_REQUIRED` 校验：若购物车对带规格商品未提供 `variant_id`，存在按商品基础价格/基础库存创建订单、绕过 SKU 价格和库存的风险。
+- 生产迁移 ledger 中没有 `20261216070000` 版本记录，确认仓库候选迁移尚未应用到生产。
+
+#### PR #25 处置
+
+- PR #25 `Harden checkout SKU guard search_path` 仅修改迁移中函数的 search_path 设置，并补上带规格商品必须选择有效 SKU 的守卫。
+- 静态代码审查：函数中的业务表和 helper function 均使用 `public.*` 限定；PostgreSQL 内建函数由 `pg_catalog` 解析；保留 `service_role` 独占 EXECUTE 权限，修复方向正确。
+- PR #25 继续保持 Draft。合并前必须在隔离数据库证明：无 variant_id 的规格商品会被拒绝；有效 SKU 使用 SKU 价格和库存；库存不足时不会留下部分订单/购物车变更；幂等键不会重复预留；函数 search_path 为空且 anon/authenticated 无执行权限。
+- 不得在生产环境直接运行此迁移。必须先建立隔离环境并完成上述测试，再经过独立审查和生产变更审批。
+
+#### 当前商城状态
+
+- 当前客户端与仓库中已存在购物车、订单创建、库存预留、售后、退款、支付意图、定价引擎和 Airwallex webhook 的代码/迁移候选。
+- 这些代码存在不等于生产数据库已迁移、Edge Function 已部署、Airwallex 商户已获准、真实扣款/退款/对账已成功。
+- PR #25 是当前明确的结算安全阻塞项；支付沙盒与真实支付资格审批仍是后续独立门禁。
