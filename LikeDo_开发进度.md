@@ -7,6 +7,7 @@
 > 本节优先于下方较早日期的历史记录；旧 PR / CI 描述作为历史保留，不代表当前状态。
 
 ### GitHub 主分支
+- PR #29 已合并：设置页退出登录增加二次确认；取消后保留在设置页，退出异常显示本地化提示。合并提交 `2daa144836f5e76f8281df27c5edc4d971863a3a`，主分支 CI 正在复验。
 - PR #24 已合并到 `main`，merge commit：`de1e19bb74d7b3fb306610899ac7f74575495553`。
 - Node.js 20 弃用警告对应的 Actions 已升级：checkout v5、upload-artifact v6、download-artifact v6。
 - Android emulator smoke 脚本语法已修复，启动等待上限设为 900 秒。修复提交：`243e2d72ba304f07eb601170fae9326739d48d38`。
@@ -52,7 +53,7 @@
 | Supabase 初始化配置 | 已实现基础接入 | 通过 dart-define 注入 URL 与 Publishable Key |
 | 登录 / 注册弹窗 | 已实现代码，待设备验收 | PR #1；支持关闭、邮箱密码校验、邮箱验证提示 |
 | 游客浏览边界 | 已实现基础路由与权限策略 | 不使用全局 AuthGate；公开内容可匿名读取 |
-| 退出登录入口 | 已实现代码，待设备验收 | Settings 内展示，退出后 AuthService 通知页面刷新 |
+| 退出登录入口 | 已实现并合并，待设备验收 | Settings 内展示；PR #29 增加二次确认与本地化错误提示 |
 | Android / iOS 登录回调 scheme | 已配置代码，待设备验收 | `com.example.likedo://login-callback` |
 | 登录基础 CI | 已通过 | Actions run `49104388183`：Analyze、Test、Android Debug APK 均成功 |
 | 首页 Supabase 内容流 | 基础代码已实现，CI 通过，待设备验收与 UI 完善 | PR #2；分页、下拉刷新、公开内容读取、私有媒体签名 URL |
