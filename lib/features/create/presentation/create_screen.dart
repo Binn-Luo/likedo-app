@@ -526,7 +526,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
             'owner_id': currentUser.id,
             'bucket_id': 'post-media',
             'object_path': objectPath,
-            'media_type': _needsVideo ? 'video' : 'image',
+            'media_type': _needsAudio ? 'audio' : (_needsVideo ? 'video' : 'image'),
             'mime_type': _draftMediaMimeType!,
             'file_size_bytes': _draftMediaSizeBytes!,
             'sort_order': 0,
