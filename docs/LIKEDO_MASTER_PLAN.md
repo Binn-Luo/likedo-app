@@ -1039,3 +1039,32 @@ PR #2 当前是“可读取公开内容的首页 Feed 基础”，不是完整�
 3. 在当前 main 基线上建立认证、游客浏览、发布、消息的端到端验收清单，重点覆盖游客、账号 A、账号 B。
 4. 检查 Supabase RLS / Storage policy 与客户端调用的一致性；仅在独立测试环境执行写入测试。
 5. 之后再推进商城支付沙盒闭环；生产支付和生产数据库变更必须单独审批。
+
+
+### 34.7 当前测试证据与验收缺口
+
+#### 已存在的自动化测试证据
+
+- `test/app/guest_navigation_test.dart`：验证游客可以进入 Home、Shorts、Create、Messages、Profile 五个主 Tab，不会被全局登录门禁拦截。
+- `test/features/create/create_screen_guest_test.dart`：验证游客可以浏览发布类型，并能关闭需要登录的发布提示。
+- `test/shared/widgets/auth_dialog_test.dart`：验证登录弹窗说明触发原因、忘记密码入口和关闭行为。
+- `test/features/auth/reset_password_screen_test.dart`：验证新密码长度和确认密码一致性。
+- `test/features/home/feed_post_test.dart`、`test/features/shorts/shorts_comment_test.dart`、`test/features/messages/chat_models_test.dart` 及商城模型/仓储测试覆盖了部分数据映射和业务规则。
+- 当前主干 CI 包含 Flutter analyze、Flutter tests、Android debug APK、iOS simulator build/launch screenshot，以及非阻塞 Android emulator launch smoke test。
+
+#### 尚未覆盖的关键验收
+
+1. 真实邮箱注册、邮件送达、邮件链接冷启动和 App 已在后台时的回调恢复。
+2. 登录、刷新 token、过期 token、断网恢复、退出登录和账号切换的设备级验证。
+3. 账号 A 与账号 B 的消息、通知、关注动态、收藏、个人资料隔离。
+4. 两个真实账号的 Realtime 私信/群聊收发、已读回执和成员退出/拉黑行为。
+5. 私有媒体上传、签名 URL 读取、上传失败重试及非本人访问拒绝。
+6. RLS / Storage policy 的 anon、authenticated A、authenticated B 三种身份矩阵。
+7. Android release APK 的网络权限验证（由 PR #33 增加候选 CI 门禁，等待结果）。
+8. iOS/Android 真机体验、弱网、应用后台/恢复、媒体播放资源释放和性能验收。
+
+#### 验收结论
+
+- 现有 widget/unit tests 证明部分页面和模型行为，不等于 Supabase 真实账号集成测试。
+- GitHub Actions 模拟器启动成功不等于真实设备验收。
+- 在上述关键项形成可复现证据前，认证、社交、消息和发布均只能标记为“代码基础已存在 / 部分自动化验证”，不得标记为“端到端完成”或“可正式发布”。
