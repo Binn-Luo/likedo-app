@@ -44,6 +44,18 @@ class FeedRepository {
     return List.unmodifiable(urls);
   }
 
+  static String? fallbackMediaPathForPost({
+    required String contentType,
+    required String? thumbnailPath,
+    required String? mediaPath,
+  }) {
+    final isVideo = contentType == 'video' || contentType == 'short_video';
+    if (isVideo) return mediaPath;
+    return thumbnailPath?.trim().isNotEmpty == true
+        ? thumbnailPath
+        : mediaPath;
+  }
+
   Future<List<FeedPost>> fetchPage({
     required int offset,
     required FeedChannel channel,
@@ -465,10 +477,11 @@ class FeedRepository {
           .map((media) => media['object_path'] as String)
           .toList(growable: false);
 
-      final fallbackPath =
-          (row['thumbnail_url'] as String?)?.trim().isNotEmpty == true
-              ? row['thumbnail_url'] as String
-              : row['media_url'] as String?;
+      final fallbackPath = fallbackMediaPathForPost(
+        contentType: row['content_type'] as String? ?? 'text',
+        thumbnailPath: row['thumbnail_url'] as String?,
+        mediaPath: row['media_url'] as String?,
+      );
 
       final resolvedByPath = <String, String>{};
       for (final path in paths) {
