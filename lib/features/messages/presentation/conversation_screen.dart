@@ -208,7 +208,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
                       if (widget.isGroup && !mine) Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(message.senderName, style: Theme.of(context).textTheme.labelSmall)),
                       Text(message.content),
                       const SizedBox(height: 3),
-                      Text(_time(message.createdAt), style: Theme.of(context).textTheme.labelSmall),
+                      Text(
+                        mine
+                            ? '${_time(message.createdAt)} · ${widget.isGroup
+                                ? (isZh ? '已读 ${message.readCount}/${message.readerCount}' : 'Read ${message.readCount}/${message.readerCount}')
+                                : (message.readCount > 0
+                                    ? (isZh ? '已读' : 'Read')
+                                    : (isZh ? '已发送' : 'Sent'))}'
+                            : _time(message.createdAt),
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
                     ]),
                   ),
                 );
