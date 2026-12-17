@@ -33,10 +33,18 @@ class MessagesRepository {
       conversation_id, user_id,
       profile:profiles!conversation_members_user_id_fkey(username, display_name, avatar_url)
     ''').inFilter('conversation_id', ids);
-    final recentMessages = await client.from('messages')
-        .select('conversation_id, content, created_at')
-        .inFilter('conversation_id', ids)
-        .order('created_at', ascending: false).limit(500);
+    // Fetch the latest message independently for each conversation. A single
+    // global LIMIT can otherwise let a busy chat consume the entire result set,
+    // leaving other conversations with a stale or missing preview.
+    final latestRows = await Future.wait(ids.map((conversationId) async {
+      return await client.from('messages')
+          .select('conversation_id, content, created_at')
+          .eq('conversation_id', conversationId)
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+    }));
+    final recentMessages = latestRows.whereType<Map<String, dynamic>>();
 
     final membersByConversation = <String, List<Map<String, dynamic>>>{};
     for (final row in members) {
