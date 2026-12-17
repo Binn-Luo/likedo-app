@@ -1,0 +1,1 @@
+revoke all privileges on table public.cart_items from anon;

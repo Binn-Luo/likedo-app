@@ -1,0 +1,1 @@
+create index if not exists conversations_created_by_idx on public.conversations (created_by);
