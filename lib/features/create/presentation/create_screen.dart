@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -70,6 +71,7 @@ class _CreateScreenState extends State<CreateScreen> {
       _CreateOption(
         label: strings.isZh ? '音频' : 'Audio',
         icon: Icons.headphones_outlined,
+        contentType: 'audio',
       ),
       _CreateOption(
         label: strings.isZh ? '开启直播' : 'Go live',
@@ -196,6 +198,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
   bool get _needsVideo =>
       widget.contentType == 'short_video' || widget.contentType == 'video';
 
+  bool get _needsAudio => widget.contentType == 'audio';
+
   @override
   void initState() {
     super.initState();
@@ -221,6 +225,23 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
 
   Future<void> _pickMedia() async {
     try {
+      if (_needsAudio) {
+        final picked = await openFile(
+          acceptedTypeGroups: [
+            const XTypeGroup(
+              label: 'Audio',
+              extensions: ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'flac'],
+            ),
+          ],
+        );
+        if (picked != null && mounted) {
+          setState(() {
+            _media = picked;
+            _error = null;
+          });
+        }
+        return;
+      }
       if (widget.contentType == 'image_text') {
         final picked = await _picker.pickMultiImage(
           imageQuality: 88,
@@ -368,12 +389,13 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
             fileName: _media!.name,
             declaredMimeType: _media!.mimeType,
             isVideo: _needsVideo,
+            isAudio: _needsAudio,
           );
     if (_media != null && mediaMimeType == null) {
       setState(() {
         _error = strings.isZh
-            ? '暂不支持该媒体格式，请选择 JPG、PNG、WebP、HEIC、MP4、MOV、M4V、WebM 或 MKV 文件。'
-            : 'This media format is not supported. Choose JPG, PNG, WebP, HEIC, MP4, MOV, M4V, WebM or MKV.';
+            ? '暂不支持该媒体格式，请选择 JPG、PNG、WebP、HEIC、MP4、MOV、M4V、WebM、MKV 或 MP3、M4A、AAC、WAV、OGG、FLAC 文件。'
+            : 'Unsupported format. Choose JPG, PNG, WebP, HEIC, MP4, MOV, M4V, WebM, MKV, MP3, M4A, AAC, WAV, OGG or FLAC.';
       });
       return;
     }
@@ -471,7 +493,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           'owner_id': currentUser.id,
           'bucket_id': 'post-media',
           'object_path': objectPath,
-          'media_type': 'video',
+          'media_type': _needsAudio ? 'audio' : 'video',
           'mime_type': mediaMimeType,
           'file_size_bytes': mediaFileSize,
           'sort_order': 0,
@@ -583,6 +605,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
             fileName: _media!.name,
             declaredMimeType: _media!.mimeType,
             isVideo: _needsVideo,
+            isAudio: _needsAudio,
           ) ?? '';
       if (mime.isEmpty) {
         setState(() => _error = strings.isZh ? '不支持该媒体格式。' : 'Unsupported media format.');
@@ -633,6 +656,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         return isZh ? '发布长视频' : 'Publish video';
       case 'image_text':
         return isZh ? '发布图文' : 'Publish image & text';
+      case 'audio':
+        return isZh ? '发布音频' : 'Publish audio';
       default:
         return isZh ? '发布文字动态' : 'Publish text post';
     }
@@ -674,17 +699,23 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: _busy ? null : _pickMedia,
-                icon: Icon(_needsVideo
-                    ? Icons.video_library_outlined
-                    : Icons.add_photo_alternate_outlined),
+                icon: Icon(_needsAudio
+                    ? Icons.audio_file_outlined
+                    : _needsVideo
+                        ? Icons.video_library_outlined
+                        : Icons.add_photo_alternate_outlined),
                 label: Text(
                   widget.contentType == 'image_text'
                       ? (isZh
                           ? (_images.isEmpty ? '从相册选择多张图片' : '重新选择图片（最多 10 张）')
                           : (_images.isEmpty ? 'Choose multiple images' : 'Replace images (up to 10)'))
-                      : (_media == null
-                          ? (isZh ? '从相册选择视频' : 'Choose a video')
-                          : (isZh ? '更换视频' : 'Change video')),
+                      : _needsAudio
+                          ? (_media == null
+                              ? (isZh ? '选择音频文件' : 'Choose an audio file')
+                              : (isZh ? '更换音频文件' : 'Change audio file'))
+                          : (_media == null
+                              ? (isZh ? '从相册选择视频' : 'Choose a video')
+                              : (isZh ? '更换视频' : 'Change video')),
                 ),
               ),
               if (_media == null && _images.isEmpty &&
@@ -798,7 +829,13 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
               ],
               if (_media != null) ...[
                 const SizedBox(height: 10),
-                if (!_needsVideo)
+                if (_needsAudio)
+                  ListTile(
+                    leading: const Icon(Icons.audio_file_outlined, size: 32),
+                    title: Text(_media!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(isZh ? '已选择音频文件' : 'Audio file selected'),
+                  )
+                else if (!_needsVideo)
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
                     child: Image.file(
