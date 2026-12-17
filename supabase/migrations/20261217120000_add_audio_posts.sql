@@ -40,10 +40,26 @@ alter table public.post_drafts
   );
 
 -- Keep existing bucket restrictions and extend them for audio formats.
--- A NULL MIME allowlist remains unrestricted; file size never increases here.
+-- A NULL MIME allowlist is replaced with the app's explicit image/video/audio allowlist.
 update storage.buckets
 set allowed_mime_types = case
-      when allowed_mime_types is null then null
+      when allowed_mime_types is null then array[
+        'image/jpeg',
+        'image/png',
+        'image/webp',
+        'image/heic',
+        'video/mp4',
+        'video/quicktime',
+        'video/x-m4v',
+        'video/webm',
+        'video/x-matroska',
+        'audio/mpeg',
+        'audio/mp4',
+        'audio/aac',
+        'audio/wav',
+        'audio/ogg',
+        'audio/flac'
+      ]::text[]
       else (
         select array_agg(distinct allowed_type order by allowed_type)
         from unnest(
