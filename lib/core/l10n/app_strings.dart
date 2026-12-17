@@ -24,6 +24,7 @@ class AppStrings {
   String get recommended => isZh ? '推荐' : 'For You';
   String get following => isZh ? '关注' : 'Following';
   String get live => isZh ? '直播' : 'Live';
+  String get audio => isZh ? '音频' : 'Audio';
   String get nearby => isZh ? '附近' : 'Nearby';
   String get marketplace => isZh ? '商城' : 'Shop';
   String get all => isZh ? '全部' : 'All';

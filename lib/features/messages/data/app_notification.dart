@@ -61,3 +61,18 @@ class AppNotification {
     );
   }
 }
+
+/// Maps persisted notification event kinds to the nine Messages categories.
+/// Unknown kinds are kept in System so they are never duplicated or hidden.
+String notificationCategoryForKind(String kind) {
+  if (kind == 'comment' || kind == 'comment_reply') return 'comments';
+  if (kind == 'like' || kind == 'save' || kind == 'favorite') return 'likes';
+  if (kind == 'follow') return 'followers';
+  if (kind == 'mention' || kind == 'post_mention' || kind == 'comment_mention') return 'mentions';
+  if (kind.startsWith('live_')) return 'live';
+  if (kind.startsWith('shop_') || kind.startsWith('order_') ||
+      kind.startsWith('payment_') || kind.startsWith('refund_')) return 'shop';
+  if (kind.startsWith('creator_') || kind.startsWith('commission_') ||
+      kind.startsWith('payout_')) return 'creator';
+  return 'system';
+}

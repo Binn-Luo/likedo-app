@@ -12,35 +12,101 @@ import '../data/chat_models.dart';
 import '../data/messages_repository.dart';
 import 'conversation_screen.dart';
 
-class MessagesScreen extends StatelessWidget {
+class MessagesScreen extends StatefulWidget {
   const MessagesScreen({super.key});
+
+  @override
+  State<MessagesScreen> createState() => _MessagesScreenState();
+}
+
+class _MessagesScreenState extends State<MessagesScreen> {
+  static const _categoryKeys = [
+    'chat', 'comments', 'likes', 'followers', 'mentions',
+    'live', 'shop', 'creator', 'system',
+  ];
+  int _selectedIndex = 0;
+
+  String _categoryLabel(String key, bool isZh) {
+    const zh = {
+      'chat': '聊天', 'comments': '评论', 'likes': '赞与收藏',
+      'followers': '新粉丝', 'mentions': '@提及', 'live': '直播',
+      'shop': '商城', 'creator': '创作者', 'system': '系统通知',
+    };
+    const en = {
+      'chat': 'Chats', 'comments': 'Comments', 'likes': 'Likes & Saves',
+      'followers': 'New followers', 'mentions': 'Mentions', 'live': 'Live',
+      'shop': 'Shop', 'creator': 'Creator', 'system': 'System',
+    };
+    return (isZh ? zh : en)[key]!;
+  }
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
+    final isZh = strings.isZh;
     return AnimatedBuilder(
       animation: AuthService.instance,
       builder: (context, _) {
-        return DefaultTabController(
-          length: 2,
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(strings.messages),
-              actions: [if (AuthService.instance.isSignedIn) PopupMenuButton<String>(
-                tooltip: strings.isZh ? '新建会话' : 'New conversation',
-                onSelected: (value) => value == 'direct' ? _showDirectDialog(context) : _showGroupDialog(context),
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(strings.messages),
+            actions: [if (AuthService.instance.isSignedIn && _selectedIndex == 0)
+              PopupMenuButton<String>(
+                tooltip: isZh ? '新建会话' : 'New conversation',
+                onSelected: (value) => value == 'direct'
+                    ? _showDirectDialog(context)
+                    : _showGroupDialog(context),
                 itemBuilder: (_) => [
-                  PopupMenuItem(value: 'direct', child: Text(strings.isZh ? '发起私信' : 'New direct message')),
-                  PopupMenuItem(value: 'group', child: Text(strings.isZh ? '创建群聊' : 'Create group')),
+                  PopupMenuItem(value: 'direct', child: Text(isZh ? '发起私信' : 'New direct message')),
+                  PopupMenuItem(value: 'group', child: Text(isZh ? '创建群聊' : 'Create group')),
                 ],
                 icon: const Icon(Icons.add_comment_outlined),
               )],
-              bottom: TabBar(tabs: [
-                Tab(text: strings.isZh ? '私信' : 'Messages'),
-                Tab(text: strings.isZh ? '互动通知' : 'Activity'),
-              ]),
-            ),
-            body: const TabBarView(children: [_ConversationsTab(), _NotificationsTab()]),
+          ),
+          body: Column(
+            children: [
+              SizedBox(
+                height: 52,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: List.generate(_categoryKeys.length, (index) {
+                      final selected = _selectedIndex == index;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () => setState(() => _selectedIndex = index),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.09)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              _categoryLabel(_categoryKeys[index], isZh),
+                              style: TextStyle(
+                                fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: _selectedIndex == 0
+                    ? const _ConversationsTab()
+                    : _NotificationsTab(category: _categoryKeys[_selectedIndex]),
+              ),
+            ],
           ),
         );
       },
@@ -286,7 +352,8 @@ class _ConversationsTabState extends State<_ConversationsTab> {
 }
 
 class _NotificationsTab extends StatefulWidget {
-  const _NotificationsTab();
+  const _NotificationsTab({required this.category});
+  final String category;
   @override
   State<_NotificationsTab> createState() => _NotificationsTabState();
 }
@@ -294,6 +361,7 @@ class _NotificationsTab extends StatefulWidget {
 class _NotificationsTabState extends State<_NotificationsTab> {
   final _repository = MessagesRepository();
   List<AppNotification> _notifications = [];
+  List<AppNotification> get _visibleNotifications => _notifications.where((item) => notificationCategoryForKind(item.kind) == widget.category).toList(growable: false);
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -429,7 +497,8 @@ class _NotificationsTabState extends State<_NotificationsTab> {
   @override
   Widget build(BuildContext context) {
     final isZh = AppStrings.of(context).isZh;
-    final hasUnread = _notifications.any((item) => !item.isRead);
+    final visibleNotifications = _visibleNotifications;
+    final hasUnread = visibleNotifications.any((item) => !item.isRead);
     if (!AuthService.instance.isSignedIn) {
       return Center(child: Padding(
         padding: const EdgeInsets.all(28),
@@ -451,10 +520,10 @@ class _NotificationsTabState extends State<_NotificationsTab> {
       onRefresh: _load,
       child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
         if (hasUnread) Align(alignment: Alignment.centerRight, child: TextButton(onPressed: _busy ? null : _markAllRead, child: Text(isZh ? '全部标为已读' : 'Mark all as read'))),
-        if (_notifications.isEmpty) Padding(
+        if (visibleNotifications.isEmpty) Padding(
           padding: const EdgeInsets.symmetric(vertical: 90, horizontal: 28),
           child: Column(children: [const Icon(Icons.notifications_none, size: 48), const SizedBox(height: 12), Text(isZh ? '暂时没有新通知' : 'No notifications yet')]),
-        ) else for (final item in _notifications) ListTile(
+        ) else for (final item in visibleNotifications) ListTile(
           onTap: () => _markRead(item),
           leading: CircleAvatar(backgroundImage: item.actorAvatarUrl == null ? null : NetworkImage(item.actorAvatarUrl!), child: item.actorAvatarUrl == null ? const Icon(Icons.person_outline) : null),
           title: Text(_messageFor(item, isZh), style: TextStyle(fontWeight: item.isRead ? FontWeight.normal : FontWeight.w700)),
