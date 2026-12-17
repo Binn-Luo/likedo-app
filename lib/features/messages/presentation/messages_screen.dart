@@ -176,7 +176,7 @@ class _ConversationsTabState extends State<_ConversationsTab> {
     final channel = _channel;
     _channel = null;
     if (channel != null && AuthService.instance.isConfigured) {
-      unawaited(Supabase.instance.client.removeChannel(channel));
+      unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
     }
   }
 
