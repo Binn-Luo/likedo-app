@@ -119,8 +119,11 @@ class MessagesRepository {
     final rows = await client.from('messages').select('''
       id, conversation_id, sender_id, content, created_at, read_at,
       sender:profiles!messages_sender_id_fkey(username, display_name)
-    ''').eq('conversation_id', conversationId).order('created_at').limit(limit);
-    return rows.map(ChatMessage.fromMap).toList(growable: false);
+    ''').eq('conversation_id', conversationId)
+        // Fetch the newest page first. Ascending + LIMIT 200 returned the
+        // oldest messages and silently hid the latest part of long chats.
+        .order('created_at', ascending: false).limit(limit);
+    return rows.map(ChatMessage.fromMap).toList(growable: false).reversed.toList(growable: false);
   }
 
   Future<void> sendMessage(String conversationId, String content) async {
