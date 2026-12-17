@@ -16,12 +16,20 @@ class MediaUploadPolicy {
     'm4v': 'video/x-m4v',
     'webm': 'video/webm',
     'mkv': 'video/x-matroska',
+    'mp3': 'audio/mpeg',
+    'm4a': 'audio/mp4',
+    'aac': 'audio/aac',
+    'wav': 'audio/wav',
+    'ogg': 'audio/ogg',
+    'opus': 'audio/ogg',
+    'flac': 'audio/flac',
   };
 
   static String? mimeTypeFor({
     required String fileName,
     required String? declaredMimeType,
     required bool isVideo,
+    bool isAudio = false,
   }) {
     final extension = fileName.contains('.')
         ? fileName.split('.').last.toLowerCase()
@@ -29,16 +37,25 @@ class MediaUploadPolicy {
     final inferred = _mimeTypesByExtension[extension];
     if (inferred == null) return null;
 
-    final isExpectedMedia = isVideo
-        ? inferred.startsWith('video/')
-        : inferred.startsWith('image/');
+    final isExpectedMedia = isAudio
+        ? inferred.startsWith('audio/')
+        : isVideo
+            ? inferred.startsWith('video/')
+            : inferred.startsWith('image/');
     if (!isExpectedMedia) return null;
 
     final declared = declaredMimeType?.split(';').first.trim().toLowerCase();
     if (declared != null &&
         declared.isNotEmpty &&
         declared != 'application/octet-stream') {
-      final normalized = declared == 'image/jpg' ? 'image/jpeg' : declared;
+      final normalized = switch (declared) {
+        'image/jpg' => 'image/jpeg',
+        'audio/mp3' => 'audio/mpeg',
+        'audio/x-m4a' => 'audio/mp4',
+        'audio/x-wav' => 'audio/wav',
+        'audio/x-flac' => 'audio/flac',
+        _ => declared,
+      };
       if (normalized != inferred) return null;
     }
 
