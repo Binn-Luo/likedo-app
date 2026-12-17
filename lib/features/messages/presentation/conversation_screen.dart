@@ -66,7 +66,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
     if (currentUserId != null) {
       _subscribe();
-      _load();
+      _load(markRead: true);
     } else if (!accountChanged) {
       setState(() {
         _messages = [];
