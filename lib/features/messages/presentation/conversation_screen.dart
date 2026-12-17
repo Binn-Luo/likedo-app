@@ -194,6 +194,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
               itemBuilder: (context, index) {
                 final message = _messages[index];
                 final mine = message.senderId == me;
+                final receiptLabel = widget.isGroup
+                    ? (isZh
+                        ? '已读 ${message.readCount}/${message.readerCount}'
+                        : 'Read ${message.readCount}/${message.readerCount}')
+                    : (message.readCount > 0
+                        ? (isZh ? '已读' : 'Read')
+                        : (isZh ? '已发送' : 'Sent'));
                 return Align(
                   alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                   child: Container(
@@ -210,11 +217,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                       const SizedBox(height: 3),
                       Text(
                         mine
-                            ? '${_time(message.createdAt)} · ${widget.isGroup
-                                ? (isZh ? '已读 ${message.readCount}/${message.readerCount}' : 'Read ${message.readCount}/${message.readerCount}')
-                                : (message.readCount > 0
-                                    ? (isZh ? '已读' : 'Read')
-                                    : (isZh ? '已发送' : 'Sent'))}'
+                            ? '${_time(message.createdAt)} · $receiptLabel'
                             : _time(message.createdAt),
                         style: Theme.of(context).textTheme.labelSmall,
                       ),
