@@ -29,6 +29,7 @@ class ChatMessage {
     required this.readAt,
     this.readCount = 0,
     this.readerCount = 0,
+    this.readReceiptAvailable = true,
   });
 
   final String id;
@@ -44,8 +45,13 @@ class ChatMessage {
   /// Number of other conversation members whose read position covers this message.
   final int readCount;
   final int readerCount;
+  final bool readReceiptAvailable;
 
-  ChatMessage withReadCounts({required int readCount, required int readerCount}) {
+  ChatMessage withReadCounts({
+    required int readCount,
+    required int readerCount,
+    bool readReceiptAvailable = true,
+  }) {
     return ChatMessage(
       id: id,
       conversationId: conversationId,
@@ -56,6 +62,7 @@ class ChatMessage {
       readAt: readAt,
       readCount: readCount,
       readerCount: readerCount,
+      readReceiptAvailable: readReceiptAvailable,
     );
   }
 
