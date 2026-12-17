@@ -58,6 +58,27 @@ void main() {
       );
     });
 
+    test('normalizes common platform audio MIME aliases', () {
+      expect(
+        MediaUploadPolicy.mimeTypeFor(
+          fileName: 'recording.wav',
+          declaredMimeType: 'audio/x-wav',
+          isVideo: false,
+          isAudio: true,
+        ),
+        'audio/wav',
+      );
+      expect(
+        MediaUploadPolicy.mimeTypeFor(
+          fileName: 'track.m4a',
+          declaredMimeType: 'audio/x-m4a',
+          isVideo: false,
+          isAudio: true,
+        ),
+        'audio/mp4',
+      );
+    });
+
     test('rejects unsupported, mismatched, and wrong-kind media', () {
       expect(
         MediaUploadPolicy.mimeTypeFor(
