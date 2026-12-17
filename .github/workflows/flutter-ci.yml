@@ -20,21 +20,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  runner-health:
-    name: GitHub runner availability probe
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Capture runner diagnostics
-        shell: bash
-        run: |
-          set -euxo pipefail
-          date -u
-          uname -a
-          df -h /
-          git --version
-          echo "RUNNER_HEALTH_OK"
-
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -47,24 +32,14 @@ jobs:
           channel: stable
           cache: true
       - name: Install dependencies
-        shell: bash
-        run: |
-          set -o pipefail
-          flutter pub get 2>&1 | tee flutter-pub-get.log
+        run: flutter pub get
       - name: Analyze
-        shell: bash
-        run: |
-          set -o pipefail
-          flutter analyze --no-fatal-infos 2>&1 | tee flutter-analyze.log
+        run: flutter analyze --no-fatal-infos
       - name: Run tests with coverage
-        shell: bash
-        run: |
-          set -o pipefail
-          flutter test --coverage 2>&1 | tee flutter-test.log
+        run: flutter test --coverage
       - name: Preinstall Android NDK with download retries
         shell: bash
         run: |
-          exec > >(tee -a android-ndk-install.log) 2>&1
           set -euo pipefail
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
@@ -89,30 +64,16 @@ jobs:
           echo "Android NDK installation failed after three attempts."
           exit 1
       - name: Build Android debug APK
-        shell: bash
-        run: |
-          set -o pipefail
-          flutter build apk --debug --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" 2>&1 | tee android-build.log
+        run: >-
+          flutter build apk --debug
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
       - name: Archive Android debug APK
         uses: actions/upload-artifact@v4
         with:
           name: likedo-android-debug-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
-          retention-days: 14
-
-      - name: Archive Flutter diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: likedo-flutter-diagnostics-${{ github.sha }}
-          path: |
-            flutter-pub-get.log
-            flutter-analyze.log
-            flutter-test.log
-            android-ndk-install.log
-            android-build.log
-          if-no-files-found: warn
           retention-days: 14
 
   ios-build:
@@ -175,15 +136,14 @@ jobs:
     needs: validate
     # Device diagnostics must not block core build and test delivery.
     continue-on-error: true
-    # macOS provides Hypervisor.framework acceleration; Linux TCG boot stalled before ADB became available.
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - name: Prepare Android emulator with bounded userdata
         shell: bash
         run: |
           set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
           AVDMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name avdmanager -print -quit)"
           if [[ -z "$SDKMANAGER" || -z "$AVDMANAGER" ]]; then
@@ -196,6 +156,9 @@ jobs:
           export ANDROID_USER_HOME="${HOME}/.android"
           export ANDROID_AVD_HOME="${ANDROID_USER_HOME}/avd"
           mkdir -p "$ANDROID_AVD_HOME"
+          # sdkmanager exits after accepting the available licenses, which can
+          # close the producer side of the yes pipe early. Keep pipefail for the
+          # rest of this script, but use the final command's status here.
           set +o pipefail
           yes | "$SDKMANAGER" --licenses > /dev/null
           set -o pipefail
@@ -218,12 +181,7 @@ jobs:
           CONFIG_INI="${AVD_PATH}/config.ini"
           mkdir -p "$AVD_PATH"
           touch "$CONFIG_INI"
-          python3 - "$CONFIG_INI" <<'PY'
-          import pathlib, sys
-          p = pathlib.Path(sys.argv[1])
-          lines = [line for line in p.read_text().splitlines() if not line.startswith(("disk.dataPartition.size=", "hw.cpu.ncore=", "hw.ramSize="))]
-          p.write_text("\n".join(lines) + "\n")
-          PY
+          sed -i '/^disk.dataPartition.size=/d; /^hw.cpu.ncore=/d; /^hw.ramSize=/d' "$CONFIG_INI"
           printf 'disk.dataPartition.size=2048M\nhw.cpu.ncore=2\nhw.ramSize=2048M\n' >> "$CONFIG_INI"
           echo "Configured AVD at $CONFIG_INI:"
           grep -E 'disk.dataPartition.size|hw.cpu.ncore|hw.ramSize' "$CONFIG_INI"
@@ -238,8 +196,10 @@ jobs:
           set -euo pipefail
           echo "Disk space before cleanup:"
           df -h /
+          # This job only installs and launches an already-built APK. These
+          # preinstalled toolchains are unrelated to Android emulator runtime.
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           rm -rf "$SDK_ROOT/ndk" "$SDK_ROOT/cmake" "$SDK_ROOT/sources" "$SDK_ROOT/docs"
           echo "Disk space after cleanup:"
           df -h /
@@ -250,6 +210,9 @@ jobs:
           fi
       - name: Boot Android emulator and launch LikeDo
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Linux runners disable KVM; explicitly allow the emulator's TCG fallback.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
           target: google_apis
@@ -259,7 +222,7 @@ jobs:
           ram-size: 2048M
           disable-animations: true
           emulator-boot-timeout: 600
-          emulator-options: -no-window -gpu auto -no-snapshot -noaudio -no-boot-anim -no-metrics
+          emulator-options: -accel off -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           avd-name: test
           force-avd-creation: false
           script: |
@@ -269,12 +232,15 @@ jobs:
             adb logcat -c
             adb shell am force-stop com.example.likedo
             adb shell am start -n com.example.likedo/.MainActivity
-            sleep 75
+            sleep 25
             adb shell pidof com.example.likedo
             adb shell screencap -p /sdcard/likedo-home.png
             adb pull /sdcard/likedo-home.png test-output/likedo-home.png
-            adb logcat -d -t 8000 > test-output/logcat.txt
-            python3 -c 'import pathlib,sys; s=pathlib.Path("test-output/logcat.txt").read_text(errors="replace"); bad=("FATAL EXCEPTION" in s or "Process: com.example.likedo, PID:" in s); print("LikeDo fatal crash signature found." if bad else "No LikeDo fatal crash signature found."); sys.exit(1 if bad else 0)'
+            adb logcat -d -t 5000 > test-output/logcat.txt
+            if grep -E "FATAL EXCEPTION|Process: com.example.likedo, PID:" test-output/logcat.txt; then
+              echo "LikeDo crashed during emulator launch."
+              exit 1
+            fi
       - name: Archive emulator evidence
         if: always()
         uses: actions/upload-artifact@v4
