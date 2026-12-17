@@ -25,7 +25,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -69,7 +69,7 @@ jobs:
           --dart-define=SUPABASE_URL="$SUPABASE_URL"
           --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
       - name: Archive Android debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: likedo-android-debug-${{ github.sha }}
           path: build/app/outputs/flutter-apk/app-debug.apk
@@ -83,7 +83,7 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -97,7 +97,7 @@ jobs:
           --dart-define=SUPABASE_URL="$SUPABASE_URL"
           --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
       - name: Archive iOS simulator app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: likedo-ios-simulator-${{ github.sha }}
           path: build/ios/iphonesimulator/Runner.app
@@ -124,7 +124,7 @@ jobs:
           xcrun simctl io "$DEVICE_UDID" screenshot test-output/ios/likedo-home.png
           test -s test-output/ios/likedo-home.png
       - name: Archive iOS simulator screenshot
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: likedo-ios-screenshot-${{ github.sha }}
           path: test-output/ios/likedo-home.png
@@ -186,7 +186,7 @@ jobs:
           echo "Configured AVD at $CONFIG_INI:"
           grep -E 'disk.dataPartition.size|hw.cpu.ncore|hw.ramSize' "$CONFIG_INI"
       - name: Download debug APK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: likedo-android-debug-${{ github.sha }}
           path: artifacts
@@ -243,7 +243,7 @@ jobs:
             fi
       - name: Archive emulator evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: likedo-emulator-smoke-${{ github.sha }}
           path: test-output/
