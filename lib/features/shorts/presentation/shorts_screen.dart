@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
-import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../../home/data/feed_post.dart';
 import '../../home/data/feed_repository.dart';
@@ -28,18 +26,15 @@ class _ShortsScreenState extends State<ShortsScreen> {
   bool _hasMore = true;
   int _currentIndex = 0;
   String? _error;
-  int _requestToken = 0;
 
   @override
   void initState() {
     super.initState();
-    TabRefreshController.listenable(1).addListener(_refreshFeed);
     _loadPage();
   }
 
   @override
   void dispose() {
-    TabRefreshController.listenable(1).removeListener(_refreshFeed);
     _pageController.dispose();
     super.dispose();
   }
@@ -47,7 +42,6 @@ class _ShortsScreenState extends State<ShortsScreen> {
   Future<void> _loadPage() async {
     if (_loadingMore || !_hasMore) return;
 
-    final requestToken = _requestToken;
     setState(() {
       if (_posts.isEmpty) {
         _loading = true;
@@ -59,7 +53,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
 
     try {
       final page = await _repository.fetchShortsPage(offset: _posts.length);
-      if (!mounted || requestToken != _requestToken) return;
+      if (!mounted) return;
       setState(() {
         _posts.addAll(page);
         _hasMore = page.length == 10;
@@ -67,7 +61,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
         _loadingMore = false;
       });
     } catch (_) {
-      if (!mounted || requestToken != _requestToken) return;
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _loadingMore = false;
@@ -76,21 +70,6 @@ class _ShortsScreenState extends State<ShortsScreen> {
             : 'Short videos could not be loaded. Check your connection and retry.';
       });
     }
-  }
-
-  void _refreshFeed() {
-    if (!mounted) return;
-    _requestToken++;
-    if (_pageController.hasClients) _pageController.jumpToPage(0);
-    setState(() {
-      _posts.clear();
-      _currentIndex = 0;
-      _loading = true;
-      _loadingMore = false;
-      _hasMore = true;
-      _error = null;
-    });
-    _loadPage();
   }
 
   void _onPageChanged(int index) {
@@ -182,8 +161,6 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
   bool _isLiked = false;
   bool _isBookmarked = false;
   bool _interactionBusy = false;
-  bool _userPaused = false;
-  bool _detailsOpen = false;
   late int _likeCount;
   late int _commentCount;
 
@@ -259,7 +236,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     final controller = _controller;
     if (!_ready || controller == null) return;
 
-    if (widget.isActive && _appIsResumed && !_userPaused && !_detailsOpen) {
+    if (widget.isActive && _appIsResumed) {
       if (!controller.value.isPlaying) await controller.play();
     } else if (controller.value.isPlaying) {
       await controller.pause();
@@ -304,10 +281,8 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     if (!_ready || controller == null) return;
 
     if (controller.value.isPlaying) {
-      _userPaused = true;
       await controller.pause();
     } else {
-      _userPaused = false;
       await controller.play();
     }
     if (mounted) setState(() {});
@@ -337,13 +312,9 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     try {
       final liked = await _repository.toggleLike(widget.post.id);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
-      final counts = await _repository.fetchPostCounts(widget.post.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       setState(() {
         _isLiked = liked;
-        _likeCount = counts?.likeCount ??
-            (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31).toInt();
-        if (counts != null) _commentCount = counts.commentCount;
+        _likeCount = (_likeCount + (liked ? 1 : -1)).clamp(0, 1 << 31).toInt();
       });
     } catch (_) {
       _showActionError();
@@ -380,34 +351,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
       ),
     );
     if (created == true && mounted) {
-      final counts = await _repository.fetchPostCounts(widget.post.id);
-      if (!mounted) return;
-      setState(() {
-        _commentCount = counts?.commentCount ?? (_commentCount + 1);
-        if (counts != null) _likeCount = counts.likeCount;
-      });
-    }
-  }
-
-  Future<void> _openDetails() async {
-    final controller = _controller;
-    final resumeAfterDetails = controller?.value.isPlaying == true && !_userPaused;
-    if (controller?.value.isPlaying == true) await controller?.pause();
-    if (!mounted) return;
-    setState(() => _detailsOpen = true);
-    await context.push('/posts/${widget.post.id}');
-    if (!mounted) return;
-    setState(() => _detailsOpen = false);
-    final counts = await _repository.fetchPostCounts(widget.post.id);
-    if (!mounted) return;
-    if (counts != null) {
-      setState(() {
-        _likeCount = counts.likeCount;
-        _commentCount = counts.commentCount;
-      });
-    }
-    if (resumeAfterDetails && widget.isActive && _appIsResumed && !_userPaused) {
-      await controller?.play();
+      setState(() => _commentCount += 1);
     }
   }
 
@@ -530,12 +474,6 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
                     label: AppStrings.of(context).isZh ? '收藏' : 'Save',
                     color: _isBookmarked ? Colors.amber : Colors.white,
                     onPressed: _interactionBusy ? null : _toggleBookmark,
-                  ),
-                  const SizedBox(height: 12),
-                  _ShortsAction(
-                    icon: Icons.info_outline,
-                    label: AppStrings.of(context).isZh ? '详情' : 'Details',
-                    onPressed: _openDetails,
                   ),
                   const SizedBox(height: 12),
                   _ShortsAction(
