@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
@@ -125,6 +128,7 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   String? _error;
   String? _activeUserId;
   int _loadGeneration = 0;
+  RealtimeChannel? _channel;
 
   @override
   void initState() {
@@ -133,6 +137,7 @@ class _ConversationsTabState extends State<_ConversationsTab> {
     TabRefreshController.listenable(3).addListener(_handleTabReselected);
     AuthService.instance.addListener(_handleAuthChanged);
     if (AuthService.instance.isSignedIn) {
+      _subscribeToMessages();
       _load();
     } else {
       _loading = false;
@@ -143,7 +148,36 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   void dispose() {
     AuthService.instance.removeListener(_handleAuthChanged);
     TabRefreshController.listenable(3).removeListener(_handleTabReselected);
+    _removeMessageSubscription();
     super.dispose();
+  }
+
+  void _subscribeToMessages() {
+    final userId = AuthService.instance.currentUser?.id;
+    if (!AuthService.instance.isConfigured ||
+        userId == null ||
+        _channel != null) return;
+    _channel = Supabase.instance.client
+        .channel('conversation-list:$userId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'messages',
+          callback: (_) {
+            if (mounted && AuthService.instance.currentUser?.id == userId) {
+              _load();
+            }
+          },
+        )
+        .subscribe();
+  }
+
+  void _removeMessageSubscription() {
+    final channel = _channel;
+    _channel = null;
+    if (channel != null && AuthService.instance.isConfigured) {
+      unawaited(Supabase.instance.client.removeChannel(channel));
+    }
   }
 
   void _handleTabReselected() {
@@ -156,11 +190,13 @@ class _ConversationsTabState extends State<_ConversationsTab> {
     if (currentUserId != _activeUserId) {
       _loadGeneration++;
       _activeUserId = currentUserId;
+      _removeMessageSubscription();
       setState(() {
         _items = [];
         _loading = currentUserId != null;
         _error = null;
       });
+      if (currentUserId != null) _subscribeToMessages();
     }
     if (currentUserId != null) {
       _load();
