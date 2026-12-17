@@ -1206,3 +1206,41 @@
 - 本轮所有删除仅作用于 GitHub 集成分支，不触及用户 Mac 本地项目，也未改动生产 Supabase。
 
 - 另外确认 PR #24 从候选版本中移除了原 main 分支的 `install_clean_on_mac.sh`。该脚本会直接 `rm -rf /Volumes/external/LikeDo`，明确提示不创建备份后再执行清空；为避免误删用户本地工程，候选版本不再保留该脚本。
+
+
+## 2026-12-17：产品基准与当前交付状态更新
+
+### 本轮代码核验
+
+- 当前候选分支：`integration/likedo-release-candidate-20261215`。
+- 当前代码基线提交（本轮开始核验时）：`c3d00c467f76fd07c6197ac7390a09a41edf6ccc`。
+- PR #24：Open / Draft / 未合并，GitHub 报告 `mergeable=false`；本轮没有合并或修改 main。
+- 首页顶部「商城」频道已通过 `context.push('/shop')` 进入独立商城路由；此前页面中的商城占位分支不属于正常点击路径。
+- 首页 Feed Repository 对 `content_type = product` 执行排除；商城商品通过独立 `ShopRepository` 和 `products` 数据读取。首页不展示商品卡片或商品推荐。
+- 首页内容流代码将普通内容作为纵向单列卡片，将短视频组成横向 Shorts shelf；直播内容已有 LIVE 标识代码。
+- Create 页面源码已有短视频、长视频、图文、文字动态、合集和草稿入口。发布编辑器包含媒体选择、类型与大小校验、Storage 上传、posts / post_media 写入、草稿发布后清理及失败时尽力回滚。
+- Post Detail 源码已有视频播放器初始化、播放 / 暂停、应用后台暂停，以及点赞、收藏、评论交互；账号切换时清理先前加载的作品内容。
+- Shop 页面源码已有分类、商品列表、商品详情路由、购物车和商家中心入口。上述代码状态仍需真实设备和后端集成验收，不能等同于正式上线。
+
+### CI 验证
+
+- GitHub Actions run #878（head `c3d00c467f76fd07c6197ac7390a09a41edf6ccc`）总体结论：`success`。
+- `validate` job：Flutter Analyze、测试覆盖率任务、Android Debug APK 构建与 artifact 上传均成功。
+- iOS Simulator job：构建、模拟器启动与截图 artifact 均成功。
+- Android emulator launch smoke job：模拟器启动步骤失败，日志显示 emulator 未能启动；该 job 在 workflow 中标记为 non-blocking，因此 run 总体仍为 success。
+- 本轮没有取得真实 Android 手机设备验收证据；iOS 模拟器启动成功也不等同于 iPhone 真机验收。
+
+### 产品基准修订
+
+- 首页推荐流明确排除商品内容；商品发现与交易仅通过首页顶部独立「商城」入口进入商城，不在首页混合 Feed 插入商品卡片。
+- 产品主文档更新为 2026-12-17 状态，补充当前首页、创作、作品详情、商城代码证据、CI 结果与后续验收重点。
+- README 的 CI 状态说明已同步更新，避免继续保留此前 Runner 启动故障导致“当前 head 未验证”的过期描述。
+
+### 仍未完成 / 上线阻断
+
+1. Android 模拟器启动 smoke 尚未通过；需要修复 CI 模拟器环境或补充可靠替代验收。
+2. Create / Post Detail 尚未完成真实设备端到端验收，包括相册权限、各媒体格式、上传中断、Storage 访问策略、视频播放和账号切换。
+3. Messages 尚需双账号验证会话、Realtime、未读 / 已读和跨账号隔离。
+4. 商城真实支付、支付渠道 Webhook、退款执行、退货物流与完整售后仍未形成生产闭环。
+5. PR #24 仍为 Draft 且 mergeable=false；继续保持未合并状态，待冲突、审查、设备验收与后端安全验证完成后再评估。
+6. 本轮没有执行生产 Supabase 写入、迁移应用、Edge Function 部署、真实订单、扣款或退款操作。
