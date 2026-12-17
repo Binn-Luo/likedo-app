@@ -36,7 +36,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _activeUserId = AuthService.instance.currentUser?.id;
     AuthService.instance.addListener(_handleAuthChanged);
     if (AuthService.instance.isSignedIn) {
-      _load();
+      _load(markRead: true);
       _subscribe();
     } else {
       _loading = false;
@@ -85,6 +85,17 @@ class _ConversationScreenState extends State<ConversationScreen> {
         table: 'messages',
         filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'conversation_id', value: widget.conversationId),
         callback: (_) => _load(markRead: true),
+      )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.update,
+        schema: 'public',
+        table: 'conversation_members',
+        filter: PostgresChangeFilter(
+          type: PostgresChangeFilterType.eq,
+          column: 'conversation_id',
+          value: widget.conversationId,
+        ),
+        callback: (_) => _load(markRead: false),
       ).subscribe();
   }
 
@@ -103,7 +114,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       final rows = await _repository.fetchMessages(widget.conversationId);
       if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
       setState(() { _messages = rows; _loading = false; _error = null; });
-      if (markRead || rows.isNotEmpty) {
+      if (markRead && rows.isNotEmpty) {
         if (generation == _loadGeneration && AuthService.instance.currentUser?.id == requestedUserId) {
           await _repository.markConversationRead(widget.conversationId);
         }
@@ -127,7 +138,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       await _repository.sendMessage(widget.conversationId, value);
       if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
       _composer.clear();
-      await _load();
+      await _load(markRead: true);
     } catch (_) {
       if (mounted && AuthService.instance.currentUser?.id == requestedUserId) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppStrings.of(context).isZh ? '发送失败，请稍后重试。' : 'Message could not be sent. Try again.')));
