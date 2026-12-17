@@ -32,6 +32,41 @@ void main() {
     });
   });
 
+  group('FeedRepository.fallbackMediaPathForPost', () {
+    test('uses playable media URL instead of thumbnail for video posts', () {
+      expect(
+        FeedRepository.fallbackMediaPathForPost(
+          contentType: 'short_video',
+          thumbnailPath: 'user-1/thumbnail.jpg',
+          mediaPath: 'user-1/video.mp4',
+        ),
+        'user-1/video.mp4',
+      );
+    });
+
+    test('uses thumbnail as the fallback cover for image posts', () {
+      expect(
+        FeedRepository.fallbackMediaPathForPost(
+          contentType: 'image_text',
+          thumbnailPath: 'user-1/cover.jpg',
+          mediaPath: 'user-1/original.jpg',
+        ),
+        'user-1/cover.jpg',
+      );
+    });
+
+    test('falls back to media path when thumbnail is absent', () {
+      expect(
+        FeedRepository.fallbackMediaPathForPost(
+          contentType: 'image_text',
+          thumbnailPath: null,
+          mediaPath: 'user-1/image.jpg',
+        ),
+        'user-1/image.jpg',
+      );
+    });
+  });
+
   group('PostEngagementCounts.fromMap', () {
     test('maps database-maintained counters', () {
       final counts = PostEngagementCounts.fromMap({
