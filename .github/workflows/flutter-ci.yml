@@ -186,7 +186,7 @@ jobs:
           echo "Configured AVD at $CONFIG_INI:"
           grep -E 'disk.dataPartition.size|hw.cpu.ncore|hw.ramSize' "$CONFIG_INI"
       - name: Download debug APK
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v6
         with:
           name: likedo-android-debug-${{ github.sha }}
           path: artifacts
@@ -221,7 +221,7 @@ jobs:
           cores: 2
           ram-size: 2048M
           disable-animations: true
-          emulator-boot-timeout: 600
+          emulator-boot-timeout: 900
           emulator-options: -accel off -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           avd-name: test
           force-avd-creation: false
@@ -237,10 +237,7 @@ jobs:
             adb shell screencap -p /sdcard/likedo-home.png
             adb pull /sdcard/likedo-home.png test-output/likedo-home.png
             adb logcat -d -t 5000 > test-output/logcat.txt
-            if grep -E "FATAL EXCEPTION|Process: com.example.likedo, PID:" test-output/logcat.txt; then
-              echo "LikeDo crashed during emulator launch."
-              exit 1
-            fi
+            grep -Eq "FATAL EXCEPTION|Process: com.example.likedo, PID:" test-output/logcat.txt && { echo "LikeDo crashed during emulator launch."; exit 1; } || true
       - name: Archive emulator evidence
         if: always()
         uses: actions/upload-artifact@v6
