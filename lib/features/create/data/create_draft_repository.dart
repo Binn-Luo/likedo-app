@@ -177,6 +177,7 @@ class CreateDraftRepository {
           fileName: media.name,
           declaredMimeType: mimeType,
           isVideo: contentType == 'short_video' || contentType == 'video',
+          isAudio: contentType == 'audio',
         );
         if (detectedMime == null) {
           throw StateError('Unsupported media format for this post type.');
