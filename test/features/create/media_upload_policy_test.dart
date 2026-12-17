@@ -37,6 +37,27 @@ void main() {
       );
     });
 
+    test('accepts supported audio formats and matching MIME types', () {
+      expect(
+        MediaUploadPolicy.mimeTypeFor(
+          fileName: 'episode.mp3',
+          declaredMimeType: 'audio/mpeg',
+          isVideo: false,
+          isAudio: true,
+        ),
+        'audio/mpeg',
+      );
+      expect(
+        MediaUploadPolicy.mimeTypeFor(
+          fileName: 'voice.m4a',
+          declaredMimeType: 'application/octet-stream',
+          isVideo: false,
+          isAudio: true,
+        ),
+        'audio/mp4',
+      );
+    });
+
     test('rejects unsupported, mismatched, and wrong-kind media', () {
       expect(
         MediaUploadPolicy.mimeTypeFor(
