@@ -37,6 +37,6 @@ void main() {
 
     await tester.tap(destination('Profile'));
     await tester.pumpAndSettle();
-    expect(find.text('Guest'), findsOneWidget);
+    expect(find.text('Guest mode'), findsOneWidget);
   });
 }
