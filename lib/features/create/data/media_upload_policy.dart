@@ -48,7 +48,14 @@ class MediaUploadPolicy {
     if (declared != null &&
         declared.isNotEmpty &&
         declared != 'application/octet-stream') {
-      final normalized = declared == 'image/jpg' ? 'image/jpeg' : declared;
+      final normalized = switch (declared) {
+        'image/jpg' => 'image/jpeg',
+        'audio/mp3' => 'audio/mpeg',
+        'audio/x-m4a' => 'audio/mp4',
+        'audio/x-wav' => 'audio/wav',
+        'audio/x-flac' => 'audio/flac',
+        _ => declared,
+      };
       if (normalized != inferred) return null;
     }
 
