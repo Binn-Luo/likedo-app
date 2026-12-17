@@ -75,4 +75,67 @@ void main() {
       expect(message.readAt, DateTime.parse('2026-12-13T10:01:00.000Z'));
     });
   });
+  group('applyConversationReadPositions', () {
+    test('counts each other member independently for a sent message', () {
+      final messages = [
+        ChatMessage(
+          id: 'mine',
+          conversationId: 'conversation-1',
+          senderId: 'me',
+          senderName: 'Me',
+          content: 'Hello',
+          createdAt: DateTime.parse('2026-12-17T10:00:00.000Z'),
+          readAt: null,
+        ),
+        ChatMessage(
+          id: 'theirs',
+          conversationId: 'conversation-1',
+          senderId: 'other',
+          senderName: 'Other',
+          content: 'Reply',
+          createdAt: DateTime.parse('2026-12-17T10:01:00.000Z'),
+          readAt: null,
+        ),
+      ];
+      final result = applyConversationReadPositions(
+        messages: messages,
+        currentUserId: 'me',
+        memberships: [
+          {'user_id': 'me', 'last_read_at': '2026-12-17T10:02:00.000Z'},
+          {'user_id': 'reader', 'last_read_at': '2026-12-17T10:00:01.000Z'},
+          {'user_id': 'not-yet', 'last_read_at': '2026-12-17T09:59:59.000Z'},
+          {'user_id': 'never-opened', 'last_read_at': null},
+        ],
+      );
+
+      expect(result[0].readCount, 1);
+      expect(result[0].readerCount, 3);
+      expect(result[1].readCount, 0);
+      expect(result[1].readerCount, 0);
+    });
+
+    test('does not count the sender as a reader', () {
+      final result = applyConversationReadPositions(
+        messages: [
+          ChatMessage(
+            id: 'mine',
+            conversationId: 'conversation-1',
+            senderId: 'me',
+            senderName: 'Me',
+            content: 'Hello',
+            createdAt: DateTime.parse('2026-12-17T10:00:00.000Z'),
+            readAt: null,
+          ),
+        ],
+        currentUserId: 'me',
+        memberships: [
+          {'user_id': 'me', 'last_read_at': '2026-12-17T10:02:00.000Z'},
+        ],
+      );
+
+      expect(result.single.readCount, 0);
+      expect(result.single.readerCount, 0);
+    });
+  });
+
 }
