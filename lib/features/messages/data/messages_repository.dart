@@ -124,7 +124,7 @@ class MessagesRepository {
         // oldest messages and silently hid the latest part of long chats.
         .order('created_at', ascending: false).limit(limit);
     final memberships = await client.from('conversation_members')
-        .select('user_id, last_read_at')
+        .select('user_id, last_read_at, joined_at')
         .eq('conversation_id', conversationId);
     final messages = chatMessagesFromNewestFirst(rows);
     return applyConversationReadPositions(
