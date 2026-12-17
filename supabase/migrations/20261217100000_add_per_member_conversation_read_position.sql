@@ -58,3 +58,18 @@ grant execute on function public.mark_conversation_read(uuid) to authenticated;
 
 comment on column public.conversation_members.last_read_at is
   'Per-member read position. A member has read messages created at or before this timestamp.';
+
+do $publication$
+begin
+  if exists (select 1 from pg_catalog.pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1
+       from pg_catalog.pg_publication_tables
+       where pubname = 'supabase_realtime'
+         and schemaname = 'public'
+         and tablename = 'conversation_members'
+     ) then
+    execute 'alter publication supabase_realtime add table public.conversation_members';
+  end if;
+end;
+$publication$;
