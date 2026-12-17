@@ -1,7 +1,37 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:likedo/features/home/data/feed_post.dart';
+import 'package:likedo/features/home/data/feed_repository.dart';
 
 void main() {
+  group('FeedRepository.mergeResolvedMediaUrls', () {
+    test('uses legacy fallback URL when no post media rows resolve', () {
+      expect(
+        FeedRepository.mergeResolvedMediaUrls(
+          const [],
+          'https://example.com/legacy-video.mp4',
+        ),
+        ['https://example.com/legacy-video.mp4'],
+      );
+    });
+
+    test('keeps resolved media URLs and ignores fallback when present', () {
+      expect(
+        FeedRepository.mergeResolvedMediaUrls(
+          const ['https://example.com/one.jpg', 'https://example.com/two.jpg'],
+          'https://example.com/legacy.jpg',
+        ),
+        ['https://example.com/one.jpg', 'https://example.com/two.jpg'],
+      );
+    });
+
+    test('returns an empty list when neither media nor fallback exists', () {
+      expect(
+        FeedRepository.mergeResolvedMediaUrls(const [], null),
+        isEmpty,
+      );
+    });
+  });
+
   group('PostEngagementCounts.fromMap', () {
     test('maps database-maintained counters', () {
       final counts = PostEngagementCounts.fromMap({
