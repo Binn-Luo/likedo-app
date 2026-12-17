@@ -1,53 +1,59 @@
-# LikeDo Flutter 2.0
+# LikeDo
 
-A clean Flutter client scaffold based on **LikeDo 总产品规划与开发主文档 v1.0**.
+LikeDo is a Flutter + Supabase global social-content and marketplace app.
 
-## Product decisions implemented in the foundation
+## Product baseline
 
-- Five bottom destinations only: Home, Shorts, Create, Messages, Profile.
-- Guest-first navigation; there is no global AuthGate.
-- Authentication is a dismissible dialog with an explicit close button.
-- Create tab remains accessible to guests; protected creation actions prompt for sign-in.
-- Chinese and English string foundation.
-- Supabase initialization uses compile-time URL + publishable key; never embed service-role keys.
-- Home channel order follows the product document: All, Recommended, Following, Live, Nearby, Marketplace; cast/search/scan actions are present as UI entry points.
-- Profile layout foundation includes four social counters, 8 shortcut slots, and bottom content tabs.
+The confirmed product decisions and scope are maintained in the single product document:
 
-## Important status
+- [LikeDo product and development baseline](LikeDo_总产品规划与开发主文档_v1.0.md)
+- Five bottom destinations: Home, Shorts, Create, Messages, Profile.
+- Home channels: All, Recommended, Following, Live, Nearby, Marketplace.
+- Guest browsing is allowed. Sign-in is requested only for account-protected actions through a dismissible authentication dialog.
+- Launch languages: Simplified Chinese and English.
+- Marketplace and payment are in the first-launch scope; real payment activation remains blocked on provider eligibility, integration, sandbox verification and release approval.
+- Regional age protections and compliance rules must be implemented for each launch market.
 
-This is a clean **foundation scaffold**, not a finished production app. Home data, media upload, full auth callback handling, messages, marketplace, payment, live streaming, creator earnings, moderation integrations, and operator console are still to be implemented and tested. Placeholder UI is intentionally labelled as such.
+## Repository structure
 
-## Create native platform folders
+- `lib/app`: app composition, router and five-tab shell.
+- `lib/core`: authentication, configuration, localization and theme.
+- `lib/features`: auth, home, shorts, create, messages, profile, settings and shop.
+- `lib/shared`: shared UI and utilities.
+- `supabase/migrations`: candidate database migrations. A migration file in Git does **not** mean it has been applied to production.
+- `supabase/functions`: Edge Function source. A source file in Git does **not** mean it has been deployed.
+- `test/`: Flutter unit and widget tests.
+- `docs/ARCHITECTURE_AUDIT_2026-12-16.md`: current architecture, production/backend and delivery audit.
+- `LikeDo_开发进度.md`: detailed implementation and verification history.
 
-Run from this directory on a machine with Flutter installed:
+## Current delivery status
+
+This repository contains an integrated **release candidate**, not a released production app.
+
+- PR #24 is Draft / Open and has not been merged.
+- Latest GitHub Actions run #878 for the current head completed with overall success: Flutter Analyze, tests with coverage, Android Debug APK build and iOS simulator build/launch succeeded. The Android emulator launch smoke job failed to boot its emulator, but that job is explicitly non-blocking.
+- Production Supabase has been inspected read-only. Candidate migrations and candidate Edge Function changes have not been deployed unless explicitly recorded as production versions.
+- The current Home feed excludes product content; the Home Shop channel opens the independent `/shop` catalog. Live payment collection, provider refunds, complete return logistics and delivery confirmation are not yet production-ready.
+- No production database writes, real orders, payment captures, refunds or function deployments are performed as part of routine repository review.
+
+## Local development
+
+Install the Flutter SDK and platform toolchains for your workstation, then run:
 
 ```bash
-flutter create --platforms=android,ios --org com.example .
 flutter pub get
-```
-
-Then configure Android/iOS deep links for `com.example.likedo://login-callback` and register the exact redirect URL in Supabase Auth settings.
-
-## Configure Supabase
-
-```bash
-flutter run \
-  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
-  --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR_KEY
-```
-
-Use only the Supabase publishable key in the app. Keep service-role keys exclusively in trusted server environments.
-
-## Build
-
-```bash
 flutter analyze
 flutter test
-flutter build apk --debug \
-  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
-  --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR_KEY
+flutter run
 ```
 
-## Architecture
+Supply Supabase URL and publishable key through the supported build-time configuration. Never put a Supabase service-role / secret key in the client app.
 
-`lib/app` owns app composition and five-branch navigation. `lib/core` owns configuration, auth, theme and localization. Each page lives in its own `lib/features/<feature>` module. Shared UI belongs in `lib/shared`. Backend schema changes must be additive migrations only after live schema/RLS/storage audit.
+## Engineering rules
+
+1. Do not delete or recreate production data, tables, policies or functions to clean up client code.
+2. Review schema, grants, RLS, triggers, function permissions and Storage policies before proposing database changes.
+3. Keep production changes separate from candidate migrations and require explicit release approval.
+4. Validate guest, authenticated-user and seller access separately.
+5. Do not label a feature complete based only on UI code or a committed source file. Record CI, integration, backend deployment and device-acceptance evidence separately.
+6. Do not merge PR #24 until conflicts, CI, security review and device acceptance are resolved.

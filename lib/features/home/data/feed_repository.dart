@@ -1,0 +1,545 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../core/config/app_config.dart';
+import '../../shorts/data/shorts_comment.dart';
+import 'feed_post.dart';
+
+enum FeedChannel {
+  all,
+  recommended,
+  following,
+  live,
+}
+
+
+class FeedRepository {
+  static const _pageSize = 10;
+
+  static const _postColumns = '''
+    id,
+    author_id,
+    content_type,
+    title,
+    description,
+    media_url,
+    thumbnail_url,
+    like_count,
+    comment_count,
+    created_at,
+    author:profiles!posts_author_id_fkey(
+      username,
+      display_name,
+      avatar_url
+    )
+  ''';
+
+  static List<String> mergeResolvedMediaUrls(
+    List<String> resolvedUrls,
+    String? fallbackUrl,
+  ) {
+    final urls = List<String>.of(resolvedUrls);
+    if (urls.isEmpty && fallbackUrl != null && fallbackUrl.trim().isNotEmpty) {
+      urls.add(fallbackUrl);
+    }
+    return List.unmodifiable(urls);
+  }
+
+  static String? fallbackMediaPathForPost({
+    required String contentType,
+    required String? thumbnailPath,
+    required String? mediaPath,
+  }) {
+    final isVideo = contentType == 'video' || contentType == 'short_video';
+    if (isVideo) return mediaPath;
+    return thumbnailPath?.trim().isNotEmpty == true
+        ? thumbnailPath
+        : mediaPath;
+  }
+
+  Future<List<FeedPost>> fetchPage({
+    required int offset,
+    required FeedChannel channel,
+  }) async {
+    if (!AppConfig.supabaseConfigured) return [];
+
+    final client = Supabase.instance.client;
+    // Commerce belongs in the dedicated Shop tab, never in the Home feed.
+    var query = client
+        .from('posts')
+        .select(_postColumns)
+        .neq('content_type', 'product');
+
+    switch (channel) {
+      case FeedChannel.all:
+      case FeedChannel.recommended:
+        query = query.eq('visibility', 'public');
+        break;
+      case FeedChannel.live:
+        query = query
+            .eq('visibility', 'public')
+            .eq('content_type', 'live');
+        break;
+      case FeedChannel.following:
+        final user = client.auth.currentUser;
+        if (user == null) return [];
+
+        final followRows = await client
+            .from('follows')
+            .select('following_id')
+            .eq('follower_id', user.id);
+        final followedIds = followRows
+            .map((row) => row['following_id'] as String)
+            .toList(growable: false);
+        if (followedIds.isEmpty) return [];
+
+        // Do not force visibility=public here. RLS also allows followers-only
+        // posts from creators this account follows; it remains the authority.
+        query = query.inFilter('author_id', followedIds);
+    }
+
+    // Recommended is currently a transparent, deterministic popularity feed.
+    // It uses engagement counts already maintained on posts, then recency as a
+    // tie-breaker. Personalized ranking can replace this once watch/quality
+    // signals and recommendation infrastructure are available.
+    final orderedQuery = channel == FeedChannel.recommended
+        ? query
+            .order('like_count', ascending: false)
+            .order('comment_count', ascending: false)
+            .order('created_at', ascending: false)
+            .order('id', ascending: false)
+        : query
+            .order('created_at', ascending: false)
+            .order('id', ascending: false);
+    final rows = await orderedQuery.range(offset, offset + _pageSize - 1);
+
+    return _resolvePostsMedia(client, rows);
+  }
+
+  Future<FeedPost?> fetchPostById(String postId) async {
+    if (!AppConfig.supabaseConfigured) return null;
+    final client = Supabase.instance.client;
+    final row = await client
+        .from('posts')
+        .select(_postColumns)
+        .eq('id', postId)
+        .maybeSingle();
+    if (row == null) return null;
+    final posts = await _resolvePostsMedia(client, [Map<String, dynamic>.from(row)]);
+    return posts.isEmpty ? null : posts.first;
+  }
+
+  /// Reads counters maintained by database triggers. UI must not treat a
+  /// client-side increment as the authoritative count.
+  Future<PostEngagementCounts?> fetchPostCounts(String postId) async {
+    if (!AppConfig.supabaseConfigured) return null;
+    try {
+      final row = await Supabase.instance.client
+          .from('posts')
+          .select('like_count, comment_count')
+          .eq('id', postId)
+          .maybeSingle();
+      if (row == null) return null;
+      return PostEngagementCounts.fromMap(Map<String, dynamic>.from(row));
+    } catch (_) {
+      // A successful action should not fail because this refresh is unavailable.
+      return null;
+    }
+  }
+
+  Future<bool> hasFollowed(String authorId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    if (user.id == authorId) return false;
+    final row = await client
+        .from('follows')
+        .select('following_id')
+        .eq('follower_id', user.id)
+        .eq('following_id', authorId)
+        .maybeSingle();
+    return row != null;
+  }
+
+  Future<bool> toggleFollow(String authorId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    if (user.id == authorId) {
+      throw StateError('You cannot follow your own account.');
+    }
+    final existing = await client
+        .from('follows')
+        .select('following_id')
+        .eq('follower_id', user.id)
+        .eq('following_id', authorId)
+        .maybeSingle();
+
+    if (existing != null) {
+      await client
+          .from('follows')
+          .delete()
+          .eq('follower_id', user.id)
+          .eq('following_id', authorId);
+      return false;
+    }
+
+    await client.from('follows').insert({
+      'follower_id': user.id,
+      'following_id': authorId,
+    });
+    return true;
+  }
+
+  Future<List<FeedPost>> fetchShortsPage({required int offset}) async {
+    if (!AppConfig.supabaseConfigured) return [];
+
+    final client = Supabase.instance.client;
+    final rows = await client
+        .from('posts')
+        .select(_postColumns)
+        .eq('visibility', 'public')
+        .eq('content_type', 'short_video')
+        .not('media_url', 'is', null)
+        .order('created_at', ascending: false)
+        .order('id', ascending: false)
+        .range(offset, offset + _pageSize - 1);
+
+    return _resolvePostsMedia(client, rows);
+  }
+
+  Future<List<FeedPost>> searchPublicPosts(
+    String value, {
+    int limit = 30,
+  }) async {
+    final term = value.trim();
+    if (!AppConfig.supabaseConfigured || term.isEmpty) return [];
+    if (term.length > 80) {
+      throw ArgumentError('Search terms cannot exceed 80 characters.');
+    }
+
+    final client = Supabase.instance.client;
+    final escaped = term
+        .replaceAll('\\', '\\\\')
+        .replaceAll('%', '\\%')
+        .replaceAll('_', '\\_');
+    final pattern = '%$escaped%';
+
+    final resultSets = await Future.wait([
+      client.from('posts').select(_postColumns)
+          .eq('visibility', 'public')
+          .ilike('title', pattern)
+          .order('created_at', ascending: false)
+          .order('id', ascending: false)
+          .limit(limit),
+      client.from('posts').select(_postColumns)
+          .eq('visibility', 'public')
+          .ilike('description', pattern)
+          .order('created_at', ascending: false)
+          .order('id', ascending: false)
+          .limit(limit),
+    ]);
+
+    final byId = <String, Map<String, dynamic>>{};
+    for (final rows in resultSets) {
+      for (final row in rows) {
+        byId[row['id'] as String] = Map<String, dynamic>.from(row);
+      }
+    }
+    final rows = byId.values.toList()
+      ..sort((a, b) {
+        final aDate = DateTime.tryParse(a['created_at'] as String? ?? '') ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        final bDate = DateTime.tryParse(b['created_at'] as String? ?? '') ??
+            DateTime.fromMillisecondsSinceEpoch(0);
+        final dateOrder = bDate.compareTo(aDate);
+        if (dateOrder != 0) return dateOrder;
+        return (b['id'] as String).compareTo(a['id'] as String);
+      });
+    final selected = rows.take(limit).toList(growable: false);
+    return _resolvePostsMedia(client, selected);
+  }
+
+  Future<bool> hasLiked(String postId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    final row = await client
+        .from('post_likes')
+        .select('post_id')
+        .eq('post_id', postId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+    return row != null;
+  }
+
+  Future<bool> hasBookmarked(String postId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    final row = await client
+        .from('bookmarks')
+        .select('post_id')
+        .eq('post_id', postId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+    return row != null;
+  }
+
+  Future<bool> toggleLike(String postId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    final existing = await client
+        .from('post_likes')
+        .select('post_id')
+        .eq('post_id', postId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+    if (existing != null) {
+      await client
+          .from('post_likes')
+          .delete()
+          .eq('post_id', postId)
+          .eq('user_id', user.id);
+      return false;
+    }
+
+    await client.from('post_likes').insert({
+      'post_id': postId,
+      'user_id': user.id,
+    });
+    return true;
+  }
+
+  Future<bool> toggleBookmark(String postId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    final existing = await client
+        .from('bookmarks')
+        .select('post_id')
+        .eq('post_id', postId)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+    if (existing != null) {
+      await client
+          .from('bookmarks')
+          .delete()
+          .eq('post_id', postId)
+          .eq('user_id', user.id);
+      return false;
+    }
+
+    await client.from('bookmarks').insert({
+      'post_id': postId,
+      'user_id': user.id,
+    });
+    return true;
+  }
+
+  Future<List<ShortsComment>> fetchShortsComments(String postId) async {
+    if (!AppConfig.supabaseConfigured) return [];
+
+    final rows = await Supabase.instance.client
+        .from('comments')
+        .select('''
+          id,
+          post_id,
+          user_id,
+          content,
+          created_at,
+          author:profiles!comments_user_id_fkey(
+            username,
+            display_name,
+            avatar_url
+          )
+        ''')
+        .eq('post_id', postId)
+        .order('created_at', ascending: true);
+
+    return rows.map(ShortsComment.fromMap).toList(growable: false);
+  }
+
+  Future<void> addShortsComment(String postId, String content) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    final trimmed = content.trim();
+    if (trimmed.isEmpty || trimmed.length > 3000) {
+      throw ArgumentError('Comment must contain 1 to 3000 characters.');
+    }
+
+    await client.from('comments').insert({
+      'post_id': postId,
+      'user_id': user.id,
+      'content': trimmed,
+    });
+  }
+
+  SupabaseClient _requireClient() {
+    if (!AppConfig.supabaseConfigured) {
+      throw StateError('Supabase has not been configured.');
+    }
+    return Supabase.instance.client;
+  }
+
+  User _requireUser(SupabaseClient client) {
+    final user = client.auth.currentUser;
+    if (user == null) {
+      throw StateError('Sign in is required for this action.');
+    }
+    return user;
+  }
+
+  Future<List<FeedPost>> _resolvePostsMedia(
+    SupabaseClient client,
+    List<Map<String, dynamic>> rows,
+  ) async {
+    if (rows.isEmpty) return [];
+
+    final postIds = rows.map((row) => row['id'] as String).toList();
+    final mediaRows = await client
+        .from('post_media')
+        .select('post_id, object_path, media_type, sort_order, is_primary')
+        .inFilter('post_id', postIds)
+        .order('sort_order', ascending: true)
+        .order('id', ascending: true);
+
+    final mediaByPost = <String, List<Map<String, dynamic>>>{};
+    for (final media in mediaRows) {
+      final postId = media['post_id'] as String;
+      mediaByPost.putIfAbsent(postId, () => []).add(media);
+    }
+
+    // Resolve a creator collection's selected cover from its member post.
+    final collectionIds = rows
+        .where((row) => row['content_type'] == 'collection')
+        .map((row) => row['id'] as String)
+        .toList(growable: false);
+    final collectionCoverUrls = <String, String>{};
+    if (collectionIds.isNotEmpty) {
+      final coverRows = await client
+          .from('post_collections')
+          .select('post_id, cover_post_id')
+          .inFilter('post_id', collectionIds);
+      final coverIds = coverRows
+          .map((row) => row['cover_post_id'] as String?)
+          .whereType<String>()
+          .toSet()
+          .toList(growable: false);
+      if (coverIds.isNotEmpty) {
+        final coverPosts = await client
+            .from('posts')
+            .select(_postColumns)
+            .inFilter('id', coverIds);
+        final coverPostMaps = coverPosts
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList(growable: false);
+        final imageCoverRows = coverPostMaps
+            .where((row) => row['content_type'] != 'video' && row['content_type'] != 'short_video')
+            .toList(growable: false);
+        final resolvedImageCovers = imageCoverRows.isEmpty
+            ? <FeedPost>[]
+            : await _resolvePostsMedia(client, imageCoverRows);
+        final urlByCoverId = <String, String?>{
+          for (final post in resolvedImageCovers) post.id: post.mediaUrl,
+        };
+        for (final row in coverPostMaps.where((row) =>
+            row['content_type'] == 'video' || row['content_type'] == 'short_video')) {
+          final coverId = row['id'] as String;
+          final thumbUrl = await _resolveMediaUrl(
+            client,
+            row['thumbnail_url'] as String?,
+          );
+          urlByCoverId[coverId] = thumbUrl;
+        }
+        for (final cover in coverRows) {
+          final postId = cover['post_id'] as String;
+          final coverId = cover['cover_post_id'] as String?;
+          final url = coverId == null ? null : urlByCoverId[coverId];
+          if (url != null) collectionCoverUrls[postId] = url;
+        }
+      }
+    }
+
+    return Future.wait(rows.map((row) async {
+      final postId = row['id'] as String;
+      final collectionCoverUrl = collectionCoverUrls[postId];
+      if (collectionCoverUrl != null) {
+        return FeedPost.fromMap(
+          row,
+          resolvedMediaUrl: collectionCoverUrl,
+          resolvedMediaUrls: [collectionCoverUrl],
+          resolvedThumbnailUrl: collectionCoverUrl,
+        );
+      }
+      final attached = mediaByPost[postId] ?? const <Map<String, dynamic>>[];
+      final validMedia = attached.where((media) {
+        final path = media['object_path'] as String?;
+        return path != null && path.trim().isNotEmpty;
+      }).toList(growable: false);
+      final paths = validMedia
+          .map((media) => media['object_path'] as String)
+          .toList(growable: false);
+
+      final fallbackPath = fallbackMediaPathForPost(
+        contentType: row['content_type'] as String? ?? 'text',
+        thumbnailPath: row['thumbnail_url'] as String?,
+        mediaPath: row['media_url'] as String?,
+      );
+
+      final resolvedByPath = <String, String>{};
+      for (final path in paths) {
+        final url = await _resolveMediaUrl(client, path);
+        if (url != null) resolvedByPath[path] = url;
+      }
+      final resolvedMediaUrls = paths
+          .map((path) => resolvedByPath[path])
+          .whereType<String>()
+          .toList(growable: false);
+
+      final fallback = resolvedMediaUrls.isEmpty
+          ? await _resolveMediaUrl(client, fallbackPath)
+          : null;
+      final mediaUrls = mergeResolvedMediaUrls(
+        resolvedMediaUrls,
+        fallback,
+      );
+
+      final primary = validMedia.where((media) => media['is_primary'] == true);
+      final primaryPath =
+          primary.isEmpty ? null : primary.first['object_path'] as String?;
+      final primaryUrl =
+          primaryPath == null ? null : resolvedByPath[primaryPath];
+
+      final thumbnailUrl = await _resolveMediaUrl(
+        client,
+        row['thumbnail_url'] as String?,
+      );
+      return FeedPost.fromMap(
+        row,
+        resolvedMediaUrl: primaryUrl ?? (mediaUrls.isEmpty ? null : mediaUrls.first),
+        resolvedMediaUrls: mediaUrls,
+        resolvedThumbnailUrl: thumbnailUrl,
+      );
+    }));
+  }
+
+  Future<String?> _resolveMediaUrl(
+    SupabaseClient client,
+    String? path,
+  ) async {
+    if (path == null || path.trim().isEmpty) return null;
+
+    final uri = Uri.tryParse(path);
+    if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
+      return path;
+    }
+
+    try {
+      // The bucket is private. Supabase Storage RLS permits signed reads only
+      // when the associated post is public, including for anonymous guests.
+      return await client.storage
+          .from('post-media')
+          .createSignedUrl(path, 60 * 60);
+    } catch (_) {
+      // Keep the post visible even if its media is unavailable or restricted.
+      return null;
+    }
+  }
+}

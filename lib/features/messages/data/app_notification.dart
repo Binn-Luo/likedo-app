@@ -1,0 +1,63 @@
+class AppNotification {
+  const AppNotification({
+    required this.id,
+    required this.kind,
+    required this.isRead,
+    required this.createdAt,
+    required this.actorName,
+    required this.actorUsername,
+    required this.actorAvatarUrl,
+    required this.postTitle,
+    this.postId,
+    this.commentId,
+  });
+
+  final String id;
+  final String kind;
+  final bool isRead;
+  final DateTime createdAt;
+  final String actorName;
+  final String actorUsername;
+  final String? actorAvatarUrl;
+  final String? postId;
+  final String? commentId;
+  final String? postTitle;
+
+  AppNotification copyWith({bool? isRead}) => AppNotification(
+        id: id,
+        kind: kind,
+        isRead: isRead ?? this.isRead,
+        createdAt: createdAt,
+        actorName: actorName,
+        actorUsername: actorUsername,
+        actorAvatarUrl: actorAvatarUrl,
+        postId: postId,
+        commentId: commentId,
+        postTitle: postTitle,
+      );
+
+  factory AppNotification.fromMap(Map<String, dynamic> map) {
+    final actor = map['actor'] is Map<String, dynamic>
+        ? map['actor'] as Map<String, dynamic>
+        : <String, dynamic>{};
+    final post = map['post'] is Map<String, dynamic>
+        ? map['post'] as Map<String, dynamic>
+        : <String, dynamic>{};
+    final username = actor['username'] as String? ?? '';
+    final displayName = (actor['display_name'] as String?)?.trim();
+
+    return AppNotification(
+      id: map['id'] as String,
+      kind: map['kind'] as String? ?? 'system',
+      isRead: map['is_read'] as bool? ?? false,
+      createdAt: DateTime.tryParse(map['created_at'] as String? ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0),
+      actorName: displayName?.isNotEmpty == true ? displayName! : username,
+      actorUsername: username,
+      actorAvatarUrl: actor['avatar_url'] as String?,
+      postId: map['post_id'] as String?,
+      commentId: map['comment_id'] as String?,
+      postTitle: post['title'] as String?,
+    );
+  }
+}
