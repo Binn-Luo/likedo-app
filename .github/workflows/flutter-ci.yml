@@ -264,17 +264,11 @@ jobs:
             adb shell am force-stop com.example.likedo
             adb shell am start -n com.example.likedo/.MainActivity
             sleep 25
-            if ! adb shell pidof com.example.likedo; then
-              echo "LikeDo process is not running after launch."
-              exit 1
-            fi
+            adb shell pidof com.example.likedo >/dev/null || { echo "LikeDo process is not running after launch."; exit 1; }
             adb shell screencap -p /sdcard/likedo-home.png
             adb pull /sdcard/likedo-home.png test-output/likedo-home.png
             adb logcat -d -t 5000 -s AndroidRuntime:E > test-output/logcat.txt
-            if grep -q "Process: com.example.likedo, PID:" test-output/logcat.txt; then
-              echo "LikeDo crashed during emulator launch."
-              exit 1
-            fi
+            grep -q "Process: com.example.likedo, PID:" test-output/logcat.txt && { echo "LikeDo crashed during emulator launch."; exit 1; } || true
       - name: Archive emulator evidence
         if: always()
         uses: actions/upload-artifact@v6
