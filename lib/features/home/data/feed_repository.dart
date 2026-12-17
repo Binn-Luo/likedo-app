@@ -11,6 +11,7 @@ enum FeedChannel {
   live,
 }
 
+
 class FeedRepository {
   static const _pageSize = 10;
 
@@ -31,6 +32,17 @@ class FeedRepository {
       avatar_url
     )
   ''';
+
+  static List<String> mergeResolvedMediaUrls(
+    List<String> resolvedUrls,
+    String? fallbackUrl,
+  ) {
+    final urls = List<String>.of(resolvedUrls);
+    if (urls.isEmpty && fallbackUrl != null && fallbackUrl.trim().isNotEmpty) {
+      urls.add(fallbackUrl);
+    }
+    return List.unmodifiable(urls);
+  }
 
   Future<List<FeedPost>> fetchPage({
     required int offset,
@@ -463,15 +475,18 @@ class FeedRepository {
         final url = await _resolveMediaUrl(client, path);
         if (url != null) resolvedByPath[path] = url;
       }
-      final mediaUrls = paths
+      final resolvedMediaUrls = paths
           .map((path) => resolvedByPath[path])
           .whereType<String>()
           .toList(growable: false);
 
-      if (mediaUrls.isEmpty) {
-        final fallback = await _resolveMediaUrl(client, fallbackPath);
-        if (fallback != null) mediaUrls.add(fallback);
-      }
+      final fallback = resolvedMediaUrls.isEmpty
+          ? await _resolveMediaUrl(client, fallbackPath)
+          : null;
+      final mediaUrls = mergeResolvedMediaUrls(
+        resolvedMediaUrls,
+        fallback,
+      );
 
       final primary = validMedia.where((media) => media['is_primary'] == true);
       final primaryPath =
