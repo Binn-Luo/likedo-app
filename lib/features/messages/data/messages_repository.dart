@@ -123,7 +123,15 @@ class MessagesRepository {
         // Fetch the newest page first. Ascending + LIMIT 200 returned the
         // oldest messages and silently hid the latest part of long chats.
         .order('created_at', ascending: false).limit(limit);
-    return chatMessagesFromNewestFirst(rows);
+    final memberships = await client.from('conversation_members')
+        .select('user_id, last_read_at')
+        .eq('conversation_id', conversationId);
+    final messages = chatMessagesFromNewestFirst(rows);
+    return applyConversationReadPositions(
+      messages: messages,
+      memberships: memberships,
+      currentUserId: user.id,
+    );
   }
 
   Future<void> sendMessage(String conversationId, String content) async {
