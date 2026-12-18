@@ -71,6 +71,19 @@ void main() {
       expect(message.senderName, 'LikeDo');
     });
 
+    test('trims whitespace from fallback username', () {
+      final message = ChatMessage.fromMap({
+        'id': 'message-4',
+        'conversation_id': 'conversation-4',
+        'sender_id': 'user-4',
+        'content': 'Hello',
+        'created_at': '2026-12-17T10:00:00.000Z',
+        'sender': {'username': '  creator  ', 'display_name': ' '},
+      });
+
+      expect(message.senderName, 'creator');
+    });
+
     test('falls back to username when display name is empty', () {
       final message = ChatMessage.fromMap({
         'id': 'message-2',
