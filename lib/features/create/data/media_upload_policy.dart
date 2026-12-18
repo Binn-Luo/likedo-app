@@ -20,9 +20,6 @@ class MediaUploadPolicy {
     'm4a': 'audio/mp4',
     'aac': 'audio/aac',
     'wav': 'audio/wav',
-    'ogg': 'audio/ogg',
-    'opus': 'audio/ogg',
-    'flac': 'audio/flac',
   };
 
   static String? mimeTypeFor({
@@ -53,7 +50,6 @@ class MediaUploadPolicy {
         'audio/mp3' => 'audio/mpeg',
         'audio/x-m4a' => 'audio/mp4',
         'audio/x-wav' => 'audio/wav',
-        'audio/x-flac' => 'audio/flac',
         _ => declared,
       };
       if (normalized != inferred) return null;
