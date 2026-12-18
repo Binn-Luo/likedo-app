@@ -81,3 +81,18 @@ Known release blockers that remain:
 ## 7. Safety boundary
 
 Production Supabase remains read-only under the current authorization. No production DDL/DML, migrations, Edge Function deployment, Auth/RLS/Storage changes, real order, payment or refund operation is authorized by this audit. Any production change requires separate explicit approval for the exact operation.
+
+## 8. Additional source-audit findings (2026-12-18)
+
+These are code-level gaps found by reading the current Home, Profile, Messages and auth routes. They are not claims about production deployment.
+
+- **Home category filters:** the category row is currently rendered as text only; items do not respond to taps or filter feed results. The captured production `posts` schema has no category column. A real category feature therefore needs a stable category key, a forward-only schema migration, Create-editor selection, feed query filtering and isolated database tests.
+- **Nearby:** currently shows an explicit placeholder. Location permission, privacy disclosure, distance query and ranking are not implemented.
+- **Live:** public live-post filtering and a Create entry point exist, but ingest, playback, realtime audience interaction, moderation and operations are not implemented. Do not advertise live publishing as ready.
+- **All features:** the Profile shortcut currently routes to Settings. Settings currently contains language selection and sign-out, not the full service catalog. A dedicated all-features destination is still needed.
+- **Profile media:** profile display-name and bio editing exist; avatar upload/change is not implemented in the current ProfileRepository.
+- **Messages:** the nine category tabs and notification-kind mapper exist. Actual visibility in Live, Shop and Creator categories depends on corresponding server-side event generation. Per-member group read receipts are feature-gated until the candidate `last_read_at` migration is deliberately reconciled and deployed.
+- **Authentication:** Android and iOS callback URL schemes are present in source, and the app uses PKCE. Supabase Auth redirect allowlist, email delivery, email verification and password recovery still require real-device acceptance. Source configuration alone does not prove the production redirect configuration is correct.
+
+The above items should be handled as a small number of coherent feature batches, not as unrelated one-line patches.
+
