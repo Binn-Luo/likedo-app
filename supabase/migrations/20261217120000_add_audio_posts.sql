@@ -22,22 +22,9 @@ alter table public.posts
     )
   );
 
-alter table public.post_drafts
-  drop constraint if exists post_drafts_content_type_check;
-
-alter table public.post_drafts
-  add constraint post_drafts_content_type_check
-  check (
-    content_type = any (
-      array[
-        'short_video',
-        'video',
-        'image_text',
-        'text',
-        'audio'
-      ]::text[]
-    )
-  );
+-- Draft table reconciliation and audio content-type support are handled by
+-- 20261218100000_reconcile_audio_draft_schema.sql because production may not
+-- yet have the historical post_drafts table.
 
 -- Keep existing bucket restrictions and extend them for audio formats.
 -- A NULL MIME allowlist is replaced with the app's explicit image/video/audio allowlist.
