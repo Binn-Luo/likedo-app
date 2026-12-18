@@ -74,6 +74,10 @@ begin
   if helper_config is null or not ('search_path=""'=any(helper_config)) then
     raise exception 'TEST_FAILED: helper search_path is not pinned empty';
   end if;
+  if not has_function_privilege('anon','private.can_read_post_media(text)','EXECUTE')
+     or not has_function_privilege('authenticated','private.can_read_post_media(text)','EXECUTE') then
+    raise exception 'TEST_FAILED: Storage read roles cannot execute media authorization helper';
+  end if;
 end;
 $$;
 
@@ -108,3 +112,31 @@ begin
 end;
 $$;
 rollback;
+
+
+-- Verify followers-only media remains visible only to an actual follower.
+do $$
+declare
+  a uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  b uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  c uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  follower_post uuid;
+  follower_path text := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/audio/followers.mp3';
+begin
+  insert into public.follows(follower_id,following_id) values (a,b);
+  insert into public.posts(author_id,content_type,visibility)
+    values (b,'audio','followers') returning id into follower_post;
+  insert into public.post_media(post_id,owner_id,object_path,media_type,mime_type)
+    values (follower_post,b,follower_path,'audio','audio/mpeg');
+
+  perform set_config('request.jwt.claim.sub',a::text,false);
+  if not private.can_read_post_media(follower_path) then
+    raise exception 'TEST_FAILED: follower cannot read followers-only audio';
+  end if;
+
+  perform set_config('request.jwt.claim.sub',c::text,false);
+  if private.can_read_post_media(follower_path) then
+    raise exception 'TEST_FAILED: non-follower can read followers-only audio';
+  end if;
+end;
+$$;
