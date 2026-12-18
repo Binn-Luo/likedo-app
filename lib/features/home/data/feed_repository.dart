@@ -60,6 +60,7 @@ class FeedRepository {
   Future<List<FeedPost>> fetchPage({
     required int offset,
     required FeedChannel channel,
+    String? category,
   }) async {
     if (!AppConfig.supabaseConfigured) return [];
 
@@ -103,6 +104,10 @@ class FeedRepository {
         query = query.inFilter('author_id', followedIds);
     }
 
+    if (category != null) {
+      query = query.eq('category', category);
+    }
+
     // Recommended is currently a transparent, deterministic popularity feed.
     // It uses engagement counts already maintained on posts, then recency as a
     // tie-breaker. Personalized ranking can replace this once watch/quality
@@ -116,9 +121,16 @@ class FeedRepository {
         : query
             .order('created_at', ascending: false)
             .order('id', ascending: false);
-    final rows = await orderedQuery.range(offset, offset + _pageSize - 1);
-
-    return _resolvePostsMedia(client, rows);
+    try {
+      final rows = await orderedQuery.range(offset, offset + _pageSize - 1);
+      return _resolvePostsMedia(client, rows);
+    } on PostgrestException catch (error) {
+      if (category != null &&
+          (error.code == '42703' || error.code == 'PGRST204')) {
+        throw StateError('CONTENT_CATEGORY_SCHEMA_NOT_DEPLOYED');
+      }
+      rethrow;
+    }
   }
 
   Future<FeedPost?> fetchPostById(String postId) async {
