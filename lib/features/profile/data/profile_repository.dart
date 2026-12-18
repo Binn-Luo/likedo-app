@@ -1,3 +1,6 @@
+import 'dart:math';
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/app_config.dart';
@@ -70,6 +73,73 @@ class ProfileRepository {
     }
     if (_client.auth.currentUser?.id != expectedUserId) {
       throw StateError('The signed-in account changed while saving the profile.');
+    }
+  }
+
+  Future<String> uploadAvatar({
+    required String expectedUserId,
+    required Uint8List bytes,
+    required String extension,
+    required String contentType,
+  }) async {
+    final user = _user;
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
+    if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
+      throw ArgumentError('Avatar image must be between 1 byte and 5 MB.');
+    }
+    const allowedTypes = <String, String>{
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+      'heic': 'image/heic',
+    };
+    final normalizedExtension = extension.toLowerCase();
+    if (allowedTypes[normalizedExtension] != contentType) {
+      throw ArgumentError('Unsupported avatar image format.');
+    }
+
+    final suffix = Random.secure().nextInt(1 << 32).toRadixString(16);
+    final objectPath =
+        '${expectedUserId}/${DateTime.now().microsecondsSinceEpoch}_${suffix}.${normalizedExtension}';
+    final storage = _client.storage.from('avatars');
+    await storage.uploadBinary(
+      objectPath,
+      bytes,
+      fileOptions: FileOptions(
+        contentType: contentType,
+        cacheControl: '3600',
+        upsert: false,
+      ),
+    );
+
+    try {
+      if (_client.auth.currentUser?.id != expectedUserId) {
+        throw StateError('The signed-in account changed during avatar upload.');
+      }
+      final publicUrl = storage.getPublicUrl(objectPath);
+      final updated = await _client
+          .from('profiles')
+          .update({'avatar_url': publicUrl})
+          .eq('id', expectedUserId)
+          .select('id')
+          .maybeSingle();
+      if (updated == null) {
+        throw StateError('Avatar update was not applied to the expected account.');
+      }
+      if (_client.auth.currentUser?.id != expectedUserId) {
+        throw StateError('The signed-in account changed while saving the avatar.');
+      }
+      return publicUrl;
+    } catch (_) {
+      try {
+        await storage.remove([objectPath]);
+      } catch (_) {
+        // Keep the original profile error if cleanup is temporarily unavailable.
+      }
+      rethrow;
     }
   }
 
