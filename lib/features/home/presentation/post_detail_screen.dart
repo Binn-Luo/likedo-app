@@ -299,6 +299,43 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     }
   }
 
+  Future<void> _removeNearbyLocation() async {
+    final post = _post;
+    final userId = AuthService.instance.currentUser?.id;
+    if (post == null || userId == null || post.authorId != userId) return;
+    final zh = AppStrings.of(context).isZh;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(zh ? '移除附近位置？' : 'Remove Nearby location?'),
+        content: Text(zh
+            ? '这条作品将不再出现在附近频道。作品本身不会被删除。'
+            : 'This post will no longer appear in Nearby. The post itself will remain.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(zh ? '取消' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(zh ? '移除' : 'Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted ||
+        AuthService.instance.currentUser?.id != userId) return;
+    try {
+      await _repository.removeNearbyLocation(post.id);
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(zh ? '已移除附近位置' : 'Nearby location removed')),
+      );
+    } catch (_) {
+      _showError();
+    }
+  }
+
   void _showError() {
     if (!mounted) return;
     final zh = AppStrings.of(context).isZh;
@@ -331,7 +368,26 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     final zh = AppStrings.of(context).isZh;
     final post = _post;
     return Scaffold(
-      appBar: AppBar(title: Text(zh ? '作品详情' : 'Post')),
+      appBar: AppBar(
+        title: Text(zh ? '作品详情' : 'Post'),
+        actions: [
+          if (post != null &&
+              AuthService.instance.currentUser?.id == post.authorId)
+            PopupMenuButton<String>(
+              onSelected: (value) {
+                if (value == 'remove_nearby_location') {
+                  _removeNearbyLocation();
+                }
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'remove_nearby_location',
+                  child: Text(zh ? '移除附近位置' : 'Remove Nearby location'),
+                ),
+              ],
+            ),
+        ],
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null
