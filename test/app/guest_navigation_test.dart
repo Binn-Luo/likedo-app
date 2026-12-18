@@ -44,7 +44,8 @@ void main() {
     await tester.tap(find.text('All features'));
     await tester.pumpAndSettle();
     expect(find.text('All features'), findsOneWidget);
-    expect(find.text('Seller center'), findsOneWidget);
+    expect(find.text('Store'), findsOneWidget);
+    expect(find.text('Cart'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
