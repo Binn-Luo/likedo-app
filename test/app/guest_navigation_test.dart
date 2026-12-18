@@ -45,5 +45,12 @@ void main() {
     expect(find.text('Guest mode'), findsOneWidget);
     expect(find.text('My Works'), findsNothing);
     expect(find.text('我的作品'), findsNothing);
+
+    // Returning to Home from another tab and tapping All once opens categories.
+    await tester.tap(destination(0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Learning'), findsOneWidget);
   });
 }
