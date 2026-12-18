@@ -137,3 +137,8 @@ jobs:
         run: |
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f supabase/tests/checkout_sku_transactional_assertions.sql
+      - name: Verify concurrent checkout retries serialize on the idempotency key
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/checkout_sku_concurrency_setup.sql
+          bash supabase/tests/checkout_sku_concurrent_idempotency.sh
