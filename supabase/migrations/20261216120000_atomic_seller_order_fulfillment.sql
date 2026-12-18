@@ -24,7 +24,7 @@ begin
     raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002';
   end if;
 
-  if p_action not in ('mark_processing', 'mark_shipped') then
+  if p_action is null or p_action not in ('mark_processing', 'mark_shipped') then
     raise exception 'UNKNOWN_ACTION' using errcode = '22023';
   end if;
 
