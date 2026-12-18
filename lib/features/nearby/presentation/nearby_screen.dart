@@ -30,7 +30,6 @@ class _NearbyScreenState extends State<NearbyScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
-    _load(reset: true, requestPermission: true);
   }
 
   @override
@@ -163,8 +162,10 @@ class _NearbyScreenState extends State<NearbyScreen> {
         onAction: () async {
           if (_status == NearbyLocationStatus.permissionDeniedForever) {
             await _location.openAppSettings();
+            if (mounted) setState(() => _status = NearbyLocationStatus.permissionDenied);
           } else if (_status == NearbyLocationStatus.serviceDisabled) {
             await _location.openLocationSettings();
+            if (mounted) setState(() => _status = NearbyLocationStatus.permissionDenied);
           } else {
             await _retryLocation();
           }
