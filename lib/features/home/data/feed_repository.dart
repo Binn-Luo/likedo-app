@@ -133,6 +133,16 @@ class FeedRepository {
     }
   }
 
+  Future<void> removeNearbyLocation(String postId) async {
+    final client = _requireClient();
+    final user = _requireUser(client);
+    await client
+        .from('post_locations')
+        .delete()
+        .eq('post_id', postId)
+        .eq('author_id', user.id);
+  }
+
   Future<List<FeedPost>> fetchNearbyPage({
     required double latitude,
     required double longitude,
