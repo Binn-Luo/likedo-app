@@ -98,8 +98,15 @@ begin
     raise exception 'TEST_FAILED: public audio media must be readable through the existing Storage helper';
   end if;
 
+  insert into public.post_media(
+    post_id, bucket_id, object_path, media_type, mime_type
+  ) values (
+    private_audio_post_id, 'post-media',
+    user_a::text || '/audio/private.mp3', 'audio', 'audio/mpeg'
+  );
+
   if private.can_read_post_media(user_a::text || '/audio/private.mp3') then
-    raise exception 'TEST_FAILED: unassociated private audio object must not be readable';
+    raise exception 'TEST_FAILED: private audio media must not be readable by an anonymous visitor';
   end if;
 
   insert into public.post_drafts(author_id, content_type, title)
