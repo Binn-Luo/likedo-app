@@ -5,7 +5,7 @@ CREATE OR REPLACE FUNCTION public.checkout_create_orders(p_customer_id uuid, p_a
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
+ SET search_path = ''
 AS $function$
 declare
   v_address jsonb;
