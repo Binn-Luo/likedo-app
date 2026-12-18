@@ -133,6 +133,36 @@ class FeedRepository {
     }
   }
 
+  Future<List<FeedPost>> fetchNearbyPage({
+    required double latitude,
+    required double longitude,
+    required int offset,
+  }) async {
+    if (!AppConfig.supabaseConfigured) return [];
+    final client = Supabase.instance.client;
+    final result = await client.rpc('fetch_nearby_post_ids', params: {
+      'p_latitude': latitude,
+      'p_longitude': longitude,
+      'p_radius_km': 25,
+      'p_result_limit': _pageSize,
+      'p_result_offset': offset,
+    });
+    final ids = (result as List)
+        .map((row) => row['post_id'] as String)
+        .toList(growable: false);
+    if (ids.isEmpty) return [];
+    final rows = await client
+        .from('posts')
+        .select(_postColumns)
+        .eq('visibility', 'public')
+        .inFilter('id', ids);
+    final byId = <String, Map<String, dynamic>>{
+      for (final row in rows) row['id'] as String: Map<String, dynamic>.from(row),
+    };
+    final orderedRows = ids.map((id) => byId[id]).whereType<Map<String, dynamic>>().toList(growable: false);
+    return _resolvePostsMedia(client, orderedRows);
+  }
+
   Future<FeedPost?> fetchPostById(String postId) async {
     if (!AppConfig.supabaseConfigured) return null;
     final client = Supabase.instance.client;

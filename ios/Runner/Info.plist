@@ -35,6 +35,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>LikeDo uses your approximate location only when you open Nearby or choose to share an approximate area on a public post.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>LikeDo needs access to your photo library so you can add product images to your shop listings.</string>
 	<key>LSRequiresIPhoneOS</key>
