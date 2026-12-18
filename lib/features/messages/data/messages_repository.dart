@@ -23,6 +23,59 @@ class MessagesRepository {
   Future<List<ConversationSummary>> fetchConversations() async {
     final client = _requireClient();
     final user = _requireUser(client);
+    try {
+      final rows = await client.rpc('get_conversation_summaries') as List<dynamic>;
+      return rows.map((value) {
+        final row = Map<String, dynamic>.from(value as Map);
+        final rawMembers = row['other_members'];
+        final others = rawMembers is List
+            ? rawMembers
+                .whereType<Map>()
+                .map((member) => Map<String, dynamic>.from(member))
+                .toList(growable: false)
+            : <Map<String, dynamic>>[];
+        String profileName(Map<String, dynamic> profile) {
+          final display = (profile['display_name'] as String?)?.trim();
+          return display?.isNotEmpty == true
+              ? display!
+              : (profile['username'] as String? ?? '');
+        }
+
+        final isGroup = row['is_group'] as bool? ?? false;
+        final title = (row['title'] as String?)?.trim();
+        final name = isGroup
+            ? (title?.isNotEmpty == true
+                ? title!
+                : others.map(profileName).where((value) => value.isNotEmpty).join(', '))
+            : (others.isEmpty ? 'LikeDo user' : profileName(others.first));
+        return ConversationSummary(
+          id: row['id'] as String,
+          isGroup: isGroup,
+          title: row['title'] as String?,
+          displayName: name.isEmpty ? 'LikeDo' : name,
+          avatarUrl: !isGroup && others.isNotEmpty
+              ? others.first['avatar_url'] as String?
+              : null,
+          lastMessage: row['last_message'] as String?,
+          updatedAt: DateTime.tryParse(row['updated_at'] as String? ?? '') ??
+              DateTime.fromMillisecondsSinceEpoch(0),
+        );
+      }).toList(growable: false);
+    } on PostgrestException catch (error) {
+      // The production migration is intentionally not deployed automatically.
+      // Preserve the current query path until the RPC exists in that schema.
+      final missingRpc = error.code == '42883' ||
+          error.code == 'PGRST202' ||
+          error.message.toLowerCase().contains('get_conversation_summaries');
+      if (!missingRpc) rethrow;
+      return _fetchConversationsLegacy(client, user);
+    }
+  }
+
+  Future<List<ConversationSummary>> _fetchConversationsLegacy(
+    SupabaseClient client,
+    User user,
+  ) async {
     final memberships = await client.from('conversation_members')
         .select('conversation_id').eq('user_id', user.id);
     final ids = memberships.map((row) => row['conversation_id'] as String)
@@ -35,9 +88,6 @@ class MessagesRepository {
       conversation_id, user_id,
       profile:profiles!conversation_members_user_id_fkey(username, display_name, avatar_url)
     ''').inFilter('conversation_id', ids);
-    // Fetch the latest message independently for each conversation. A single
-    // global LIMIT can otherwise let a busy chat consume the entire result set,
-    // leaving other conversations with a stale or missing preview.
     final latestRows = await Future.wait(ids.map((conversationId) async {
       return await client.from('messages')
           .select('conversation_id, content, created_at')
@@ -72,7 +122,7 @@ class MessagesRepository {
       }
       final title = (row['title'] as String?)?.trim();
       final name = isGroup
-          ? (title?.isNotEmpty == true ? title! : others.map(profileName).where((v) => v.isNotEmpty).join(', '))
+          ? (title?.isNotEmpty == true ? title! : others.map(profileName).where((value) => value.isNotEmpty).join(', '))
           : (others.isEmpty ? 'LikeDo user' : profileName(others.first));
       final latest = latestByConversation[id];
       result.add(ConversationSummary(
