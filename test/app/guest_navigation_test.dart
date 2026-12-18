@@ -16,26 +16,31 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    Finder destination(String label) => find.descendant(
+    Finder destination(int index) => find.byType(NavigationDestination).at(index);
+    Finder navLabel(String label) => find.descendant(
           of: find.byType(NavigationBar),
           matching: find.text(label),
         );
 
-    expect(destination('Home'), findsOneWidget);
+    expect(navLabel('Home'), findsNothing);
+    expect(navLabel('Shorts'), findsNothing);
+    expect(navLabel('Create'), findsNothing);
+    expect(navLabel('Messages'), findsNothing);
+    expect(navLabel('Profile'), findsNothing);
 
-    await tester.tap(destination('Shorts'));
+    await tester.tap(destination(1));
     await tester.pumpAndSettle();
     expect(find.text('Short-video service is not configured'), findsOneWidget);
 
-    await tester.tap(destination('Create'));
+    await tester.tap(destination(2));
     await tester.pumpAndSettle();
     expect(find.text('Short video'), findsOneWidget);
 
-    await tester.tap(destination('Messages'));
+    await tester.tap(destination(3));
     await tester.pumpAndSettle();
     expect(find.text('Sign in to use direct and group chats'), findsOneWidget);
 
-    await tester.tap(destination('Profile'));
+    await tester.tap(destination(4));
     await tester.pumpAndSettle();
     expect(find.text('Guest mode'), findsOneWidget);
   });
