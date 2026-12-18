@@ -91,7 +91,7 @@ begin
     raise exception 'PAYMENT_CURRENCY_MISMATCH' using errcode = 'P0001';
   end if;
 
-  select pg_catalog.coalesce(pg_catalog.sum(amount), 0) into v_reserved
+  select coalesce(pg_catalog.sum(amount), 0) into v_reserved
   from public.refund_records
   where payment_transaction_id = p_payment_transaction_id
     and refund_status in ('requested', 'approved', 'processing', 'succeeded');
