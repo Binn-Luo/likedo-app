@@ -8,6 +8,7 @@ import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/feed_post.dart';
 import '../data/feed_repository.dart';
+import '../../../shared/models/content_category.dart';
 import '../../shorts/data/shorts_comment.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -23,6 +24,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   int _channel = 0;
   bool _showCategories = false;
+  String? _selectedCategory;
   bool _loading = true;
   bool _loadingMore = false;
   bool _hasMore = true;
@@ -157,6 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final page = await _repository.fetchPage(
         offset: offset,
         channel: _selectedFeedChannel,
+        category: _channel == 0 ? _selectedCategory : null,
       );
       if (!mounted || token != _requestToken) return;
 
@@ -196,6 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // The first tap on All both selects the feed and opens its category row.
       setState(() {
         _channel = 0;
+        _selectedCategory = null;
         _showCategories = true;
         _posts = [];
         _hasMore = true;
@@ -218,6 +222,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     setState(() {
       _channel = index;
+      _selectedCategory = null;
       _showCategories = false;
       _posts = [];
       _hasMore = true;
@@ -229,6 +234,21 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0);
     }
+    await _loadPage(reset: true);
+  }
+
+  Future<void> _selectCategory(String? category) async {
+    if (_selectedCategory == category && category != null) return;
+    setState(() {
+      _selectedCategory = category;
+      _posts = [];
+      _hasMore = true;
+      _error = null;
+      _loading = true;
+      _loadingMore = false;
+    });
+    _requestToken++;
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
     await _loadPage(reset: true);
   }
 
@@ -267,39 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
       s.marketplace,
     ];
 
-    final categories = s.isZh
-        ? [
-            '学习',
-            '音乐',
-            '电影',
-            '综艺',
-            '短剧',
-            '游戏',
-            '图文',
-            '短视频',
-            '长视频',
-            '美食',
-            '旅行',
-            '科技',
-            '运动',
-            '摄影',
-          ]
-        : [
-            'Learning',
-            'Music',
-            'Movies',
-            'Shows',
-            'Drama',
-            'Gaming',
-            'Photos',
-            'Shorts',
-            'Video',
-            'Food',
-            'Travel',
-            'Tech',
-            'Sports',
-            'Photography',
-          ];
+    final categories = ContentCategory.values;
 
     return Scaffold(
       appBar: AppBar(
@@ -380,14 +368,36 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 itemCount: categories.length + 1,
                 separatorBuilder: (_, __) => const SizedBox(width: 16),
-                itemBuilder: (_, index) => Center(
-                  child: Text(
-                    index == categories.length
-                        ? (s.isZh ? '更多' : 'More')
-                        : categories[index],
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ),
+                itemBuilder: (_, index) {
+                  final category = index == 0 ? null : categories[index - 1];
+                  final selected = _selectedCategory == category?.key;
+                  final label = category?.label(s.isZh) ??
+                      (s.isZh ? '全部' : 'All');
+                  return Center(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _selectCategory(category?.key),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 3,
+                          vertical: 7,
+                        ),
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                            color: selected
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           Expanded(child: _buildChannelBody(s)),
@@ -466,9 +476,14 @@ class _HomeScreenState extends State<HomeScreen> {
       return _InfoState(
         icon: Icons.cloud_off_outlined,
         title: s.isZh ? '内容暂时无法加载' : 'Could not load the feed',
-        message: s.isZh
-            ? '请检查网络连接后重试。'
-            : 'Check your connection and try again.',
+        message: _selectedCategory != null &&
+                _error!.contains('CONTENT_CATEGORY_SCHEMA_NOT_DEPLOYED')
+            ? (s.isZh
+                ? '内容分类正在等待服务器升级，暂时可以继续浏览全部内容。'
+                : 'Category filtering is waiting for a server upgrade. You can still browse all posts.')
+            : (s.isZh
+                ? '请检查网络连接后重试。'
+                : 'Check your connection and try again.'),
         actionLabel: s.isZh ? '重试' : 'Retry',
         onAction: () => _loadPage(reset: true),
       );
