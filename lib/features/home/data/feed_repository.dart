@@ -165,6 +165,7 @@ class FeedRepository {
         .from('posts')
         .select(_postColumns)
         .eq('visibility', 'public')
+        .neq('content_type', 'product')
         .inFilter('id', ids);
     final byId = <String, Map<String, dynamic>>{
       for (final row in rows) row['id'] as String: Map<String, dynamic>.from(row),

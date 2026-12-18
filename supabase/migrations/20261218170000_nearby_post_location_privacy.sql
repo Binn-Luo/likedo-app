@@ -111,6 +111,7 @@ as $$
     where p_latitude between -90 and 90
       and p_longitude between -180 and 180
       and post.visibility = 'public'
+      and post.content_type <> 'product'
       and loc.latitude between v.latitude - (v.radius_km / 110.0)
                             and v.latitude + (v.radius_km / 110.0)
       and loc.longitude between
