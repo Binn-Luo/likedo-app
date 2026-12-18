@@ -49,3 +49,4 @@ jobs:
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217120000_add_audio_posts.sql
           psql -v ON_ERROR_STOP=1 -c "select public.test_audio_migration_contract();"
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_migration_rls_assertions.sql
