@@ -230,7 +230,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           acceptedTypeGroups: [
             const XTypeGroup(
               label: 'Audio',
-              extensions: ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'opus', 'flac'],
+              extensions: ['mp3', 'm4a', 'aac', 'wav'],
             ),
           ],
         );
