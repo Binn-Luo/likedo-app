@@ -4,14 +4,13 @@ LikeDo is a Flutter + Supabase global social-content and marketplace app.
 
 ## Product baseline
 
-The confirmed product decisions and scope are maintained in the single product document:
+The confirmed product decisions and scope are maintained in the [LikeDo product and development baseline](LikeDo_总产品规划与开发主文档_v1.0.md), with the latest delivery evidence in [Delivery status (2026-12-18)](docs/DELIVERY_STATUS_2026-12-18.md).
 
-- [LikeDo product and development baseline](LikeDo_总产品规划与开发主文档_v1.0.md)
 - Five bottom destinations: Home, Shorts, Create, Messages, Profile.
-- Home channels: All, Recommended, Following, Live, Nearby, Marketplace.
-- Guest browsing is allowed. Sign-in is requested only for account-protected actions through a dismissible authentication dialog.
+- Home channels: All, Recommended, Following, Live, Audio, Nearby, Marketplace. Audio is an independent content channel, not background music.
+- Guest browsing is allowed across the five main destinations. Sign-in is requested only for account-protected actions through a dismissible authentication dialog.
 - Launch languages: Simplified Chinese and English.
-- Marketplace and payment are in the first-launch scope; real payment activation remains blocked on provider eligibility, integration, sandbox verification and release approval.
+- Marketplace and payment are in the first-launch scope; real payment activation remains blocked on provider eligibility, production-safe integration, sandbox verification and release approval.
 - Regional age protections and compliance rules must be implemented for each launch market.
 
 ## Repository structure
@@ -23,17 +22,19 @@ The confirmed product decisions and scope are maintained in the single product d
 - `supabase/migrations`: candidate database migrations. A migration file in Git does **not** mean it has been applied to production.
 - `supabase/functions`: Edge Function source. A source file in Git does **not** mean it has been deployed.
 - `test/`: Flutter unit and widget tests.
-- `docs/ARCHITECTURE_AUDIT_2026-12-16.md`: current architecture, production/backend and delivery audit.
-- `LikeDo_开发进度.md`: detailed implementation and verification history.
+- `docs/ARCHITECTURE_AUDIT_2026-12-16.md`: historical first-stage architecture and production/backend audit; read it with the newer delivery status.
+- `LikeDo_开发进度.md`: detailed implementation and verification history. Older dated entries are historical, not current status.
 
 ## Current delivery status
 
 This repository contains an integrated **release candidate**, not a released production app.
 
-- PR #24 is Draft / Open and has not been merged.
-- Latest GitHub Actions run #878 for the current head completed with overall success: Flutter Analyze, tests with coverage, Android Debug APK build and iOS simulator build/launch succeeded. The Android emulator launch smoke job failed to boot its emulator, but that job is explicitly non-blocking.
-- Production Supabase has been inspected read-only. Candidate migrations and candidate Edge Function changes have not been deployed unless explicitly recorded as production versions.
-- The current Home feed excludes product content; the Home Shop channel opens the independent `/shop` catalog. Live payment collection, provider refunds, complete return logistics and delivery confirmation are not yet production-ready.
+- PR #24 was merged into `main` on 2026-12-17; it is not an open draft.
+- PR #42 (reject NULL seller fulfillment actions) and PR #44 (prevent out-of-order payment webhook state regressions) were merged on 2026-12-18.
+- The PR #44 validation head passed Flutter Analyze, Flutter tests with coverage, Android Debug and Release APK builds, Android emulator launch smoke, iOS simulator build/launch, and isolated PostgreSQL checks for audio, checkout/SKU concurrency, seller fulfillment, payment webhook state, refunds and production-schema reconciliation. PR #42's validation checks also passed.
+- These are GitHub-hosted CI and disposable-database results. They do not prove physical-device acceptance or production backend deployment.
+- Production Supabase remains under read-only review. Candidate migrations and candidate Edge Function changes are not production deployments unless separately verified and recorded.
+- Home feed product cards are excluded; the Home Marketplace channel opens the independent `/shop` catalog. Live payment collection, provider refunds, complete return logistics and delivery confirmation are not yet production-ready.
 - No production database writes, real orders, payment captures, refunds or function deployments are performed as part of routine repository review.
 
 ## Local development
@@ -56,4 +57,4 @@ Supply Supabase URL and publishable key through the supported build-time configu
 3. Keep production changes separate from candidate migrations and require explicit release approval.
 4. Validate guest, authenticated-user and seller access separately.
 5. Do not label a feature complete based only on UI code or a committed source file. Record CI, integration, backend deployment and device-acceptance evidence separately.
-6. Do not merge PR #24 until conflicts, CI, security review and device acceptance are resolved.
+6. Keep historical audit notes clearly dated; do not let old PR or CI status masquerade as current state.
