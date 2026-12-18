@@ -45,6 +45,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('All features'), findsOneWidget);
     expect(find.text('Seller center'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     // Returning to Home from another tab and tapping All once opens categories.
     await tester.tap(destination(0));
