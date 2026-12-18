@@ -43,5 +43,7 @@ void main() {
     await tester.tap(destination(4));
     await tester.pumpAndSettle();
     expect(find.text('Guest mode'), findsOneWidget);
+    expect(find.text('My Works'), findsNothing);
+    expect(find.text('我的作品'), findsNothing);
   });
 }
