@@ -394,8 +394,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
     if (_media != null && mediaMimeType == null) {
       setState(() {
         _error = strings.isZh
-            ? '暂不支持该媒体格式，请选择 JPG、PNG、WebP、HEIC、MP4、MOV、M4V、WebM、MKV 或 MP3、M4A、AAC、WAV、OGG、FLAC 文件。'
-            : 'Unsupported format. Choose JPG, PNG, WebP, HEIC, MP4, MOV, M4V, WebM, MKV, MP3, M4A, AAC, WAV, OGG or FLAC.';
+            ? '暂不支持该媒体格式，请选择 JPG、PNG、WebP、HEIC、MP4、MOV、M4V、WebM、MKV 或 MP3、M4A、AAC、WAV 文件。'
+            : 'Unsupported format. Choose JPG, PNG, WebP, HEIC, MP4, MOV, M4V, WebM, MKV, MP3, M4A, AAC or WAV.';
       });
       return;
     }
@@ -996,12 +996,16 @@ class _CreateDraftsScreenState extends State<_CreateDraftsScreen> {
                   'short_video' => isZh ? '短视频' : 'Short video',
                   'video' => isZh ? '长视频' : 'Video',
                   'image_text' => isZh ? '图文' : 'Image & text',
-                  _ => isZh ? '文字动态' : 'Text post',
+                  'audio' => isZh ? '音频' : 'Audio',
+                  'text' => isZh ? '文字动态' : 'Text post',
+                  _ => isZh ? '其他草稿' : 'Other draft',
                 };
                 return ListTile(
-                  leading: Icon(draft.mediaObjectPath == null
-                      ? Icons.edit_note_outlined
-                      : Icons.perm_media_outlined),
+                  leading: Icon(draft.contentType == 'audio'
+                      ? Icons.headphones_outlined
+                      : draft.mediaObjectPath == null
+                          ? Icons.edit_note_outlined
+                          : Icons.perm_media_outlined),
                   title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text('$typeLabel · ${draft.updatedAt.toLocal()}'),
                   onTap: () => _openDraft(draft),
