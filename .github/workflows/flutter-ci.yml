@@ -257,7 +257,27 @@ jobs:
           script: |
             mkdir -p test-output
             adb devices -l
-            adb install -r artifacts/app-debug.apk
+            # Package Manager can briefly lose its Binder connection on the
+            # resource-constrained hosted emulator. Wait for it explicitly and
+            # retry installation after reconnecting ADB before failing the smoke test.
+            installed=0
+            for attempt in 1 2 3; do
+              adb wait-for-device
+              booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
+              if [ "$booted" = "1" ] && adb shell cmd package list packages >/dev/null 2>&1 && adb install -r artifacts/app-debug.apk; then
+                installed=1
+                break
+              fi
+              echo "APK installation failed or Package Manager is not ready (attempt ${attempt}/3); restarting ADB transport."
+              adb reconnect device || true
+              adb kill-server || true
+              adb start-server || true
+              sleep $((attempt * 10))
+            done
+            if [ "$installed" -ne 1 ]; then
+              echo "Could not install LikeDo APK after three attempts."
+              exit 1
+            fi
             # Some hosted emulator images deny clearing the main log buffer.
             # Treat that as a diagnostic limitation, not an app launch failure.
             adb logcat -c || echo "::warning::Could not clear Android log buffer; filtering crash evidence by app process."
