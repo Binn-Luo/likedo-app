@@ -1,0 +1,98 @@
+name: Audio PostgreSQL migration validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/tests/audio_migration_validation.sql"
+      - ".github/workflows/audio-postgres-validation.yml"
+  workflow_dispatch:
+
+jobs:
+  audio-migration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: likedo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d likedo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: likedo_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Build isolated production-shaped fixture and apply prerequisites
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_migration_validation.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216073000_add_private_post_drafts.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216090000_add_multi_media_post_drafts.sql
+      - name: Apply audio migration and draft reconciliation
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217120000_add_audio_posts.sql
+          psql -v ON_ERROR_STOP=1 -c "begin;" -f supabase/migrations/20261218100000_reconcile_audio_draft_schema.sql -c "commit;"
+          psql -v ON_ERROR_STOP=1 -c "select public.test_audio_migration_contract();"
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_migration_rls_assertions.sql
+
+  production-reconciliation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: likedo_reconcile_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d likedo_reconcile_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: likedo_reconcile_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Create fixture matching live production schema
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_production_reconciliation_fixture.sql
+      - name: Apply audio content migration before missing draft-table reconciliation
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217120000_add_audio_posts.sql
+      - name: Apply forward-only reconciliation migration transactionally
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -c "begin;" -f supabase/migrations/20261218100000_reconcile_audio_draft_schema.sql -c "commit;"
+      - name: Assert production reconciliation contract
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_production_reconciliation_assertions.sql
