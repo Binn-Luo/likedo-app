@@ -655,8 +655,21 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         mediaSizeBytes: size,
       );
       if (mounted) Navigator.of(context).pop();
-    } catch (_) {
-      if (mounted) setState(() => _error = strings.isZh ? '草稿保存失败，请稍后重试。' : 'Could not save draft. Try again.');
+    } catch (error) {
+      if (mounted) {
+        final categorySchemaMissing = _category != null &&
+            error is PostgrestException &&
+            (error.code == '42703' || error.code == 'PGRST204');
+        setState(() {
+          _error = categorySchemaMissing
+              ? (strings.isZh
+                  ? '服务器尚未启用内容分类，请清除分类后再保存草稿。'
+                  : 'The server has not enabled categories yet. Clear the category and save the draft again.')
+              : (strings.isZh
+                  ? '草稿保存失败，请稍后重试。'
+                  : 'Could not save draft. Try again.');
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
