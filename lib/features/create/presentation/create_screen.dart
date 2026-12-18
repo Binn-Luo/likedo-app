@@ -15,7 +15,6 @@ import 'create_collection_screen.dart';
 import '../../../shared/models/content_category.dart';
 import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
-import '../../nearby/data/nearby_location_service.dart';
 
 class CreateScreen extends StatefulWidget {
   const CreateScreen({super.key});
@@ -196,8 +195,6 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
   String _visibility = 'public';
   String? _category;
   bool _draftHadCategory = false;
-  bool _shareApproximateLocation = false;
-  NearbyCoordinates? _approximateLocation;
   bool _busy = false;
   String? _error;
 
@@ -354,33 +351,6 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
 
   void _removeImage(int index) {
     setState(() => _images.removeAt(index));
-  }
-
-  Future<void> _setShareApproximateLocation(bool enabled) async {
-    if (!enabled) {
-      setState(() {
-        _shareApproximateLocation = false;
-        _approximateLocation = null;
-      });
-      return;
-    }
-    final result = await const NearbyLocationService().requestApproximateLocation();
-    if (!mounted) return;
-    if (result.coordinates == null) {
-      setState(() {
-        _shareApproximateLocation = false;
-        _approximateLocation = null;
-        _error = AppStrings.of(context).isZh
-            ? '无法获取大致位置，未分享任何位置。'
-            : 'Approximate location is unavailable. Nothing was shared.';
-      });
-      return;
-    }
-    setState(() {
-      _shareApproximateLocation = true;
-      _approximateLocation = result.coordinates;
-      _error = null;
-    });
   }
 
   Future<void> _publish() async {
@@ -584,15 +554,6 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           .select('id')
           .single();
       postId = inserted['id'] as String;
-
-      if (_shareApproximateLocation && _approximateLocation != null) {
-        await client.from('post_locations').insert({
-          'post_id': postId,
-          'author_id': currentUser.id,
-          'latitude': _approximateLocation!.latitude,
-          'longitude': _approximateLocation!.longitude,
-        });
-      }
 
       if (mediaRecords.isNotEmpty) {
         await client.from('post_media').insert(
@@ -969,19 +930,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
               onChanged: _busy
                   ? null
                   : (value) {
-                      if (value != null) setState(() {\n                        _visibility = value;\n                        if (value != 'public') {\n                          _shareApproximateLocation = false;\n                          _approximateLocation = null;\n                        }\n                      });
+                      if (value != null) setState(() => _visibility = value);
                     },
-            ),
-            SwitchListTile.adaptive(
-              contentPadding: EdgeInsets.zero,
-              value: _shareApproximateLocation,
-              onChanged: _busy || _visibility != 'public'
-                  ? null
-                  : _setShareApproximateLocation,
-              title: Text(isZh ? '分享大致位置到附近' : 'Share approximate area to Nearby'),
-              subtitle: Text(isZh
-                  ? '仅公开内容可用。位置会降精度到约 1 公里范围，不显示精确坐标。'
-                  : 'Public posts only. Location is coarsened to roughly a 1 km grid and exact coordinates are never shown.'),
             ),
             if (_error != null) ...[
               const SizedBox(height: 14),
