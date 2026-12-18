@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
@@ -30,6 +31,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
   late Future<Map<String, dynamic>?> _profile;
   late Future<Map<String, dynamic>> _stats;
   int _worksRefreshEpoch = 0;
+  bool _avatarUploading = false;
 
   bool get _signedIn => AuthService.instance.isSignedIn;
 
@@ -159,11 +161,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
             final username = profile['username'] as String? ?? '';
             final avatar = profile['avatar_url'] as String?;
             return Row(children: [
-              CircleAvatar(
-                radius: 34,
-                backgroundImage: avatar == null || avatar.isEmpty ? null : NetworkImage(avatar),
-                child: avatar == null || avatar.isEmpty ? const Icon(Icons.person_outline, size: 36) : null,
-              ),
+              _avatarButton(avatar, zh),
               const SizedBox(width: 14),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(_signedIn ? (displayName?.isNotEmpty == true ? displayName! : (username.isEmpty ? 'LikeDo user' : username)) : s.guest, style: Theme.of(context).textTheme.titleLarge),
@@ -279,6 +277,118 @@ class _ProfileBodyState extends State<_ProfileBody> {
     );
   }
 
+  Widget _avatarButton(String? avatar, bool zh) {
+    return Tooltip(
+      message: zh ? '更换头像' : 'Change avatar',
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: _avatarUploading
+            ? null
+            : () {
+                if (!_signedIn) {
+                  requireSignIn(context, reason: 'profile');
+                } else {
+                  _changeAvatar();
+                }
+              },
+        child: Stack(
+          children: [
+            CircleAvatar(
+              radius: 34,
+              backgroundImage:
+                  avatar == null || avatar.isEmpty ? null : NetworkImage(avatar),
+              child: avatar == null || avatar.isEmpty
+                  ? const Icon(Icons.person_outline, size: 36)
+                  : null,
+            ),
+            Positioned(
+              right: 0,
+              bottom: 0,
+              child: CircleAvatar(
+                radius: 12,
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                child: _avatarUploading
+                    ? const SizedBox(
+                        width: 13,
+                        height: 13,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.edit, size: 13, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _changeAvatar() async {
+    if (_avatarUploading) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) {
+      requireSignIn(context, reason: 'profile');
+      return;
+    }
+    setState(() => _avatarUploading = true);
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1200,
+        maxHeight: 1200,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      if (AuthService.instance.currentUser?.id != userId) return;
+
+      final extension = picked.path.contains('.')
+          ? picked.path.split('.').last.toLowerCase()
+          : '';
+      const contentTypes = <String, String>{
+        'jpg': 'image/jpeg',
+        'jpeg': 'image/jpeg',
+        'png': 'image/png',
+        'webp': 'image/webp',
+        'heic': 'image/heic',
+      };
+      final contentType = contentTypes[extension];
+      if (contentType == null) {
+        throw StateError(zhSafeFormatMessage());
+      }
+      final bytes = await picked.readAsBytes();
+      await _repo.uploadAvatar(
+        expectedUserId: userId,
+        bytes: bytes,
+        extension: extension,
+        contentType: contentType,
+      );
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      setState(_refresh);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(
+          AppStrings.of(context).isZh ? '头像已更新' : 'Profile photo updated',
+        )),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(
+          AppStrings.of(context).isZh
+              ? '头像上传失败，请检查图片格式和网络后重试。'
+              : 'Could not upload the image. Check its format and connection, then retry.',
+        )),
+      );
+    } finally {
+      if (mounted) setState(() => _avatarUploading = false);
+    }
+  }
+
+  String zhSafeFormatMessage() => AppStrings.of(context).isZh
+      ? '仅支持 JPG、PNG、WebP 或 HEIC 图片。'
+      : 'Choose a JPG, PNG, WebP, or HEIC image.';
+
   Widget _shortcuts(bool zh) {
     final labels = zh
         ? ['订单', '钱包', '浏览记录', '下载', '客服', '隐私设置', '设置', '全部功能']
@@ -293,7 +403,9 @@ class _ProfileBodyState extends State<_ProfileBody> {
         onTap: () {
           // Language preferences are available to guests as well. Only
           // account-specific destinations should require authentication.
-          if (index == 6 || index == 7) {
+          if (index == 7) {
+            context.push('/features');
+          } else if (index == 6) {
             context.push('/settings');
           } else if (!_signedIn) {
             requireSignIn(context, reason: 'profile');

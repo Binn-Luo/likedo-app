@@ -41,6 +41,14 @@ void main() {
     expect(find.text('My Works'), findsNothing);
     expect(find.text('我的作品'), findsNothing);
 
+    await tester.tap(find.text('All features'));
+    await tester.pumpAndSettle();
+    expect(find.text('All features'), findsOneWidget);
+    expect(find.text('Store'), findsOneWidget);
+    expect(find.text('Cart'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
     // Returning to Home from another tab and tapping All once opens categories.
     await tester.tap(destination(0));
     await tester.pumpAndSettle();
