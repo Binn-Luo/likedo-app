@@ -26,6 +26,8 @@ begin
 end;
 $$;
 
+revoke all on function public.coarsen_post_location() from public, anon, authenticated;
+
 drop trigger if exists post_locations_coarsen_before_write
   on public.post_locations;
 create trigger post_locations_coarsen_before_write
@@ -124,5 +126,5 @@ as $$
   offset (select result_offset from viewer);
 $$;
 
-revoke all on function public.fetch_nearby_post_ids(double precision, double precision, integer, integer, integer) from public;
+revoke all on function public.fetch_nearby_post_ids(double precision, double precision, integer, integer, integer) from public, anon, authenticated;
 grant execute on function public.fetch_nearby_post_ids(double precision, double precision, integer, integer, integer) to anon, authenticated;
