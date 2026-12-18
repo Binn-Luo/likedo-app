@@ -969,7 +969,13 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
               onChanged: _busy
                   ? null
                   : (value) {
-                      if (value != null) setState(() {\n                        _visibility = value;\n                        if (value != 'public') {\n                          _shareApproximateLocation = false;\n                          _approximateLocation = null;\n                        }\n                      });
+                      if (value != null) setState(() {
+                        _visibility = value;
+                        if (value != 'public') {
+                          _shareApproximateLocation = false;
+                          _approximateLocation = null;
+                        }
+                      });
                     },
             ),
             SwitchListTile.adaptive(
