@@ -18,7 +18,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
   final _scrollController = ScrollController();
 
   NearbyLocationStatus? _status;
-  bool _loading = true;
+  bool _loading = false;
   bool _loadingMore = false;
   bool _hasMore = true;
   String? _error;
