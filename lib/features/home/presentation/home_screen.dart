@@ -192,6 +192,23 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!signedIn || !mounted) return;
     }
 
+    if (index == 0 && _channel != 0) {
+      // The first tap on All both selects the feed and opens its category row.
+      setState(() {
+        _channel = 0;
+        _showCategories = true;
+        _posts = [];
+        _hasMore = true;
+        _error = null;
+        _loading = true;
+        _loadingMore = false;
+      });
+      _requestToken++;
+      if (_scrollController.hasClients) _scrollController.jumpTo(0);
+      await _loadPage(reset: true);
+      return;
+    }
+
     if (_channel == index) {
       if (index == 0) {
         setState(() => _showCategories = !_showCategories);
