@@ -44,10 +44,11 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_migration_validation.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216073000_add_private_post_drafts.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216090000_add_multi_media_post_drafts.sql
-      - name: Apply audio migration and assert behavior
+      - name: Apply audio migration and draft reconciliation
         run: |
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217120000_add_audio_posts.sql
+          psql -v ON_ERROR_STOP=1 -c "begin;" -f supabase/migrations/20261218100000_reconcile_audio_draft_schema.sql -c "commit;"
           psql -v ON_ERROR_STOP=1 -c "select public.test_audio_migration_contract();"
           psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_migration_rls_assertions.sql
 
