@@ -96,3 +96,4 @@ These are code-level gaps found by reading the current Home, Profile, Messages a
 
 The above items should be handled as a small number of coherent feature batches, not as unrelated one-line patches.
 
+- **Authentication methods:** the current sign-in dialog implements email/password registration, sign-in and password reset. Phone one-tap/OTP, third-party identity providers, username-based password login and real-name verification placement are not implemented yet.
