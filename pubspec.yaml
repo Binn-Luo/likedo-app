@@ -19,6 +19,7 @@ dependencies:
   cached_network_image: ^3.4.1
   flutter_secure_storage: ^9.2.4
   uuid: ^4.5.1
+  geolocator: ^14.0.2
 dependency_overrides:
   # 2.12.2+ uses Swift isolation APIs unsupported by the current Xcode runner.
   video_player_avfoundation: 2.12.1
