@@ -96,6 +96,11 @@ jobs:
         run: |
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_production_reconciliation_assertions.sql
+      - name: Apply content category migration and verify schema contract
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_add_post_content_categories.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/content_categories_assertions.sql
 
   checkout-sku-postgres:
     runs-on: ubuntu-24.04

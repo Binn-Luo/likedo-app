@@ -12,6 +12,7 @@ import '../../../core/l10n/app_strings.dart';
 import '../data/media_upload_policy.dart';
 import '../data/create_draft_repository.dart';
 import 'create_collection_screen.dart';
+import '../../../shared/models/content_category.dart';
 import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 
@@ -192,6 +193,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
   String? _draftMediaMimeType;
   int? _draftMediaSizeBytes;
   String _visibility = 'public';
+  String? _category;
+  bool _draftHadCategory = false;
   bool _busy = false;
   String? _error;
 
@@ -209,6 +212,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       _titleController.text = draft.title;
       _bodyController.text = draft.description ?? '';
       _visibility = draft.visibility;
+      _category = draft.category;
+      _draftHadCategory = draft.category != null;
       _draftMediaPath = draft.mediaObjectPath;
       _draftMediaMimeType = draft.mediaMimeType;
       _draftMediaSizeBytes = draft.mediaSizeBytes;
@@ -544,6 +549,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
             'description': body.isEmpty ? null : body,
             'media_url': objectPath,
             'visibility': _visibility,
+            if (_category != null) 'category': _category,
           })
           .select('id')
           .single();
@@ -564,7 +570,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         );
       }
       if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (error) {
       if (postId != null) {
         try {
           await client.from('posts').delete().eq('id', postId);
@@ -580,10 +586,17 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         }
       }
       if (mounted) {
+        final categorySchemaMissing = _category != null &&
+            error is PostgrestException &&
+            (error.code == '42703' || error.code == 'PGRST204');
         setState(() {
-          _error = strings.isZh
-              ? '发布失败，请检查网络和媒体权限后重试。'
-              : 'Publishing failed. Check your connection and media permissions, then retry.';
+          _error = categorySchemaMissing
+              ? (strings.isZh
+                  ? '服务器尚未启用内容分类，请暂时清除分类后发布。'
+                  : 'The server has not enabled categories yet. Clear the category and publish again.')
+              : (strings.isZh
+                  ? '发布失败，请检查网络和媒体权限后重试。'
+                  : 'Publishing failed. Check your connection and media permissions, then retry.');
         });
       }
     } finally {
@@ -630,6 +643,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         title: _titleController.text,
         description: _bodyController.text,
         visibility: _visibility,
+        category: _category,
+        includeNullCategory: _draftHadCategory,
         media: _media,
         images: _images,
         existingMediaItems: _draftMediaItems,
@@ -640,8 +655,21 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         mediaSizeBytes: size,
       );
       if (mounted) Navigator.of(context).pop();
-    } catch (_) {
-      if (mounted) setState(() => _error = strings.isZh ? '草稿保存失败，请稍后重试。' : 'Could not save draft. Try again.');
+    } catch (error) {
+      if (mounted) {
+        final categorySchemaMissing = _category != null &&
+            error is PostgrestException &&
+            (error.code == '42703' || error.code == 'PGRST204');
+        setState(() {
+          _error = categorySchemaMissing
+              ? (strings.isZh
+                  ? '服务器尚未启用内容分类，请清除分类后再保存草稿。'
+                  : 'The server has not enabled categories yet. Clear the category and save the draft again.')
+              : (strings.isZh
+                  ? '草稿保存失败，请稍后重试。'
+                  : 'Could not save draft. Try again.');
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -695,6 +723,31 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                 border: const OutlineInputBorder(),
               ),
             ),
+            DropdownButtonFormField<String>(
+              value: _category,
+              decoration: InputDecoration(
+                labelText: isZh ? '内容分类（选填）' : 'Category (optional)',
+                border: const OutlineInputBorder(),
+              ),
+              hint: Text(isZh ? '选择一个分类' : 'Choose a category'),
+              items: [
+                DropdownMenuItem(
+                  value: '',
+                  child: Text(isZh ? '不分类' : 'No category'),
+                ),
+                ...ContentCategory.values.map((category) => DropdownMenuItem(
+                      value: category.key,
+                      child: Text(category.label(isZh)),
+                    )),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(
+                        () => _category =
+                            value == null || value.isEmpty ? null : value,
+                      ),
+            ),
+            const SizedBox(height: 12),
             if (!isText) ...[
               const SizedBox(height: 12),
               OutlinedButton.icon(

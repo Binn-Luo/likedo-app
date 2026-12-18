@@ -38,6 +38,7 @@ create table public.posts (
   visibility text not null default 'public',
   media_url text,
   thumbnail_url text,
+  created_at timestamptz not null default now(),
   like_count integer not null default 0,
   comment_count integer not null default 0,
   constraint posts_content_type_check check (

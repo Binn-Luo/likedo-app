@@ -40,6 +40,7 @@ class PostDraft {
     required this.description,
     required this.visibility,
     required this.updatedAt,
+    this.category,
     this.mediaObjectPath,
     this.mediaMimeType,
     this.mediaSizeBytes,
@@ -52,6 +53,7 @@ class PostDraft {
   final String? description;
   final String visibility;
   final DateTime updatedAt;
+  final String? category;
   final String? mediaObjectPath;
   final String? mediaMimeType;
   final int? mediaSizeBytes;
@@ -82,6 +84,7 @@ class PostDraft {
       title: row['title'] as String? ?? '',
       description: row['description'] as String?,
       visibility: row['visibility'] as String? ?? 'public',
+      category: row['category'] as String?,
       updatedAt: DateTime.parse(row['updated_at'] as String),
       mediaObjectPath: legacyPath,
       mediaMimeType: row['media_mime_type'] as String?,
@@ -125,6 +128,8 @@ class CreateDraftRepository {
     required String title,
     required String description,
     required String visibility,
+    String? category,
+    bool includeNullCategory = false,
     XFile? media,
     List<XFile> images = const [],
     String? existingMediaPath,
@@ -236,6 +241,7 @@ class CreateDraftRepository {
         'title': title.trim(),
         'description': description.trim().isEmpty ? null : description.trim(),
         'visibility': visibility,
+        if (category != null || includeNullCategory) 'category': category,
         'media_object_path': first?['object_path'],
         'media_mime_type': first?['mime_type'],
         'media_size_bytes': first?['file_size_bytes'],
