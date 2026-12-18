@@ -54,10 +54,6 @@ begin
     raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002';
   end if;
 
-  if v_order.order_status not in ('paid', 'processing') then
-    raise exception 'ORDER_NOT_PAID' using errcode = 'P0001';
-  end if;
-
   select *
     into v_shipment
   from public.order_shipments
@@ -65,8 +61,13 @@ begin
     and seller_id = p_seller_id
   for update;
 
+  -- Report an immutable dispatched shipment before checking the now-shipped parent order.
   if found and v_shipment.shipment_status in ('shipped', 'delivered') then
     raise exception 'SHIPMENT_ALREADY_DISPATCHED' using errcode = 'P0001';
+  end if;
+
+  if v_order.order_status not in ('paid', 'processing') then
+    raise exception 'ORDER_NOT_PAID' using errcode = 'P0001';
   end if;
 
   if p_action = 'mark_processing' then
