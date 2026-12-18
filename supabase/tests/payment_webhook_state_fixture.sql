@@ -5,7 +5,8 @@ create schema auth;
 create table public.orders (
  id uuid primary key, customer_id uuid not null, order_status text not null,
  pricing_status text not null, reservation_released_at timestamptz,
- reservation_expires_at timestamptz, currency text not null, grand_total numeric not null
+ reservation_expires_at timestamptz, currency text not null, grand_total numeric not null,
+ updated_at timestamptz not null default now()
 );
 create table public.payment_transactions (
  id uuid primary key default gen_random_uuid(), order_id uuid not null references public.orders(id),
