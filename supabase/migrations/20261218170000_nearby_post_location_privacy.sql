@@ -88,16 +88,16 @@ as $$
     select
       pg_catalog.round(p_latitude::numeric, 2)::double precision as latitude,
       pg_catalog.round(p_longitude::numeric, 2)::double precision as longitude,
-      pg_catalog.least(pg_catalog.greatest(pg_catalog.coalesce(p_radius_km, 25), 1), 25)::double precision as radius_km,
-      pg_catalog.least(pg_catalog.greatest(pg_catalog.coalesce(p_result_limit, 20), 1), 50) as result_limit,
-      pg_catalog.greatest(pg_catalog.coalesce(p_result_offset, 0), 0) as result_offset
+      least(greatest(coalesce(p_radius_km, 25), 1), 25)::double precision as radius_km,
+      least(greatest(coalesce(p_result_limit, 20), 1), 50) as result_limit,
+      greatest(coalesce(p_result_offset, 0), 0) as result_offset
   ),
   candidates as (
     select
       loc.post_id,
       post.created_at,
       6371.0 * pg_catalog.acos(
-        pg_catalog.least(1.0, pg_catalog.greatest(-1.0,
+        least(1.0, greatest(-1.0,
           pg_catalog.sin(pg_catalog.radians(v.latitude)) * pg_catalog.sin(pg_catalog.radians(loc.latitude::double precision))
           + pg_catalog.cos(pg_catalog.radians(v.latitude)) * pg_catalog.cos(pg_catalog.radians(loc.latitude::double precision))
           * pg_catalog.cos(pg_catalog.radians(loc.longitude::double precision - v.longitude))
@@ -112,8 +112,8 @@ as $$
       and loc.latitude between v.latitude - (v.radius_km / 110.0)
                             and v.latitude + (v.radius_km / 110.0)
       and loc.longitude between
-        v.longitude - pg_catalog.least(180.0, v.radius_km / (110.0 * pg_catalog.greatest(pg_catalog.abs(pg_catalog.cos(pg_catalog.radians(v.latitude))), 0.01)))
-        and v.longitude + pg_catalog.least(180.0, v.radius_km / (110.0 * pg_catalog.greatest(pg_catalog.abs(pg_catalog.cos(pg_catalog.radians(v.latitude))), 0.01)))
+        v.longitude - least(180.0, v.radius_km / (110.0 * greatest(pg_catalog.abs(pg_catalog.cos(pg_catalog.radians(v.latitude))), 0.01)))
+        and v.longitude + least(180.0, v.radius_km / (110.0 * greatest(pg_catalog.abs(pg_catalog.cos(pg_catalog.radians(v.latitude))), 0.01)))
   )
   select c.post_id
   from candidates c

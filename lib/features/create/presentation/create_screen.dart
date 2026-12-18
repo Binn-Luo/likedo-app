@@ -585,6 +585,15 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           .single();
       postId = inserted['id'] as String;
 
+      if (_shareApproximateLocation && _approximateLocation != null) {
+        await client.from('post_locations').insert({
+          'post_id': postId,
+          'author_id': currentUser.id,
+          'latitude': _approximateLocation!.latitude,
+          'longitude': _approximateLocation!.longitude,
+        });
+      }
+
       if (mediaRecords.isNotEmpty) {
         await client.from('post_media').insert(
           mediaRecords.map((record) => {...record, 'post_id': postId}).toList(),
@@ -963,7 +972,18 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                       if (value != null) setState(() {\n                        _visibility = value;\n                        if (value != 'public') {\n                          _shareApproximateLocation = false;\n                          _approximateLocation = null;\n                        }\n                      });
                     },
             ),
-            SwitchListTile.adaptive(\n              contentPadding: EdgeInsets.zero,\n              value: _shareApproximateLocation,\n              onChanged: _busy || _visibility != 'public'\n                  ? null\n                  : _setShareApproximateLocation,\n              title: Text(isZh ? '分享大致位置到附近' : 'Share approximate area to Nearby'),\n              subtitle: Text(isZh\n                  ? '仅公开内容可用。位置会降精度到约 1 公里范围，不显示精确坐标。'\n                  : 'Public posts only. Location is coarsened to roughly a 1 km grid and exact coordinates are never shown.'),\n            ),\n            if (_error != null) ...[
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              value: _shareApproximateLocation,
+              onChanged: _busy || _visibility != 'public'
+                  ? null
+                  : _setShareApproximateLocation,
+              title: Text(isZh ? '分享大致位置到附近' : 'Share approximate area to Nearby'),
+              subtitle: Text(isZh
+                  ? '仅公开内容可用。位置会降精度到约 1 公里范围，不显示精确坐标。'
+                  : 'Public posts only. Location is coarsened to roughly a 1 km grid and exact coordinates are never shown.'),
+            ),
+            if (_error != null) ...[
               const SizedBox(height: 14),
               Text(
                 _error!,

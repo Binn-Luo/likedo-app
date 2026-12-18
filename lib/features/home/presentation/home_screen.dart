@@ -10,7 +10,6 @@ import '../data/feed_post.dart';
 import '../data/feed_repository.dart';
 import '../../../shared/models/content_category.dart';
 import '../../shorts/data/shorts_comment.dart';
-import '../../nearby/presentation/nearby_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -448,7 +447,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (_channel == 5) {
-      return const NearbyScreen();
+      return _InfoState(
+        icon: Icons.location_on_outlined,
+        title: s.isZh ? '附近内容' : 'Nearby',
+        message: s.isZh
+            ? '附近内容将在位置授权和距离排序接入后显示。'
+            : 'Nearby posts will appear after location permission and distance ranking are implemented.',
+      );
     }
 
     if (_channel == 2 && !AuthService.instance.isSignedIn) {
