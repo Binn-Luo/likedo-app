@@ -53,6 +53,13 @@ begin
      or has_table_privilege('authenticated','public.post_locations','SELECT') then
     raise exception 'post location table must not be directly readable';
   end if;
+  if has_table_privilege('authenticated','public.post_locations','DELETE') then
+    raise exception 'location deletion must use the owner-checked RPC';
+  end if;
+  if not has_function_privilege('authenticated','public.remove_nearby_post_location(uuid)','EXECUTE')
+     or has_function_privilege('anon','public.remove_nearby_post_location(uuid)','EXECUTE') then
+    raise exception 'location removal RPC must be authenticated-only';
+  end if;
 
   if not has_function_privilege(
     'anon',
@@ -75,6 +82,18 @@ begin
     raise exception 'nearby RPC radius must be capped and distant posts excluded';
   end if;
 end;
-$$;
+$;
+
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+set role authenticated;
+select public.remove_nearby_post_location('10000000-0000-0000-0000-000000000001');
+reset role;
+do $
+begin
+  if exists (select 1 from public.post_locations where post_id = '10000000-0000-0000-0000-000000000001') then
+    raise exception 'creator removal RPC did not delete the location';
+  end if;
+end;
+$;
 
 rollback;

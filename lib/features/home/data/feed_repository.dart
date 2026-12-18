@@ -136,11 +136,9 @@ class FeedRepository {
   Future<void> removeNearbyLocation(String postId) async {
     final client = _requireClient();
     final user = _requireUser(client);
-    await client
-        .from('post_locations')
-        .delete()
-        .eq('post_id', postId)
-        .eq('author_id', user.id);
+    await client.rpc('remove_nearby_post_location', params: {
+      'p_post_id': postId,
+    });
   }
 
   Future<List<FeedPost>> fetchNearbyPage({

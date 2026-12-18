@@ -71,7 +71,7 @@ for delete to authenticated
 using (author_id = (select auth.uid()));
 
 revoke all on table public.post_locations from anon, authenticated;
-grant insert, update, delete on table public.post_locations to authenticated;
+grant insert, update on table public.post_locations to authenticated;
 
 create or replace function public.fetch_nearby_post_ids(
   p_latitude double precision,
@@ -129,3 +129,29 @@ $$;
 
 revoke all on function public.fetch_nearby_post_ids(double precision, double precision, integer, integer, integer) from public, anon, authenticated;
 grant execute on function public.fetch_nearby_post_ids(double precision, double precision, integer, integer, integer) to anon, authenticated;
+
+
+create or replace function public.remove_nearby_post_location(p_post_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'AUTHENTICATION_REQUIRED';
+  end if;
+
+  delete from public.post_locations loc
+  using public.posts post
+  where loc.post_id = p_post_id
+    and post.id = loc.post_id
+    and loc.author_id = auth.uid()
+    and post.author_id = auth.uid();
+
+  return found;
+end;
+$$;
+
+revoke all on function public.remove_nearby_post_location(uuid) from public, anon, authenticated;
+grant execute on function public.remove_nearby_post_location(uuid) to authenticated;
