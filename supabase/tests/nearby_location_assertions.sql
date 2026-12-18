@@ -36,7 +36,7 @@ values
   ('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000003',2.00,104.00),
   ('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000004',1.35,103.82);
 
-do $$
+do $nearby$
 declare
   rounded_lat numeric;
   rounded_lon numeric;
@@ -82,18 +82,18 @@ begin
     raise exception 'nearby RPC radius must be capped and distant posts excluded';
   end if;
 end;
-$;
+$nearby$;
 
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 set role authenticated;
 select public.remove_nearby_post_location('10000000-0000-0000-0000-000000000001');
 reset role;
-do $
+do $nearby$
 begin
   if exists (select 1 from public.post_locations where post_id = '10000000-0000-0000-0000-000000000001') then
     raise exception 'creator removal RPC did not delete the location';
   end if;
 end;
-$;
+$nearby$;
 
 rollback;
