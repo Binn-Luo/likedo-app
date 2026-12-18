@@ -56,9 +56,7 @@ set allowed_mime_types = case
         'audio/mpeg',
         'audio/mp4',
         'audio/aac',
-        'audio/wav',
-        'audio/ogg',
-        'audio/flac'
+        'audio/wav'
       ]::text[]
       else (
         select array_agg(distinct allowed_type order by allowed_type)
@@ -67,7 +65,7 @@ set allowed_mime_types = case
             'audio/mpeg',
             'audio/mp4',
             'audio/aac',
-            'audio/wav',
+            'audio/wav'
           ]::text[]
         ) as allowed_type
       )
