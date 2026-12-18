@@ -18,6 +18,22 @@ begin
     raise exception 'SELLER_FULFILLMENT_EXECUTE_ACL_INVALID';
   end if;
 
+  -- Null action must be rejected rather than falling through to mark_shipped.
+  begin
+    perform public.seller_update_order_fulfillment(
+      '20000000-0000-0000-0000-000000000002',
+      '40000000-0000-0000-0000-000000000004',
+      null, null, null
+    );
+    raise exception 'EXPECTED_NULL_ACTION_NOT_RAISED';
+  exception when others then
+    get stacked diagnostics v_error = message_text;
+    if v_error <> 'UNKNOWN_ACTION' then raise; end if;
+  end;
+  if exists (select 1 from public.order_shipments where order_id='40000000-0000-0000-0000-000000000004') then
+    raise exception 'NULL_ACTION_CREATED_SHIPMENT';
+  end if;
+
   -- A seller cannot mutate another seller's order shipment.
   begin
     perform public.seller_update_order_fulfillment(
