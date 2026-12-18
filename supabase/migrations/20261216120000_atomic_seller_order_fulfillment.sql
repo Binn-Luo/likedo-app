@@ -1,5 +1,5 @@
 -- Serialize seller fulfillment updates per parent order.
--- This migration is a candidate only; do not apply to production before isolated verification.
+-- Verified only in isolated PostgreSQL; production deployment requires separate approval.
 
 create or replace function public.seller_update_order_fulfillment(
   p_seller_id uuid,
@@ -11,7 +11,7 @@ create or replace function public.seller_update_order_fulfillment(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   v_order public.orders%rowtype;
@@ -162,4 +162,4 @@ grant execute on function public.seller_update_order_fulfillment(uuid, uuid, tex
   to service_role;
 
 comment on function public.seller_update_order_fulfillment(uuid, uuid, text, text, text) is
-  'Service-role-only atomic seller fulfillment transition. Locks the parent order before shipment mutation and parent status aggregation.';
+  'Service-role-only atomic seller fulfillment transition. Uses an empty search_path and locks the parent order before shipment mutation and parent status aggregation.';
