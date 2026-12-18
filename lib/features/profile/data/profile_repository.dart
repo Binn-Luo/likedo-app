@@ -54,8 +54,8 @@ class ProfileRepository {
       mutualCount = followerIds.intersection(followingIds).length;
     }
     return {
-      'followers': row['followers_count'] ?? followerIds.length,
-      'following': row['following_count'] ?? followingIds.length,
+      'followers': row['followers_count'] ?? 0,
+      'following': row['following_count'] ?? 0,
       'mutual': mutualCount,
       'likes': row['public_likes_count'] ?? 0,
     };
