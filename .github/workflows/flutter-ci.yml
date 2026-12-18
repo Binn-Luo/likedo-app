@@ -249,7 +249,7 @@ jobs:
           profile: pixel_2
           cores: 2
           ram-size: 2048M
-          disable-animations: true
+          disable-animations: false
           emulator-boot-timeout: 900
           emulator-options: -accel off -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           avd-name: test
