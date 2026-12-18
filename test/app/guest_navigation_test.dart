@@ -16,27 +16,36 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    Finder destination(String label) => find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text(label),
-        );
+    Finder destination(int index) => find.byType(NavigationDestination).at(index);
+    final navigationBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(
+      navigationBar.labelBehavior,
+      NavigationDestinationLabelBehavior.alwaysHide,
+    );
 
-    expect(destination('Home'), findsOneWidget);
-
-    await tester.tap(destination('Shorts'));
+    await tester.tap(destination(1));
     await tester.pumpAndSettle();
     expect(find.text('Short-video service is not configured'), findsOneWidget);
 
-    await tester.tap(destination('Create'));
+    await tester.tap(destination(2));
     await tester.pumpAndSettle();
     expect(find.text('Short video'), findsOneWidget);
 
-    await tester.tap(destination('Messages'));
+    await tester.tap(destination(3));
     await tester.pumpAndSettle();
     expect(find.text('Sign in to use direct and group chats'), findsOneWidget);
 
-    await tester.tap(destination('Profile'));
+    await tester.tap(destination(4));
     await tester.pumpAndSettle();
     expect(find.text('Guest mode'), findsOneWidget);
+    expect(find.text('My Works'), findsNothing);
+    expect(find.text('我的作品'), findsNothing);
+
+    // Returning to Home from another tab and tapping All once opens categories.
+    await tester.tap(destination(0));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Learning'), findsOneWidget);
   });
 }
