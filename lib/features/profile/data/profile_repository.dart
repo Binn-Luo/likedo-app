@@ -30,13 +30,29 @@ class ProfileRepository {
     final row = result is List && result.isNotEmpty
         ? Map<String, dynamic>.from(result.first as Map)
         : <String, dynamic>{};
-    final followers = await _client.from('follows')
-        .select('follower_id').eq('following_id', user.id);
-    final following = await _client.from('follows')
-        .select('following_id').eq('follower_id', user.id);
-    final followerIds = followers.map((item) => item['follower_id'] as String).toSet();
-    final followingIds = following.map((item) => item['following_id'] as String).toSet();
-    final mutualCount = followerIds.intersection(followingIds).length;
+    int mutualCount;
+    try {
+      final count = await _client.rpc(
+        'get_profile_mutual_following_count',
+        params: {'target_user_id': user.id},
+      );
+      mutualCount = (count as num).toInt();
+    } on PostgrestException catch (error) {
+      // Keep older production schemas compatible until this forward migration
+      // is explicitly reconciled and deployed. The RPC avoids downloading every
+      // follower/following ID once the migration is available.
+      final functionMissing = error.code == '42883' ||
+          error.code == 'PGRST202' ||
+          error.message.toLowerCase().contains('get_profile_mutual_following_count');
+      if (!functionMissing) rethrow;
+      final followers = await _client.from('follows')
+          .select('follower_id').eq('following_id', user.id);
+      final following = await _client.from('follows')
+          .select('following_id').eq('follower_id', user.id);
+      final followerIds = followers.map((item) => item['follower_id'] as String).toSet();
+      final followingIds = following.map((item) => item['following_id'] as String).toSet();
+      mutualCount = followerIds.intersection(followingIds).length;
+    }
     return {
       'followers': row['followers_count'] ?? followerIds.length,
       'following': row['following_count'] ?? followingIds.length,
