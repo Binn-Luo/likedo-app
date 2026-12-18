@@ -73,6 +73,8 @@ declare
   draft_id uuid;
   mime_types text[];
   audio_post_id uuid;
+  private_audio_post_id uuid;
+  audio_object_path text := user_a::text || '/audio/episode.mp3';
 begin
   insert into auth.users(id) values (user_a), (user_b);
   insert into public.profiles(id) values (user_a), (user_b);
@@ -81,6 +83,24 @@ begin
   insert into public.posts(author_id, content_type, visibility)
   values (user_a, 'audio', 'public')
   returning id into audio_post_id;
+
+  insert into public.posts(author_id, content_type, visibility)
+  values (user_a, 'audio', 'private')
+  returning id into private_audio_post_id;
+
+  insert into public.post_media(
+    post_id, bucket_id, object_path, media_type, mime_type
+  ) values (
+    audio_post_id, 'post-media', audio_object_path, 'audio', 'audio/mpeg'
+  );
+
+  if not private.can_read_post_media(audio_object_path) then
+    raise exception 'TEST_FAILED: public audio media must be readable through the existing Storage helper';
+  end if;
+
+  if private.can_read_post_media(user_a::text || '/audio/private.mp3') then
+    raise exception 'TEST_FAILED: unassociated private audio object must not be readable';
+  end if;
 
   insert into public.post_drafts(author_id, content_type, title)
   values (user_a, 'audio', 'Audio draft')
