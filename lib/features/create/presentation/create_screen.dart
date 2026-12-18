@@ -194,6 +194,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
   int? _draftMediaSizeBytes;
   String _visibility = 'public';
   String? _category;
+  bool _draftHadCategory = false;
   bool _busy = false;
   String? _error;
 
@@ -212,6 +213,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       _bodyController.text = draft.description ?? '';
       _visibility = draft.visibility;
       _category = draft.category;
+      _draftHadCategory = draft.category != null;
       _draftMediaPath = draft.mediaObjectPath;
       _draftMediaMimeType = draft.mediaMimeType;
       _draftMediaSizeBytes = draft.mediaSizeBytes;
@@ -642,6 +644,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         description: _bodyController.text,
         visibility: _visibility,
         category: _category,
+        includeNullCategory: _draftHadCategory,
         media: _media,
         images: _images,
         existingMediaItems: _draftMediaItems,
@@ -714,15 +717,22 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                 border: const OutlineInputBorder(),
               ),
               hint: Text(isZh ? '选择一个分类' : 'Choose a category'),
-              items: ContentCategory.values
-                  .map((category) => DropdownMenuItem(
-                        value: category.key,
-                        child: Text(category.label(isZh)),
-                      ))
-                  .toList(growable: false),
+              items: [
+                DropdownMenuItem(
+                  value: '',
+                  child: Text(isZh ? '不分类' : 'No category'),
+                ),
+                ...ContentCategory.values.map((category) => DropdownMenuItem(
+                      value: category.key,
+                      child: Text(category.label(isZh)),
+                    )),
+              ],
               onChanged: _busy
                   ? null
-                  : (value) => setState(() => _category = value),
+                  : (value) => setState(
+                        () => _category =
+                            value == null || value.isEmpty ? null : value,
+                      ),
             ),
             const SizedBox(height: 12),
             if (!isText) ...[
