@@ -68,8 +68,6 @@ set allowed_mime_types = case
             'audio/mp4',
             'audio/aac',
             'audio/wav',
-            'audio/ogg',
-            'audio/flac'
           ]::text[]
         ) as allowed_type
       )
