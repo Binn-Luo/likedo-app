@@ -30,11 +30,11 @@ The confirmed product decisions and scope are maintained in the [LikeDo product 
 This repository contains an integrated **release candidate**, not a released production app.
 
 - PR #24 was merged into `main` on 2026-12-17; it is not an open draft.
-- PR #42 (reject NULL seller fulfillment actions) and PR #44 (prevent out-of-order payment webhook state regressions) were merged on 2026-12-18.
-- The PR #44 validation head passed Flutter Analyze, Flutter tests with coverage, Android Debug and Release APK builds, Android emulator launch smoke, iOS simulator build/launch, and isolated PostgreSQL checks for audio, checkout/SKU concurrency, seller fulfillment, payment webhook state, refunds and production-schema reconciliation. PR #42's validation checks also passed.
+- PR #42 (reject NULL seller fulfillment actions), PR #44 (prevent out-of-order payment webhook state regressions), PR #45 (documentation sync), PR #46 (navigation/Profile UI alignment), PR #47 (Profile service hub and avatar upload), PR #48 (Home category filtering), and PR #49 (privacy-preserving Nearby discovery) were merged on 2026-12-18.
+- PR #49 passed Flutter Analyze/tests, Android Debug/Release APK builds, Android emulator launch smoke, iOS simulator build/launch, and isolated PostgreSQL privacy/radius checks. Its candidate Nearby migration remains undeployed. Earlier PRs also passed their respective isolated PostgreSQL and platform CI checks.
 - These are GitHub-hosted CI and disposable-database results. They do not prove physical-device acceptance or production backend deployment.
 - Production Supabase remains under read-only review. Candidate migrations and candidate Edge Function changes are not production deployments unless separately verified and recorded.
-- Home feed product cards are excluded; the Home Marketplace channel opens the independent `/shop` catalog. Live payment collection, provider refunds, complete return logistics and delivery confirmation are not yet production-ready.
+- Home feed product cards are excluded; the Home Marketplace channel opens the independent `/shop` catalog. Home category filtering and Nearby discovery are implemented in code, but their candidate migrations are not deployed. Live payment collection, provider refunds, complete return logistics and delivery confirmation are not yet production-ready.
 - No production database writes, real orders, payment captures, refunds or function deployments are performed as part of routine repository review.
 
 ## Local development
