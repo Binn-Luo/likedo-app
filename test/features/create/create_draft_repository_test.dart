@@ -3,6 +3,20 @@ import 'package:likedo/features/create/data/create_draft_repository.dart';
 
 void main() {
   group('PostDraft', () {
+    test('maps the optional content category', () {
+      final draft = PostDraft.fromMap({
+        'id': 'draft-category',
+        'content_type': 'video',
+        'title': 'Travel diary',
+        'description': null,
+        'visibility': 'public',
+        'category': 'travel',
+        'updated_at': '2026-12-18T08:30:00.000Z',
+      });
+
+      expect(draft.category, 'travel');
+    });
+
     test('maps saved content and private media metadata', () {
       final draft = PostDraft.fromMap({
         'id': 'draft-1',
