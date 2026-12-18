@@ -123,7 +123,7 @@ class FeedRepository {
             .order('id', ascending: false);
     try {
       final rows = await orderedQuery.range(offset, offset + _pageSize - 1);
-      return _resolvePostsMedia(client, rows);
+      return await _resolvePostsMedia(client, rows);
     } on PostgrestException catch (error) {
       if (category != null &&
           (error.code == '42703' || error.code == 'PGRST204')) {
