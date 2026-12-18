@@ -269,21 +269,9 @@ jobs:
             # Capture directly over exec-out and retry transport recovery before
             # treating a screenshot failure as an application failure.
             captured=0
-            for attempt in 1 2 3; do
-              adb wait-for-device
-              if adb -s emulator-5554 exec-out screencap -p > test-output/likedo-home.png \
-                && test -s test-output/likedo-home.png; then
-                captured=1
-                break
-              fi
-              echo "Screenshot capture failed (attempt ${attempt}/3); reconnecting ADB."
-              adb reconnect device || true
-              sleep $((attempt * 5))
-            done
-            if [[ "$captured" -ne 1 ]]; then
-              echo "Could not capture Android emulator screenshot after three attempts."
-              exit 1
-            fi
+            # The emulator action executes script lines with /bin/sh; keep the retry loop on one line.
+            for attempt in 1 2 3; do adb wait-for-device; if adb -s emulator-5554 exec-out screencap -p > test-output/likedo-home.png && test -s test-output/likedo-home.png; then captured=1; break; fi; echo "Screenshot capture failed (attempt ${attempt}/3); reconnecting ADB."; adb reconnect device || true; sleep $((attempt * 5)); done
+            if [ "$captured" -ne 1 ]; then echo "Could not capture Android emulator screenshot after three attempts."; exit 1; fi
             adb logcat -d -t 5000 -s AndroidRuntime:E > test-output/logcat.txt
             grep -q "Process: com.example.likedo, PID:" test-output/logcat.txt && { echo "LikeDo crashed during emulator launch."; exit 1; } || true
       - name: Archive emulator evidence
