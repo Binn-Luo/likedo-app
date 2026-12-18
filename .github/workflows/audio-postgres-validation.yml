@@ -52,6 +52,42 @@ jobs:
           psql -v ON_ERROR_STOP=1 -c "select public.test_audio_migration_contract();"
           psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_migration_rls_assertions.sql
 
+
+  messages-conversation-summary-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: likedo_messages_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d likedo_messages_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: likedo_messages_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Build isolated messaging fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/messages_conversation_summaries_fixture.sql
+      - name: Apply conversation summary migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218180000_messages_conversation_summaries.sql
+      - name: Verify previews and membership isolation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/messages_conversation_summaries_assertions.sql
+
   production-reconciliation:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
