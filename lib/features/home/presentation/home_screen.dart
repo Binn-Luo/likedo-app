@@ -505,7 +505,9 @@ class _HomeScreenState extends State<HomeScreen> {
             Center(
               child: Text(
                 AppConfig.supabaseConfigured
-                    ? (s.isZh ? '还没有公开内容' : 'No public posts yet')
+                    ? (_selectedCategory != null
+                        ? (s.isZh ? '该分类暂无内容' : 'No posts in this category yet')
+                        : (s.isZh ? '还没有公开内容' : 'No public posts yet'))
                     : (s.isZh ? '内容服务尚未配置' : 'Feed service is not configured'),
               ),
             ),
