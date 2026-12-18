@@ -83,6 +83,10 @@ jobs:
         run: |
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_production_reconciliation_fixture.sql
+      - name: Apply audio content migration before missing draft-table reconciliation
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217120000_add_audio_posts.sql
       - name: Apply forward-only reconciliation migration transactionally
         run: |
           set -euo pipefail
