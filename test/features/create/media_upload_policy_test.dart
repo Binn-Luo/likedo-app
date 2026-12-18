@@ -56,6 +56,24 @@ void main() {
         ),
         'audio/mp4',
       );
+      expect(
+        MediaUploadPolicy.mimeTypeFor(
+          fileName: 'voice.aac',
+          declaredMimeType: 'audio/aac',
+          isVideo: false,
+          isAudio: true,
+        ),
+        'audio/aac',
+      );
+      expect(
+        MediaUploadPolicy.mimeTypeFor(
+          fileName: 'voice.wav',
+          declaredMimeType: 'audio/wav',
+          isVideo: false,
+          isAudio: true,
+        ),
+        'audio/wav',
+      );
     });
 
     test('normalizes common platform audio MIME aliases', () {
@@ -101,6 +119,15 @@ void main() {
           fileName: 'cover.png',
           declaredMimeType: 'image/png',
           isVideo: true,
+        ),
+        isNull,
+      );
+      expect(
+        MediaUploadPolicy.mimeTypeFor(
+          fileName: 'episode.ogg',
+          declaredMimeType: 'audio/ogg',
+          isVideo: false,
+          isAudio: true,
         ),
         isNull,
       );
