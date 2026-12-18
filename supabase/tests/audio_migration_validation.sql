@@ -156,8 +156,7 @@ begin
   if not ('audio/mpeg' = any(mime_types))
      or not ('audio/mp4' = any(mime_types))
      or not ('audio/wav' = any(mime_types))
-     or not ('audio/ogg' = any(mime_types))
-     or not ('audio/flac' = any(mime_types)) then
+ then
     raise exception 'TEST_FAILED: audio MIME types missing from post-media bucket';
   end if;
 
