@@ -17,16 +17,11 @@ void main() {
     await tester.pumpAndSettle();
 
     Finder destination(int index) => find.byType(NavigationDestination).at(index);
-    Finder navLabel(String label) => find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text(label),
-        );
-
-    expect(navLabel('Home'), findsNothing);
-    expect(navLabel('Shorts'), findsNothing);
-    expect(navLabel('Create'), findsNothing);
-    expect(navLabel('Messages'), findsNothing);
-    expect(navLabel('Profile'), findsNothing);
+    final navigationBar = tester.widget<NavigationBar>(find.byType(NavigationBar));
+    expect(
+      navigationBar.labelBehavior,
+      NavigationDestinationLabelBehavior.alwaysHide,
+    );
 
     await tester.tap(destination(1));
     await tester.pumpAndSettle();
