@@ -2,7 +2,7 @@
 
 **Audit date:** 2026-12-18 (UTC+8)  
 **Repository:** `Binn-Luo/likedo-app`  
-**Main branch at audit:** `fe89cddf4ba57cac32af2f69135b149b7003687f`  
+**Main branch at audit:** `8e11117d92181886134cac92526dae481b9e0685`  
 **Delivery classification:** integrated release candidate, not production release.
 
 ## 1. Recent integration
@@ -17,6 +17,11 @@
 | #43 | Merged | Refund request ledger hardening, locking, idempotency and amount/status guards | Isolated PostgreSQL; does not call provider refund API |
 | #44 | Merged 2026-12-18 | Protect payment states from delayed/out-of-order non-success webhooks | Flutter, Android/iOS simulator, isolated PostgreSQL and reconciliation CI passed; no production deployment |
 | #42 | Merged 2026-12-18 | Explicitly reject NULL seller fulfillment actions; regression test ensures no shipment is created | GitHub checks passed; no production database write |
+| #45 | Merged 2026-12-18 | Synchronize README and product documentation with current navigation and delivery status | Documentation only |
+| #46 | Merged 2026-12-18 | Align tab labels, Profile works section, All-channel dropdown, and LikeDo app display name | Flutter, Android/iOS simulator and UI checks passed; no production write |
+| #47 | Merged 2026-12-18 | Add Profile service hub and secure avatar upload using existing Storage policies | Code and CI; Android emulator smoke needed a retry; no production schema change |
+| #48 | Merged 2026-12-18 | Implement Home content-category filtering linked to Create and paginated feed queries | Flutter, Android and isolated PostgreSQL checks passed; candidate migration not deployed |
+| #49 | Merged 2026-12-18 | Add opt-in coarse Nearby discovery with foreground permission, public-post filtering and location removal | Flutter Analyze/tests, Android Debug/Release, Android emulator, iOS simulator and isolated PostgreSQL privacy checks passed; candidate migration not deployed |
 
 ## 2. Verified CI evidence
 
@@ -84,6 +89,8 @@ Production Supabase remains read-only under the current authorization. No produc
 
 ## 8. Additional source-audit findings (2026-12-18)
 
+**Supersession note:** the Home category, Nearby, Profile service hub and avatar items below describe the pre-PR #46–#49 state. Their current status is corrected in Section 9.
+
 These are code-level gaps found by reading the current Home, Profile, Messages and auth routes. They are not claims about production deployment.
 
 - **Home category filters:** the category row is currently rendered as text only; items do not respond to taps or filter feed results. The captured production `posts` schema has no category column. A real category feature therefore needs a stable category key, a forward-only schema migration, Create-editor selection, feed query filtering and isolated database tests.
@@ -99,3 +106,33 @@ The above items should be handled as a small number of coherent feature batches,
 - **Authentication methods:** the current sign-in dialog implements email/password registration, sign-in and password reset. Phone one-tap/OTP, third-party identity providers, username-based password login and real-name verification placement are not implemented yet.
 
 - **Audio production gate:** a fresh read-only inspection of the live `public.posts` check constraint still shows no `audio` content type. Audio publishing code and its forward migration are in Git, but production audio publishing is not enabled until the schema migration is explicitly reconciled and approved.
+
+
+## 9. Current implementation update after PR #49 (2026-12-18)
+
+The following items supersede the corresponding pre-merge findings in Section 8.
+
+- **Home category filters:** implemented in PR #48. Category selection is connected to Create post category metadata and paginated feed queries. The candidate migration `20261218150000_add_post_content_categories.sql` is in Git and passed isolated PostgreSQL validation. Production schema migration remains pending explicit reconciliation and approval.
+- **Nearby:** implemented in PR #49. The feature explains its purpose before requesting foreground location permission, does not continuously track in the background, stores creator-shared approximate coordinates separately, returns only public post IDs through a capped 25 km RPC, excludes marketplace product cards, and lets creators remove shared location through an owner-checked RPC. The candidate migration `20261218170000_nearby_post_location_privacy.sql` is not deployed to production.
+- **Profile service hub:** implemented in PR #47 with routes for shop/cart/orders/addresses/after-sales/seller center/create/collections/wallet/history/download/support/live/privacy/settings. Entries that are not yet backed by complete workflows are marked as coming soon.
+- **Profile avatar:** upload/change is implemented in PR #47 using the existing `avatars` bucket and owner-folder policy. Client-side image format and 5 MB checks, user-directory isolation and account-switch guards are included. No production schema or Storage policy change was made.
+- **Bottom navigation and Profile layout:** PR #46 hides bottom tab labels, removes the duplicate works heading, and makes the first All-channel tap open category choices. iOS and Android app display name is LikeDo.
+
+### PR #49 verification evidence
+
+PR #49 head `5fed28630f948eea3166793d8750d65fd405442d` passed:
+- Flutter Analyze and tests with coverage.
+- Android Debug and Release APK builds, including INTERNET permission assertion.
+- Android emulator boot and app launch smoke.
+- iOS simulator build and launch/screenshot.
+- Isolated PostgreSQL nearby-location privacy/radius assertions and the existing commerce, audio and production-reconciliation jobs.
+
+PR #49 was squash-merged into `main` as `8e11117d92181886134cac92526dae481b9e0685`. A new main-branch Flutter CI run `50295360006` was queued after the merge; its result was still in progress at the time of this document update.
+
+### Remaining boundaries
+
+- PR merge and CI success do not deploy candidate migrations or Edge Functions to production.
+- Production Supabase remains read-only. No migration, DDL/DML, permission, Auth, Storage or Edge Function deployment was performed.
+- Nearby and content categories require production schema reconciliation before their database-backed behavior can be considered live.
+- Payment provider setup, sandbox charge/refund, signed webhook verification, settlement and reconciliation remain release blockers.
+- Physical Android/iOS device acceptance is still outstanding. CI simulator/emulator launch evidence is not a substitute for user-device acceptance.
