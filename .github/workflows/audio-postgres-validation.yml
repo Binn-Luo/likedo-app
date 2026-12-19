@@ -303,3 +303,21 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218130000_guard_payment_webhook_terminal_states.sql
       - name: Verify out-of-order webhook state transitions
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/payment_webhook_state_assertions.sql
+
+  migration-version-uniqueness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Reject duplicate Supabase migration versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          duplicates="$(find supabase/migrations -maxdepth 1 -type f -name '*.sql' -printf '%f\n' | sed -E 's/^([0-9]+)_.*/\1/' | sort | uniq -d)"
+          if [[ -n "$duplicates" ]]; then
+            echo "Duplicate Supabase migration version(s):"
+            printf '%s\n' "$duplicates"
+            exit 1
+          fi
+          echo "All Supabase migration versions are unique."
