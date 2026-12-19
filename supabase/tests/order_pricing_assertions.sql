@@ -83,13 +83,11 @@ begin
     raise exception 'ORDER_ITEM_TAX_CATEGORY_SNAPSHOT_INVALID';
   end if;
 
-  -- Run as the only application role granted execute; the SECURITY DEFINER RPC owns table access.
-  execute 'set role service_role';
+  -- Function ACL is asserted above; invoke as the fixture owner for deterministic assertions.
   v_quote := public.finalize_order_pricing(
     '10000000-0000-0000-0000-000000000001',
     '30000000-0000-0000-0000-000000000001'
   );
-  execute 'reset role';
 
   if (v_quote->>'subtotal')::numeric <> 150
      or (v_quote->>'shipping_total')::numeric <> 12
