@@ -1346,3 +1346,33 @@
 ### 本轮权限边界
 - 本轮只调用迁移清单、Edge Function 清单、Advisor 和 SELECT / catalog 查询。
 - 未执行生产 DDL / DML、迁移、函数部署、Auth / Storage 配置变更、订单、支付或退款操作。
+
+---
+
+## 2026-12-19 最新生产迁移逐对象对账（只读）
+
+### GitHub / CI 最新状态
+- PR #57 已合并：修复 `20261218150000` 重复迁移版本，并加入版本唯一性 CI 检查；merge commit：`cd756bb6280d6f16a2f796203fbabb89cb0f8c91`。
+- PR #58 已合并：同步主产品文档与开发进度，merge commit：`ac937dd938ccb8e04b4f793e9c7b6a93106a020e`。
+- PR #57 的 Flutter / PostgreSQL / Android / iOS 验证均成功。PR #58 合并后 main push workflow run `50445938427` 在本次检查时仍在执行 Android Debug APK 构建；不能提前标记为全绿。
+- PR #56 已关闭且未合并；后续由 PR #58 基于最新 main 更新文档并合并。
+
+### 迁移登记与对象差异
+- 生产迁移登记：35 个版本；main：60 个唯一版本；未登记版本仍为 25 个。
+- **重要纠正：未登记版本不等于对应对象不存在。** 对生产 catalog 的 SELECT 检查已确认，部分 checkout / 售后对象和列已存在，可能来自其他已登记迁移或历史直接变更，不能按版本号缺失直接重放。
+- 已在生产确认存在：`orders.shipping_address_snapshot`、`reservation_expires_at`、`reservation_released_at`、`pricing_status`、`cancellation_reason`；`order_items.variant_id`；`order_shipments`；`order_return_requests`；函数 `checkout_create_orders`、`customer_cancel_checkout_order`、`release_expired_checkout_reservations`；以及每分钟执行的 `likedo-release-expired-checkouts` cron job。
+- 已确认生产缺少：`payment_intents`、`payment_provider_events`、`post_drafts`、`post_draft_media`、`post_collections`、`post_collection_items`、`post_locations`、`commerce_currency_metadata`、`commerce_tax_rules`、`commerce_shipping_rates`、`commerce_product_tax_categories`；同时 `posts.category`、`order_items.tax_category_snapshot`、`conversation_members.last_read_at` 尚不存在。
+- 已确认生产函数缺少：`create_payment_intent`、`apply_verified_payment_provider_event`、`link_payment_transaction_to_intent`、`get_profile_mutual_following_count`、`get_conversation_summaries`、`seller_update_order_fulfillment`、`save_post_collection`、`calculate_order_quote` / 最终报价相关函数。
+- 注意：生产存在旧版 `mark_conversation_read` 函数，但 `conversation_members.last_read_at` 不存在；不能据函数同名推断逐成员已读迁移已应用。生产存在 `private.can_read_post_media(text)`，但草稿表和后续多媒体草稿 schema 未确认存在。
+- 生产 `post-media` bucket 仍为 private，服务端 `file_size_limit` 与 `allowed_mime_types` 均为 NULL；候选迁移的 45 MiB / MIME 配置尚未进入生产。
+- 当前生产 Edge Functions 仅 5 个：`checkout-create-order`、`checkout-cancel-order`、`customer-request-refund`、`order-after-sales`、`seller-orders`；未发现 `payment-intent-create` 与 `airwallex-webhook`。
+
+### 25 个未登记版本（只作为核对清单，不是执行清单）
+- Checkout / 售后 / 支付：`20261214010100`、`20261214010200`、`20261214010300`、`20261214010400`、`20261214010500`、`20261214020000`、`20261214020100`、`20261214020200`、`20261214020300`、`20261214020400`。
+- SKU、草稿、合集、购物车、履约：`20261216070000`、`20261216073000`、`20261216090000`、`20261216100000`、`20261216110000`、`20261216120000`。
+- 消息已读、音频、退款 / Webhook、分类、互关、附近、会话摘要：`20261217100000`、`20261217120000`、`20261218100000`、`20261218110000`、`20261218130000`、`20261218150000`、`20261218160000`、`20261218170000`、`20261218180000`。
+- 以上逐项需要核对完整函数定义、表 / 列、约束、索引、RLS policy、GRANT、Storage 配置、触发器、cron 与数据不变量。对已有对象应比较定义和权限，不得简单 CREATE / ALTER 重放。
+
+### 本轮权限边界
+- 本轮只读取 GitHub 文件、迁移登记、PostgreSQL catalog / information_schema、Storage bucket 元数据与 cron 清单。
+- 未执行生产 DDL / DML、迁移、Storage / Auth 配置变更、Edge Function 部署、订单、扣款或退款。
