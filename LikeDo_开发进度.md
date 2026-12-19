@@ -1390,3 +1390,22 @@
 - PR #60 的 PostgreSQL 17 专项测试、完整 PostgreSQL migration workflow、Flutter / Android / iOS CI 均通过。PR 合并后 main push workflow run `50458413426` 已全部通过：Flutter Analyze / Tests、Android Debug / Release 构建、Android 模拟器启动 smoke、iOS 模拟器构建与启动截图均成功。
 - 只读核验确认当前 26 张 public 表的 owner 均为 `postgres`；生产另存在 `supabase_admin` 的 public schema 默认 ACL，但 postgres 角色无权修改该角色的默认 ACL，当前没有 supabase_admin 所有的 public 表。该默认 ACL 作为后续 Supabase 管理角色创建对象时的独立待核查项，不宣称已修复。
 - **生产安全边界：** PR 合并只更新仓库代码，不会自动执行 Supabase migration。本次没有在生产应用该迁移，也没有执行任何生产 DDL / DML、Storage / Auth 配置变更或 Edge Function 部署。生产权限仍需安排受控变更窗口并在执行后重新核验。
+
+
+## 2026-12-19 生产媒体授权与退款函数定义复核（只读）
+
+### 私有媒体 / 缩略图授权
+- 重新读取生产 `pg_get_functiondef`：`private.can_read_post_media(text)` 当前只匹配 `posts.media_url` 与 `post_media.object_path`，没有匹配 `posts.thumbnail_url` 或 `post_media.thumbnail_path`。
+- 生产 Storage SELECT policies `guest_read_public_post_media`（anon）和 `post_media_read_v2`（authenticated）均调用该 helper。因此缺失缩略图路径不仅是客户端显示问题，也会影响私有 bucket 中缩略图的授权读取；候选迁移 `20261218100000_reconcile_audio_draft_schema.sql` 已包含前向 helper 定义，但尚未部署。
+- 修复验收必须覆盖：公开作品主媒体与缩略图、仅关注者可见作品、私密作品作者本人、非关注者 / 非作者拒绝、匿名访客访问公开内容、伪造其他用户 object path 拒绝。不能只验证 SQL 函数返回值，还要通过 Storage signed URL / object download policy 验证真实访问结果。
+
+### 退款申请函数
+- 重新读取生产 `pg_get_functiondef`：生产 `public.customer_request_refund(...)` 仍使用 `customer_id + idempotency_key` 组成 advisory lock；候选 `20261218110000_harden_customer_refund_requests.sql` 改为全局 idempotency key 锁，并在幂等重放时额外校验金额和原因。
+- 生产函数当前锁定顺序为订单后支付交易；候选函数改为支付交易后订单，并声明与候选 webhook 的锁顺序保持一致。隔离环境必须对照实际 webhook 锁顺序验证，避免并发死锁。
+- 生产函数的 `search_path` 为 `public, pg_temp`；候选函数使用空 `search_path` 并对内置函数显式使用 `pg_catalog`，降低 SECURITY DEFINER 对象解析风险。
+- 生产函数 ACL 当前为 postgres / service_role 执行，未授予 anon / authenticated；候选迁移继续保留 service_role-only 执行边界。生产退款申请仍只是记账，不会触发支付服务商退款。
+
+### 变更边界与下一步
+- 本次只读取生产函数定义、函数 ACL 和 Storage 对象读取策略；没有调用写接口或修改生产对象。
+- 上述候选迁移不能直接按文件顺序重放。应在隔离 PostgreSQL / Supabase 环境执行候选前向迁移，验证 Storage policy、函数 ACL、幂等冲突、跨客户同 key 并发、相同 key 重试、支付 / 订单锁顺序和剩余可退金额边界，再形成单独生产变更方案。
+- 未经单独明确批准，不在生产执行 DDL / DML、迁移、Storage / Auth 配置变更或 Edge Function 部署。
