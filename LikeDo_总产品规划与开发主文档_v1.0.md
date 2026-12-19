@@ -520,3 +520,21 @@ Shorts 采用全屏沉浸式上下滑动体验。仅当前页面视频播放，�
 - 生产 Supabase 保持只读；没有执行迁移、生产 DDL/DML、Edge Function 部署或资金操作。
 
 **交付分类：** 当前为 CI 全绿的集成候选版本，不是生产发布版本。产品范围与验收要求仍以本文件前述章节为准；实际进度以仓库 `LikeDo_开发进度.md` 和最新 CI / 生产核验记录为准。
+
+
+## 18. 2026-12-19 生产环境只读复核
+
+最新只读核验显示，生产迁移登记为 35 个版本，而仓库 main 有 60 个 SQL migration 文件，其中 25 个版本尚未登记。版本缺失不代表对象一定不存在，必须逐项对照 live schema、函数、ACL、RLS、Storage 和数据状态，禁止直接批量重放。
+
+生产当前仅确认存在 5 个 Edge Functions：订单创建、订单取消、退款申请、售后申请和卖家订单。生产未发现 payment-intent-create / Airwallex webhook；只读 SQL 也未发现候选支付意图 RPC、支付事件 RPC、会话摘要 RPC和互相关注计数 RPC。
+
+生产 `post-media` bucket 仍为私有，但服务端文件大小限制和 MIME allowlist 均未配置（NULL）。当前客户端 45 MiB 检查不能替代 Storage 服务端限制。后续需要先完成迁移对账和单独审批，再在受控窗口配置。
+
+Supabase Security Advisor 当前提示：
+- `moderation_review_queue` 启用 RLS 但没有 policy（INFO），仍需核对角色 GRANT 和访问面；
+- Auth 泄露密码保护关闭（WARN），需要评估开启影响后再审批。
+Performance Advisor 报告 42 个未使用索引（INFO），不得仅凭低使用计数批量删除。
+
+仓库迁移版本扫描发现重复版本号 `20261218150000`。修复 PR #57 已将互相关注计数迁移调整为 `20261218160000`，并增加 CI 唯一性检查；尚待 CI / 合并。
+
+本次核验只读，未更改生产数据库、Storage、Auth 或 Edge Functions。
