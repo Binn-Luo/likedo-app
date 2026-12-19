@@ -535,6 +535,18 @@ Supabase Security Advisor 当前提示：
 - Auth 泄露密码保护关闭（WARN），需要评估开启影响后再审批。
 Performance Advisor 报告 42 个未使用索引（INFO），不得仅凭低使用计数批量删除。
 
-仓库迁移版本扫描发现重复版本号 `20261218150000`。修复 PR #57 已将互相关注计数迁移调整为 `20261218160000`，并增加 CI 唯一性检查；尚待 CI / 合并。
+仓库迁移版本重复号已由 PR #57 修复并合并，merge commit `cd756bb6280d6f16a2f796203fbabb89cb0f8c91`；互相关注计数迁移现为唯一版本 `20261218160000`，CI 已验证通过。该修复不代表生产迁移已应用。
 
 本次核验只读，未更改生产数据库、Storage、Auth 或 Edge Functions。
+
+## 19. 2026-12-19 生产迁移对象级核对补充
+
+生产迁移登记 35 个版本，main 仓库 60 个唯一版本，仍有 25 个版本未登记。版本未登记不等于对象不存在：只读 catalog 核对确认，生产已经存在部分 checkout / 售后对象，包括订单预留字段、`order_items.variant_id`、`order_shipments`、`order_return_requests`、checkout / reservation 函数和每分钟库存预留释放 cron。此类对象必须对照定义和权限，不可按缺失版本直接重放。
+
+生产目前未发现支付意图 / 支付事件表、草稿 / 多媒体草稿、作品合集、附近位置、税费 / 运费规则等表；`posts.category`、`order_items.tax_category_snapshot`、`conversation_members.last_read_at` 等字段亦未发现。生产缺少支付意图、支付事件、会话摘要、互相关注计数和商家原子履约等候选 RPC。生产存在旧版 `mark_conversation_read`，但逐成员已读字段缺失，不能把旧函数视为新 schema 已部署。
+
+生产 `post-media` bucket 仍为 private，但服务端大小上限和 MIME allowlist 为 NULL。生产 Edge Functions 仍只有订单创建 / 取消、退款申请、售后、卖家订单五项；未发现支付意图创建或 Airwallex webhook。
+
+PR #57 已合并，修复迁移版本重复并增加 CI 唯一性检查；PR #58 已合并，更新本主文档与进度文档。PR #58 合并后的 main push workflow run `50445938427` 在记录时仍在执行 Android Debug APK 构建，须以 Actions 最终结论为准。
+
+以上核对仅使用 GitHub 文件与生产 catalog / information_schema / Storage / cron 的只读查询。未执行生产 DDL / DML、迁移、Storage / Auth 配置变更、Edge Function 部署或资金操作。
