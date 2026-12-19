@@ -103,7 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadPage({bool reset = false}) async {
-    if (_channel == 5 || _channel == 6) {
+    if (_channel == 4 || _channel == 5) {
       if (mounted) {
         setState(() {
           _loading = false;
@@ -183,7 +183,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _selectChannel(int index) async {
-    if (index == 6) {
+    if (index == 5) {
       context.push('/shop');
       return;
     }
@@ -283,7 +283,6 @@ class _HomeScreenState extends State<HomeScreen> {
       s.recommended,
       s.following,
       s.live,
-      s.audio,
       s.nearby,
       s.marketplace,
     ];
@@ -437,7 +436,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildChannelBody(AppStrings s) {
-    if (_channel == 6) {
+    if (_channel == 5) {
       return _InfoState(
         icon: Icons.storefront_outlined,
         title: s.isZh ? 'LikeDo 商城' : 'LikeDo Shop',
@@ -447,7 +446,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    if (_channel == 5) {
+    if (_channel == 4) {
       return const NearbyScreen();
     }
 
