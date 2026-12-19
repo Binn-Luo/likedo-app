@@ -100,15 +100,19 @@ begin
 end
 $$;
 
-if has_function_privilege('anon',
-     'public.prepare_payment_transaction_for_intent(uuid,text)', 'EXECUTE') then
-  raise exception 'ANON_CAN_PREPARE_PAYMENT_TRANSACTION';
-end if;
-if has_function_privilege('authenticated',
-     'public.prepare_payment_transaction_for_intent(uuid,text)', 'EXECUTE') then
-  raise exception 'AUTHENTICATED_CAN_PREPARE_PAYMENT_TRANSACTION';
-end if;
-if not has_function_privilege('service_role',
-     'public.prepare_payment_transaction_for_intent(uuid,text)', 'EXECUTE') then
-  raise exception 'SERVICE_ROLE_CANNOT_PREPARE_PAYMENT_TRANSACTION';
-end if;
+do $
+begin
+  if has_function_privilege('anon',
+       'public.prepare_payment_transaction_for_intent(uuid,text)', 'EXECUTE') then
+    raise exception 'ANON_CAN_PREPARE_PAYMENT_TRANSACTION';
+  end if;
+  if has_function_privilege('authenticated',
+       'public.prepare_payment_transaction_for_intent(uuid,text)', 'EXECUTE') then
+    raise exception 'AUTHENTICATED_CAN_PREPARE_PAYMENT_TRANSACTION';
+  end if;
+  if not has_function_privilege('service_role',
+       'public.prepare_payment_transaction_for_intent(uuid,text)', 'EXECUTE') then
+    raise exception 'SERVICE_ROLE_CANNOT_PREPARE_PAYMENT_TRANSACTION';
+  end if;
+end
+$;
