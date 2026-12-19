@@ -140,3 +140,69 @@ begin
   end if;
 end;
 $$;
+
+
+-- Exercise both legacy posts paths and post_media paths under real JWT identities.
+-- This validates the authorization helper contract; Storage signed-URL/download
+-- behavior still requires a Supabase Storage integration environment.
+do $$
+declare
+  a uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  b uuid := 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  c uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+  follower_post uuid;
+  private_post uuid;
+  private_media text := a::text||'/audio/private-cover.jpg';
+  follower_media text := a::text||'/audio/followers-cover.jpg';
+  forged_path text := c::text||'/audio/not-owned.jpg';
+begin
+  insert into public.posts(author_id,content_type,visibility,media_url,thumbnail_url)
+    values (a,'audio','private',a::text||'/audio/private-legacy.mp3',
+            a::text||'/audio/private-legacy-cover.jpg')
+    returning id into private_post;
+  insert into public.post_media(post_id,owner_id,object_path,media_type,mime_type,thumbnail_path)
+    values (private_post,a,a::text||'/audio/private.mp3','audio','audio/mpeg',private_media);
+
+  perform set_config('request.jwt.claim.sub',a::text,false);
+  if not private.can_read_post_media(a::text||'/audio/private.mp3')
+     or not private.can_read_post_media(private_media)
+     or not private.can_read_post_media(a::text||'/audio/private-legacy.mp3')
+     or not private.can_read_post_media(a::text||'/audio/private-legacy-cover.jpg') then
+    raise exception 'TEST_FAILED: author cannot read own private media and thumbnails';
+  end if;
+
+  perform set_config('request.jwt.claim.sub',b::text,false);
+  if private.can_read_post_media(a::text||'/audio/private.mp3')
+     or private.can_read_post_media(private_media)
+     or private.can_read_post_media(a::text||'/audio/private-legacy-cover.jpg')
+     or private.can_read_post_media(forged_path) then
+    raise exception 'TEST_FAILED: non-owner or forged private media path was accepted';
+  end if;
+
+  insert into public.follows(follower_id,following_id) values (b,a);
+  insert into public.posts(author_id,content_type,visibility)
+    values (a,'audio','followers') returning id into follower_post;
+  insert into public.post_media(post_id,owner_id,object_path,media_type,mime_type,thumbnail_path)
+    values (follower_post,a,a::text||'/audio/follower-only.mp3','audio','audio/mpeg',follower_media);
+
+  if not private.can_read_post_media(a::text||'/audio/follower-only.mp3')
+     or not private.can_read_post_media(follower_media) then
+    raise exception 'TEST_FAILED: follower cannot read followers-only media thumbnail';
+  end if;
+
+  perform set_config('request.jwt.claim.sub',c::text,false);
+  if private.can_read_post_media(a::text||'/audio/follower-only.mp3')
+     or private.can_read_post_media(follower_media) then
+    raise exception 'TEST_FAILED: non-follower can read followers-only media thumbnail';
+  end if;
+
+  insert into public.posts(author_id,content_type,visibility,media_url,thumbnail_url)
+    values (a,'audio','public',a::text||'/audio/legacy-public.mp3',
+            a::text||'/audio/legacy-public-cover.jpg');
+  perform set_config('request.jwt.claim.sub','',false);
+  if not private.can_read_post_media(a::text||'/audio/legacy-public.mp3')
+     or not private.can_read_post_media(a::text||'/audio/legacy-public-cover.jpg') then
+    raise exception 'TEST_FAILED: anonymous visitor cannot read public legacy media thumbnail';
+  end if;
+end;
+$$;
