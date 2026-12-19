@@ -1326,3 +1326,23 @@
 - **源码已存在：** 游客路由、消息基础能力、内容上传、订单 / 支付账本候选代码。
 - **待集成验收：** 双账号消息、真机邮箱深链、媒体上传 / 播放、完整商城订单流程。
 - **上线阻断：** 生产迁移对账、支付服务商主体资格和真实支付、真实退款、物流 / 退货 / 库存闭环、全球税务与地区合规、直播推流与审核。
+
+
+## 2026-12-19 生产 Supabase 只读复核补充
+
+### 当前生产事实
+- 生产迁移登记当前返回 **35 个版本**；仓库 main 当前有 **60 个 SQL migration 文件**，其中 **25 个版本号尚未出现在生产迁移登记**。缺少登记不等于对象一定不存在；每项仍需逐对象核对。
+- 当前生产 Edge Functions 为 5 个：`checkout-create-order`、`checkout-cancel-order`、`customer-request-refund`、`order-after-sales`、`seller-orders`。未发现生产 `payment-intent-create` 或 `airwallex-webhook`。
+- 只读 SQL 确认生产不存在 `get_profile_mutual_following_count()`、`get_conversation_summaries()`、`create_payment_intent()` 和 `apply_verified_payment_provider_event()`。
+- 生产 `post-media` bucket 仍为 private，但 `file_size_limit` 与 `allowed_mime_types` 当前均为 NULL。客户端 45 MiB 校验不等于服务端限制；候选迁移配置尚未证明已部署。
+- 安全 Advisor 当前报告：`moderation_review_queue` 启用了 RLS 但没有 policy（INFO）；Supabase Auth 的泄露密码保护仍关闭（WARN）。需进一步核对表权限与实际访问面，不能只凭 Advisor 项目就改生产策略。
+- 性能 Advisor 报告 42 个未使用索引（INFO）。项目当前缺少真实业务负载样本，不据此批量删除索引。
+
+### 迁移版本冲突
+- 对 main 的 60 个迁移文件进行版本号扫描，发现 `20261218150000` 被两个文件重复使用：`add_post_content_categories` 与 `profile_mutual_following_count`。
+- 已建立修复 PR #57：将 mutual-following migration 调整为唯一版本 `20261218160000`，并在 PostgreSQL workflow 增加迁移版本唯一性检查。PR 未合并，需等待 CI。
+- 生产迁移仍禁止批量重放；25 个缺失版本要逐项核对表、函数、约束、索引、RLS、Storage 配置和数据不变量后再制定前向修复计划。
+
+### 本轮权限边界
+- 本轮只调用迁移清单、Edge Function 清单、Advisor 和 SELECT / catalog 查询。
+- 未执行生产 DDL / DML、迁移、函数部署、Auth / Storage 配置变更、订单、支付或退款操作。
