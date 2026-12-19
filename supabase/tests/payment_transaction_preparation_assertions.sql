@@ -114,4 +114,4 @@ do $$1begin
     raise exception 'SERVICE_ROLE_CANNOT_PREPARE_PAYMENT_TRANSACTION';
   end if;
 end
-$;
+$$;
