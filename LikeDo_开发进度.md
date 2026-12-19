@@ -1431,3 +1431,12 @@
 - 仍待集成：Supabase Storage signed URL / 实际 object download、Android / iOS 真机邮箱深链与双账号消息验收。
 - 支付上线阻断：生产仍未部署 payment intent / Airwallex webhook；候选 payment intent 当前不创建服务商 checkout session，退款函数也只登记申请、不执行服务商退款。
 - 本轮仅合并 GitHub 测试与文档相关代码，并执行生产只读 catalog / policy 查询；没有生产 DDL / DML、migration、Storage / Auth 配置变更、Edge Function 部署、真实订单、扣款或退款。
+
+
+## 2026-12-19 Supabase Auth 安全顾问复核
+
+- Supabase 当前 security issues（warning 及以上）返回 1 项：Auth 的 Leaked Password Protection 未启用。该能力会阻止用户设置已在公开泄露数据集中出现的密码。
+- 这是生产 Auth 项目设置，不是数据库迁移；本轮没有修改 Auth 配置。启用前需在 Supabase Auth 密码安全设置中确认策略，并安排一次注册 / 密码修改回归验证。
+- moderation_review_queue 的 RLS enabled/no policy 属 INFO 提示；此前只读审计已确认 anon / authenticated 无表访问权限，因此当前客户端访问仍被拒绝。不得为了消除提示而给客户端开放审核队列。
+- Supabase security / performance / health checks 本轮均返回 complete；warning 级别发现仅为 leaked password protection disabled。
+- 当前仍未执行任何生产写操作。
