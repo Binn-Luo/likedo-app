@@ -1335,7 +1335,7 @@
 - 当前生产 Edge Functions 为 5 个：`checkout-create-order`、`checkout-cancel-order`、`customer-request-refund`、`order-after-sales`、`seller-orders`。未发现生产 `payment-intent-create` 或 `airwallex-webhook`。
 - 只读 SQL 确认生产不存在 `get_profile_mutual_following_count()`、`get_conversation_summaries()`、`create_payment_intent()` 和 `apply_verified_payment_provider_event()`。
 - 生产 `post-media` bucket 仍为 private，但 `file_size_limit` 与 `allowed_mime_types` 当前均为 NULL。客户端 45 MiB 校验不等于服务端限制；候选迁移配置尚未证明已部署。
-- 安全 Advisor 当前报告：`moderation_review_queue` 启用了 RLS 但没有 policy（INFO）；Supabase Auth 的泄露密码保护仍关闭（WARN）。需进一步核对表权限与实际访问面，不能只凭 Advisor 项目就改生产策略。
+- 安全 Advisor 当前报告：`moderation_review_queue` 启用了 RLS 但没有 policy（INFO）；只读权限核验确认 anon / authenticated 均无 SELECT、INSERT、UPDATE、DELETE 权限，service_role 才有表权限，因此目前是服务端专用表，不构成客户端直接访问通道。Supabase Auth 的泄露密码保护仍关闭（WARN），需要评估开启影响后再审批。
 - 性能 Advisor 报告 42 个未使用索引（INFO）。项目当前缺少真实业务负载样本，不据此批量删除索引。
 
 ### 迁移版本冲突
