@@ -5,7 +5,19 @@ declare
   v_payment uuid;
   v_result jsonb;
   v_status text;
+  v_def text;
+  v_payment_lock integer;
+  v_order_lock integer;
 begin
+  v_def := pg_get_functiondef(
+    'public.apply_verified_payment_provider_event(text,text,text,text,text,numeric,text,text,timestamptz)'::regprocedure
+  );
+  v_payment_lock := strpos(v_def, 'from public.payment_transactions');
+  v_order_lock := strpos(v_def, 'from public.orders');
+  if v_payment_lock = 0 or v_order_lock = 0 or v_payment_lock > v_order_lock then
+    raise exception 'WEBHOOK_LOCK_ORDER_MUST_BE_PAYMENT_THEN_ORDER';
+  end if;
+
   insert into public.orders(id,customer_id,order_status,pricing_status,reservation_expires_at,currency,grand_total)
   values(v_order,v_customer,'pending_payment','finalized',now()+interval '1 hour','USD',25);
   insert into public.payment_transactions(order_id,customer_id,provider,provider_payment_id,amount,currency,payment_status)
