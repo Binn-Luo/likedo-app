@@ -1376,3 +1376,8 @@
 ### 本轮权限边界
 - 本轮只读取 GitHub 文件、迁移登记、PostgreSQL catalog / information_schema、Storage bucket 元数据与 cron 清单。
 - 未执行生产 DDL / DML、迁移、Storage / Auth 配置变更、Edge Function 部署、订单、扣款或退款。
+### 对同名函数与 Storage helper 的定义级差异
+- 生产 `private.mark_conversation_read(uuid)` 仍更新 `messages.read_at`，没有写入 `conversation_members.last_read_at`；因此生产仍是消息行级已读，不是候选的逐成员已读位置。
+- 生产 `private.can_read_post_media(text)` 只匹配 `posts.media_url` 与 `post_media.object_path`，未覆盖候选迁移增加的 `posts.thumbnail_url` 与 `post_media.thumbnail_path`；私有缩略图签名 URL 授权不能按候选实现视为已上线。
+- 生产 `customer_request_refund(...)` 当前 advisory lock key 仍按 customer ID + idempotency key 组合；候选 `20261218110000_harden_customer_refund_requests.sql` 改为全局退款幂等键锁。该版本未登记，生产函数定义也尚未同步到候选版本。
+- 以上是函数定义级差异，不只是迁移登记差异。需单独设计向前兼容迁移并在隔离环境验证；不得直接重放原迁移文件。
