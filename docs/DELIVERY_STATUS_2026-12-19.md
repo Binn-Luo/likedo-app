@@ -158,3 +158,87 @@ Airwallex Webhook 源码包含签名校验、时间窗口、事件去重和状�
 - 没有生产 DDL / DML、迁移应用、ledger 修复、Storage 配置修改、Auth 配置修改、Edge Function 部署、真实订单、扣款或退款。
 - 后续任何生产写操作都必须先提交具体变更内容、影响范围、回滚方案，并取得单独明确批准。
 - 本次没有访问用户 Mac、本地模拟器或实体设备；不得把 GitHub CI 描述为用户本地真机验收。
+
+
+---
+
+## 11. 2026-12-19 夜间复核补充（以本节为准，覆盖上文过时状态）
+
+**复核时间：** 2026-12-19 22:53（UTC+8）  
+**当前 main：** `7efecf56e92d3b4d8017544c3b12eae2666252cd`
+
+### 11.1 PR #69 已完成合并与完整 CI
+
+PR #69「防止商品详情页重复加入购物车」已于本次复核前合并，合并提交为：
+
+- `7efecf56e92d3b4d8017544c3b12eae2666252cd`
+- GitHub PR #69：`https://github.com/Binn-Luo/likedo-app/pull/69`
+
+PR #69 的完整自动化结果已重新读取，全部成功：
+
+- Flutter analyze：成功。
+- Flutter tests with coverage：成功。
+- Android Debug APK：成功。
+- Android Release APK：成功。
+- Android emulator launch smoke test：成功。
+- iOS simulator build：成功。
+- iOS simulator launch and screenshot：成功。
+
+这代表 GitHub 托管 CI 中的构建与模拟器启动检查通过；不代表用户本地 Mac 或实体 Android / iPhone 已验收。
+
+### 11.2 本次直接复核的代码链路
+
+重新读取 main 中以下源码：`app_router.dart`、Home、Create、Nearby、Shorts、Messages、Profile、Shop、Checkout、ShopRepository、OrderRepository、FeedRepository、CreateDraftRepository、MessagesRepository，以及支付相关 Edge Function 源码。
+
+- **路由 / 游客：** 五个主导航仍由 StatefulShellRoute 承载；未发现全局 AuthGate 阻断游客浏览。登录仍通过可关闭弹窗按需触发。
+- **首页：** 已有分页信息流、推荐 / 关注 / 直播 / 附近频道、分类筛选和互动入口；商城频道目前仍显示“商品目录、店铺、购物车和结算模块正在接入”，并未真正进入商城商品目录。投屏、扫码仍是占位提示。
+- **创作：** 短视频、长视频、图文、文字、音频、合集、草稿有对应入口或代码；发布代码包含媒体上传、帖子插入、媒体元数据写入和失败清理。直播入口仍明确提示开发中。该链路仍需在隔离 Supabase 与真实设备验证上传、签名 URL、失败回滚、草稿恢复和账号切换。
+- **附近：** 有一次性请求大致位置、降精度坐标、附近帖子分页和权限提示代码；尚需真实设备权限与数据库隐私矩阵验收。
+- **短视频：** 有 video_player 播放、点赞、评论、收藏等实现；尚需弱网、切换页面、前后台生命周期、连续滑动和真实设备验证。
+- **消息：** 有私聊 / 群聊、消息发送、Realtime 订阅和已读位置相关代码；生产缺少候选会话摘要 RPC / 每成员已读位置字段时，会回退到旧查询路径。尚无双真实账号的完整端到端证据。
+- **个人页：** 有资料编辑、头像上传、获赞 / 关注 / 粉丝 / 互关、作品筛选、全部功能入口和退出登录；部分快捷入口仍只显示“功能正在接入”，数据隔离仍需双账号验收。
+- **商城：** 有商品目录、SKU、购物车、地址、订单、卖家商品 / 订单和售后页面 / Repository；但首页商城频道没有连接商品目录，结算创建订单后会尝试最终报价，报价未完成时只显示估算金额 / 暂不可付款。
+- **支付：** 当前 CheckoutScreen 仅调用创建订单和最终报价；没有调用 `payment-intent-create`，没有拉起支付 SDK / 服务商收银台。候选支付意图函数源码明确返回 `payment_ready: false`。不能称为支付闭环。
+- **退款：** 当前客户端申请退款不等于支付渠道已发起退款；生产退款函数当前仍明确不代表服务商退款已经开始。
+
+### 11.3 Supabase 生产 schema 重新只读核对
+
+本次重新读取项目状态、public schema 表清单、列信息和指定函数名，并读取生产 Edge Function 清单。项目状态为 `ACTIVE_HEALTHY`，PostgreSQL 17。
+
+当前 public schema 直接返回的业务表为 26 张，包含 profiles、posts、comments、follows、messages、notifications、post_media、products、product_variants、cart_items、orders、order_items、payment_transactions、refund_records、customer_addresses、order_shipments、order_return_requests 和审核相关表。
+
+本次指定对象核验结果：
+
+- 生产没有 `post_drafts`、`post_draft_media`、`post_collections`、`post_collection_items`、`post_locations`、`payment_intents`、`payment_provider_events`、`commerce_currency_metadata`、`commerce_tax_rules`、`commerce_shipping_rates`、`commerce_product_tax_categories` 等候选表。
+- 生产 `posts.category`、`order_items.tax_category_snapshot`、`conversation_members.last_read_at` 等本次指定列未返回。
+- 本次指定函数名检查没有找到 `create_payment_intent`、`apply_verified_payment_provider_event`、`link_payment_transaction_to_intent`、`get_profile_mutual_following_count`、`get_conversation_summaries`、`seller_update_order_fulfillment`、`save_post_collection` 和最终报价函数。
+- 当前生产 ACTIVE Edge Functions 仍为 5 个：`seller-orders`、`checkout-create-order`、`customer-request-refund`、`checkout-cancel-order`、`order-after-sales`。仓库的支付意图、Airwallex Webhook、最终报价函数没有生产部署证据。
+
+以上为本次直接只读结果；迁移 ledger 缺失不能单独证明 schema 对象缺失，反之亦然。所有差异仍需逐个核对候选迁移 SQL、实际对象定义、权限和依赖后，才能提出生产迁移方案。
+
+### 11.4 当前完整交付判断
+
+**当前项目是有相当多前端与后端候选实现的开发中产品，不是可上线的完整全球社交商城。**
+
+本轮新增确认的阻断项：
+
+1. 首页商城入口仍是占位状态，未接入商品目录。
+2. Checkout 未接通支付意图与支付服务商，生产没有支付意图 / Webhook 部署。
+3. 生产缺少草稿、合集、附近位置、税务 / 运费配置、支付意图 / 事件等多组候选数据对象。
+4. 直播推流 / 播放模块不存在；创作直播入口尚未实现。
+5. 广告投放、曝光 / 点击 / 观看统计、审核与创作者分成当前没有完整源码模块。
+6. 投屏、扫码仍为占位功能。
+7. 媒体上传和读取仍需隔离环境及真实 Storage 对象访问矩阵验收。
+8. 消息、账号切换、内容权限和个人数据需要双账号 / 多角色端到端验收。
+
+### 11.5 下一批开发顺序（按完整业务闭环，不再做孤立小修）
+
+1. **商城入口到商品目录闭环：** 首页商城频道、商品分类 / 搜索、商品详情、SKU、购物车和库存状态统一接通，并补充路由与 Widget / Repository 测试。
+2. **媒体发布闭环：** 草稿、媒体上传、私有对象读取、缩略图、发布事务清理、帖子播放统一验证；先在隔离环境补齐权限和存储约束。
+3. **社交与消息闭环：** 访客 / 用户 A / 用户 B / 作者四种身份，完整覆盖点赞、评论、关注、收藏、私信、Realtime、已读、账号切换和权限拒绝。
+4. **商城报价与支付闭环：** 先补齐全球币种、税、运费、正式报价与过期策略，再接入支付渠道沙盒、Webhook、对账、退款沙盒；未完成前继续明确禁止真实付款。
+5. **直播 / 广告：** 先定产品规则、审核与未成年人安全、数据模型、权限和运营流程，再做实时音视频与创作者收益系统。
+
+### 11.6 操作边界
+
+本次只读取 GitHub 与 Supabase 生产信息，并合并了 PR #69 的客户端代码。没有对生产 Supabase 执行 DDL / DML、迁移、Storage / Auth 配置变更或 Edge Function 部署；没有创建真实订单、收款或退款；没有访问用户本地 Mac 或实体设备。后续生产写操作仍需单独明确批准。
