@@ -78,7 +78,7 @@ select public.finalize_order_pricing(
 );
 reset role;
 
-do $
+do $$
 declare
   v_retry jsonb;
   v_count integer;
@@ -127,7 +127,7 @@ begin
     raise exception 'DUPLICATE_PRICING_QUOTES_CREATED';
   end if;
 end
-$;
+$$;
 
 create or replace function pg_temp.expect_pricing_error(
   p_customer_id uuid,
