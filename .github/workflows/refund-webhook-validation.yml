@@ -11,6 +11,9 @@ on:
       - "supabase/tests/refund_request_assertions.sql"
       - "supabase/tests/payment_webhook_state_fixture.sql"
       - "supabase/tests/payment_webhook_state_assertions.sql"
+      - "supabase/migrations/20261220120000_expand_commerce_money_precision.sql"
+      - "supabase/tests/multicurrency_ledger_precision_fixture.sql"
+      - "supabase/tests/multicurrency_ledger_precision_assertions.sql"
       - ".github/workflows/refund-webhook-validation.yml"
   workflow_dispatch:
 
@@ -87,3 +90,38 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218130000_guard_payment_webhook_terminal_states.sql
       - name: Verify webhook lock order and terminal state transitions
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/payment_webhook_state_assertions.sql
+
+  multicurrency-ledger-precision-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: likedo_money_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d likedo_money_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: likedo_money_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Create isolated commerce ledger fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/multicurrency_ledger_precision_fixture.sql
+      - name: Apply multi-currency precision migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220120000_expand_commerce_money_precision.sql
+      - name: Verify exact four-decimal round trips
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/multicurrency_ledger_precision_assertions.sql
