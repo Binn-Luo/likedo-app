@@ -1274,3 +1274,75 @@
 4. 商城真实支付、支付渠道 Webhook、退款执行、退货物流与完整售后仍未形成生产闭环。
 5. PR #24 仍为 Draft 且 mergeable=false；继续保持未合并状态，待冲突、审查、设备验收与后端安全验证完成后再评估。
 6. 本轮没有执行生产 Supabase 写入、迁移应用、Edge Function 部署、真实订单、扣款或退款操作。
+
+
+---
+
+## 最新进度快照（2026-12-19）
+
+> 本节优先于历史记录。代码、CI、生产部署和设备验收分开记录。
+
+### GitHub 与自动化验证
+- PR #54（Android emulator CI checkout 修复）已合并到 main，merge commit：`6e1e66598b41329952497170a0bba3c2516cef9c`。
+- 合并后的 main push workflow run `50433592729` 已全部成功：
+  - Flutter Analyze、Flutter tests with coverage。
+  - Android Debug APK、Release APK 构建。
+  - Release APK INTERNET permission 检查。
+  - iOS Simulator 构建、启动和截图。
+  - Android emulator 启动 smoke test。
+- 该结果仅证明该提交通过 CI；不代表真机验收、生产迁移或服务端函数部署已经完成。
+
+### 路由、游客和认证
+- 已复核 main 中的可关闭 AuthDialog、游客五页导航和受保护操作登录门槛。
+- 游客可进入 Home、Shorts、Create、Messages、Profile；发布、点赞、评论、关注、私信、收藏、结算等需要身份的操作要求登录。
+- Messages 页面允许游客进入，但不暴露私信和群聊内容。
+- 本轮源码复核未发现需要立即改动的全局路由缺陷；邮箱验证 / 深链、会话过期、账号切换仍需 Android/iOS 真机验收。
+
+### 消息系统
+- 会话列表优先使用 `get_conversation_summaries()` RPC，一次读取会话摘要和最新消息；RPC 不存在时回退到旧查询路径。
+- 会话列表和单个会话均有 Supabase Realtime 订阅；账号切换时清空旧账号数据并移除订阅。
+- 消息读取取最新 200 条并在客户端恢复时间顺序；已读位置依赖候选 per-member read-position schema。
+- 自动化数据库测试覆盖会话成员隔离和摘要数据；双账号真机收发、断线重连、推送通知、屏蔽 / 举报仍未完成端到端验收。
+
+### 内容媒体与 Storage
+- Create 当前支持视频、图文、文字和音频发布代码；媒体上传客户端上限为 45 MiB，服务端 Storage 上限由候选迁移配置。
+- 旧的多媒体草稿迁移曾只包含图像 / 视频 MIME；后续前向迁移 `20261217120000_add_audio_posts.sql` 与 `20261218100000_reconcile_audio_draft_schema.sql` 已将 MP3/M4A/AAC/WAV MIME 合并进现有 allowlist，并保留私有 bucket 与 45 MiB 上限。
+- 隔离 PostgreSQL workflow 已包含音频迁移契约断言；不能据旧迁移片段推断当前候选链仍缺少音频 MIME。
+- 媒体上传中断 / 重试、真机格式兼容、Storage 访问策略和发布后清理仍需完整验收。
+
+### 商城与支付
+- Checkout 目前创建订单、预留库存并尝试生成最终报价；报价规则缺失时保留估算状态，不开放付款。
+- `payment-intent-create` 当前只写入服务端 payment intent 记录并返回 `payment_ready: false`，不创建支付服务商会话、不扣款。
+- 候选 Airwallex webhook 包含 HMAC 验签、时间窗口、事件唯一性 / payload hash、金额币种校验和状态保护；尚未证明生产部署或 Airwallex 沙盒端到端通过。
+- `customer-request-refund` 只登记退款申请并返回 `provider_refund_started: false`，不执行服务商退款。
+- 商城仍不能作为正式收款 / 退款上线状态。
+
+### 本轮审计纠正
+- PR #55 曾尝试重复添加音频 MIME allowlist，深入检查后发现后续音频前向迁移已处理该问题；PR #55 已关闭且未合并，避免重复覆盖 bucket allowlist。
+- 生产 Supabase 仍保持只读；本轮没有执行生产 DDL/DML、迁移、Edge Function 部署、真实订单、扣款或退款。
+
+### 当前交付分类
+- **已验证：** PR #54 合并后的 main CI 全部通过。
+- **源码已存在：** 游客路由、消息基础能力、内容上传、订单 / 支付账本候选代码。
+- **待集成验收：** 双账号消息、真机邮箱深链、媒体上传 / 播放、完整商城订单流程。
+- **上线阻断：** 生产迁移对账、支付服务商主体资格和真实支付、真实退款、物流 / 退货 / 库存闭环、全球税务与地区合规、直播推流与审核。
+
+
+## 2026-12-19 生产 Supabase 只读复核补充
+
+### 当前生产事实
+- 生产迁移登记当前返回 **35 个版本**；仓库 main 当前有 **60 个 SQL migration 文件**，其中 **25 个版本号尚未出现在生产迁移登记**。缺少登记不等于对象一定不存在；每项仍需逐对象核对。
+- 当前生产 Edge Functions 为 5 个：`checkout-create-order`、`checkout-cancel-order`、`customer-request-refund`、`order-after-sales`、`seller-orders`。未发现生产 `payment-intent-create` 或 `airwallex-webhook`。
+- 只读 SQL 确认生产不存在 `get_profile_mutual_following_count()`、`get_conversation_summaries()`、`create_payment_intent()` 和 `apply_verified_payment_provider_event()`。
+- 生产 `post-media` bucket 仍为 private，但 `file_size_limit` 与 `allowed_mime_types` 当前均为 NULL。客户端 45 MiB 校验不等于服务端限制；候选迁移配置尚未证明已部署。
+- 安全 Advisor 当前报告：`moderation_review_queue` 启用了 RLS 但没有 policy（INFO）；只读权限核验确认 anon / authenticated 均无 SELECT、INSERT、UPDATE、DELETE 权限，service_role 才有表权限，因此目前是服务端专用表，不构成客户端直接访问通道。Supabase Auth 的泄露密码保护仍关闭（WARN），需要评估开启影响后再审批。
+- 性能 Advisor 报告 42 个未使用索引（INFO）。项目当前缺少真实业务负载样本，不据此批量删除索引。
+
+### 迁移版本冲突
+- 对 main 的 60 个迁移文件进行版本号扫描，发现 `20261218150000` 被两个文件重复使用：`add_post_content_categories` 与 `profile_mutual_following_count`。
+- 已建立修复 PR #57：将 mutual-following migration 调整为唯一版本 `20261218160000`，并在 PostgreSQL workflow 增加迁移版本唯一性检查。PR 未合并，需等待 CI。
+- 生产迁移仍禁止批量重放；25 个缺失版本要逐项核对表、函数、约束、索引、RLS、Storage 配置和数据不变量后再制定前向修复计划。
+
+### 本轮权限边界
+- 本轮只调用迁移清单、Edge Function 清单、Advisor 和 SELECT / catalog 查询。
+- 未执行生产 DDL / DML、迁移、函数部署、Auth / Storage 配置变更、订单、支付或退款操作。
