@@ -63,6 +63,24 @@ select pg_temp.expect_refund_error(
   'REFUND_IDEMPOTENCY_CONFLICT'
 );
 
+select pg_temp.expect_refund_error(
+  $$select public.customer_request_refund(
+    '10000000-0000-0000-0000-000000000001',
+    '20000000-0000-0000-0000-000000000001',
+    '30000000-0000-0000-0000-000000000001',
+    30.00, 'different_reason', 'refund-key-0001')$$,
+  'REFUND_IDEMPOTENCY_CONFLICT'
+);
+
+select pg_temp.expect_refund_error(
+  $$select public.customer_request_refund(
+    '10000000-0000-0000-0000-000000000002',
+    '20000000-0000-0000-0000-000000000004',
+    '30000000-0000-0000-0000-000000000005',
+    30.00, 'damaged_item', 'refund-key-0001')$$,
+  'REFUND_IDEMPOTENCY_CONFLICT'
+);
+
 select public.customer_request_refund(
   '10000000-0000-0000-0000-000000000001',
   '20000000-0000-0000-0000-000000000001',
