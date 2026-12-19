@@ -52,3 +52,86 @@ begin
   select payment_status into v_status from public.payment_transactions where id=v_payment;
   if v_status <> 'succeeded' then raise exception 'late cancellation downgraded capture: %',v_status; end if;
 end $$;
+
+
+-- A provider event ID is idempotent only for the exact same payload and payment.
+do $$
+declare
+  v_customer uuid := gen_random_uuid();
+  v_order uuid := gen_random_uuid();
+  v_payment uuid;
+  v_result jsonb;
+  v_status text;
+  v_order_status text;
+  v_conflict_seen boolean := false;
+  v_amount_mismatch_seen boolean := false;
+begin
+  insert into public.orders(id,customer_id,order_status,pricing_status,reservation_expires_at,currency,grand_total)
+  values(v_order,v_customer,'pending_payment','finalized',now()+interval '1 hour','USD',25);
+
+  insert into public.payment_transactions(order_id,customer_id,provider,provider_payment_id,amount,currency,payment_status)
+  values(v_order,v_customer,'airwallex','pay-idempotency-test',25,'USD','created')
+  returning id into v_payment;
+
+  v_result := public.apply_verified_payment_provider_event(
+    'airwallex','evt-idempotent','pay-idempotency-test','payment_intent.pending',
+    'processing',25,'USD',repeat('1',64),now()
+  );
+  if coalesce((v_result->>'duplicate')::boolean,true) then
+    raise exception 'first provider event must not be marked duplicate';
+  end if;
+
+  v_result := public.apply_verified_payment_provider_event(
+    'airwallex','evt-idempotent','pay-idempotency-test','payment_intent.pending',
+    'processing',25,'USD',repeat('1',64),now()
+  );
+  if coalesce((v_result->>'duplicate')::boolean,false) is not true then
+    raise exception 'replayed provider event was not marked duplicate';
+  end if;
+
+  begin
+    perform public.apply_verified_payment_provider_event(
+      'airwallex','evt-idempotent','pay-idempotency-test','payment_intent.succeeded',
+      'succeeded',25,'USD',repeat('2',64),now()
+    );
+  exception when others then
+    if sqlerrm like '%PAYMENT_EVENT_IDEMPOTENCY_CONFLICT%' then
+      v_conflict_seen := true;
+    else
+      raise;
+    end if;
+  end;
+  if not v_conflict_seen then
+    raise exception 'same provider event ID with different payload was accepted';
+  end if;
+
+  begin
+    perform public.apply_verified_payment_provider_event(
+      'airwallex','evt-wrong-amount','pay-idempotency-test','payment_intent.succeeded',
+      'succeeded',24,'USD',repeat('3',64),now()
+    );
+  exception when others then
+    if sqlerrm like '%PAYMENT_AMOUNT_OR_CURRENCY_MISMATCH%' then
+      v_amount_mismatch_seen := true;
+    else
+      raise;
+    end if;
+  end;
+  if not v_amount_mismatch_seen then
+    raise exception 'provider event with a mismatched amount was accepted';
+  end if;
+
+  -- A verified capture that does not match the finalized order total is recorded,
+  -- but must never silently transition the order to paid.
+  update public.orders set grand_total=24 where id=v_order;
+  perform public.apply_verified_payment_provider_event(
+    'airwallex','evt-capture-total-mismatch','pay-idempotency-test','payment_intent.succeeded',
+    'succeeded',25,'USD',repeat('4',64),now()
+  );
+  select payment_status into v_status from public.payment_transactions where id=v_payment;
+  select order_status into v_order_status from public.orders where id=v_order;
+  if v_status <> 'succeeded' or v_order_status <> 'disputed' then
+    raise exception 'mismatched capture was not quarantined: payment %, order %',
+      v_status, v_order_status;
+  end if;
+end $$;
