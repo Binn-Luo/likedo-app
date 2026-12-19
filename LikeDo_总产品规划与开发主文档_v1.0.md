@@ -550,3 +550,5 @@ Performance Advisor 报告 42 个未使用索引（INFO），不得仅凭低使�
 PR #57 已合并，修复迁移版本重复并增加 CI 唯一性检查；PR #58 已合并，更新本主文档与进度文档。PR #58 合并后的 main push workflow run `50445938427` 在记录时仍在执行 Android Debug APK 构建，须以 Actions 最终结论为准。
 
 以上核对仅使用 GitHub 文件与生产 catalog / information_schema / Storage / cron 的只读查询。未执行生产 DDL / DML、迁移、Storage / Auth 配置变更、Edge Function 部署或资金操作。
+### 函数定义级差异补充
+生产 `private.mark_conversation_read(uuid)` 仍更新 `messages.read_at`，没有使用 `conversation_members.last_read_at`；生产 `private.can_read_post_media(text)` 只检查主媒体路径，不覆盖缩略图路径；生产 `customer_request_refund(...)` 仍使用按客户隔离的幂等锁，而候选前向迁移已改为全局退款幂等键锁。这些差异已通过 `pg_get_functiondef` 只读核对，必须作为实际 schema drift 处理，不能仅依赖 migration ledger 或函数同名判断。
