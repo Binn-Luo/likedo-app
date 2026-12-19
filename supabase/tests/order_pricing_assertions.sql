@@ -239,3 +239,66 @@ select pg_temp.expect_pricing_error(
   '30000000-0000-0000-0000-000000000007',
   'INVALID_FINAL_ORDER_TOTAL'
 );
+
+
+-- Zero-decimal JPY and three-decimal KWD must use their configured minor units.
+insert into public.commerce_currency_metadata(currency,minor_unit)
+values ('JPY',0),('KWD',3);
+
+insert into public.commerce_shipping_rates(
+  seller_id,country_code,currency,base_fee,per_item_fee,effective_from
+) values
+  ('10000000-0000-0000-0000-000000000002','SG','JPY',1.4,0.4,now()-interval '1 day'),
+  ('10000000-0000-0000-0000-000000000002','SG','KWD',0.0014,0.0006,now()-interval '1 day');
+
+insert into public.orders(
+  id,customer_id,currency,order_status,shipping_address_snapshot,
+  reservation_expires_at,pricing_status
+) values
+  ('30000000-0000-0000-0000-000000000008',
+   '10000000-0000-0000-0000-000000000001',
+   'JPY','pending_payment','{"country_code":"SG"}',
+   now()+interval '20 minutes','estimate_only'),
+  ('30000000-0000-0000-0000-000000000009',
+   '10000000-0000-0000-0000-000000000001',
+   'KWD','pending_payment','{"country_code":"SG"}',
+   now()+interval '20 minutes','estimate_only');
+
+insert into public.order_items(order_id,seller_id,product_id,quantity,line_total) values
+  ('30000000-0000-0000-0000-000000000008',
+   '10000000-0000-0000-0000-000000000002',
+   '20000000-0000-0000-0000-000000000001',1,100.49),
+  ('30000000-0000-0000-0000-000000000009',
+   '10000000-0000-0000-0000-000000000002',
+   '20000000-0000-0000-0000-000000000001',1,10.1234);
+
+select public.finalize_order_pricing(
+  '10000000-0000-0000-0000-000000000001',
+  '30000000-0000-0000-0000-000000000008'
+);
+select public.finalize_order_pricing(
+  '10000000-0000-0000-0000-000000000001',
+  '30000000-0000-0000-0000-000000000009'
+);
+
+do $$
+begin
+  if (select shipping_total from public.order_pricing_quotes
+      where order_id='30000000-0000-0000-0000-000000000008') <> 2
+     or (select tax_total from public.order_pricing_quotes
+         where order_id='30000000-0000-0000-0000-000000000008') <> 10
+     or (select grand_total from public.order_pricing_quotes
+         where order_id='30000000-0000-0000-0000-000000000008') <> 112 then
+    raise exception 'JPY_MINOR_UNIT_ROUNDING_INVALID';
+  end if;
+
+  if (select shipping_total from public.order_pricing_quotes
+      where order_id='30000000-0000-0000-0000-000000000009') <> 0.002
+     or (select tax_total from public.order_pricing_quotes
+         where order_id='30000000-0000-0000-0000-000000000009') <> 1.013
+     or (select grand_total from public.order_pricing_quotes
+         where order_id='30000000-0000-0000-0000-000000000009') <> 11.138 then
+    raise exception 'KWD_MINOR_UNIT_ROUNDING_INVALID';
+  end if;
+end
+$$;
