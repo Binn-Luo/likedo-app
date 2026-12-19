@@ -1381,3 +1381,12 @@
 - 生产 `private.can_read_post_media(text)` 只匹配 `posts.media_url` 与 `post_media.object_path`，未覆盖候选迁移增加的 `posts.thumbnail_url` 与 `post_media.thumbnail_path`；私有缩略图签名 URL 授权不能按候选实现视为已上线。
 - 生产 `customer_request_refund(...)` 当前 advisory lock key 仍按 customer ID + idempotency key 组合；候选 `20261218110000_harden_customer_refund_requests.sql` 改为全局退款幂等键锁。该版本未登记，生产函数定义也尚未同步到候选版本。
 - 以上是函数定义级差异，不只是迁移登记差异。需单独设计向前兼容迁移并在隔离环境验证；不得直接重放原迁移文件。
+
+## 2026-12-19 API 数据库权限加固进展
+
+- PR #60 已合并至 main，merge commit：`378dc435ce5bbbe0d1c5a27c907aaba0b2bd8ae8`。
+- 合并前的生产只读 catalog / privilege 核验发现：API 角色 `anon` 与 `authenticated` 对若干 public 表具有非必要的 `TRUNCATE` 权限；部分表还授予了 `REFERENCES`、`TRIGGER`，PostgreSQL 17 环境下另有 `MAINTAIN`。RLS 不会阻止 `TRUNCATE`，因此不能只以 RLS 已开启作为安全结论。
+- PR #60 新增前向迁移 `20261219120000_revoke_client_table_maintenance_privileges.sql`，撤销现有 public 表上 anon / authenticated 的 `TRUNCATE`、`REFERENCES`、`TRIGGER`，并修正 postgres 作为表 owner 时的默认权限；PostgreSQL 17 下同时处理 `MAINTAIN`。普通业务读写授权保留。
+- PR #60 的 PostgreSQL 17 专项测试、完整 PostgreSQL migration workflow、Flutter / Android / iOS CI 均通过。PR 合并后 main push workflow run `50458413426` 已全部通过：Flutter Analyze / Tests、Android Debug / Release 构建、Android 模拟器启动 smoke、iOS 模拟器构建与启动截图均成功。
+- 只读核验确认当前 26 张 public 表的 owner 均为 `postgres`；生产另存在 `supabase_admin` 的 public schema 默认 ACL，但 postgres 角色无权修改该角色的默认 ACL，当前没有 supabase_admin 所有的 public 表。该默认 ACL 作为后续 Supabase 管理角色创建对象时的独立待核查项，不宣称已修复。
+- **生产安全边界：** PR 合并只更新仓库代码，不会自动执行 Supabase migration。本次没有在生产应用该迁移，也没有执行任何生产 DDL / DML、Storage / Auth 配置变更或 Edge Function 部署。生产权限仍需安排受控变更窗口并在执行后重新核验。
