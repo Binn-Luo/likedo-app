@@ -1,7 +1,7 @@
 # LikeDo 总产品规划与开发主文档 v1.0
 
 > 文档性质：产品基准与开发索引  
-> 更新日期：2026-12-14  
+> 更新日期：2026-12-19  
 > 适用项目：LikeDo（Flutter + Supabase）  
 > 当前代码仓库：`Binn-Luo/likedo-app`  
 > Supabase 项目：`fjrqkucfylfxmsyvvfvq`
@@ -503,3 +503,38 @@ Shorts 采用全屏沉浸式上下滑动体验。仅当前页面视频播放，�
 
 商城仍是首页频道入口，不增加底部主导航；五大底部主页面保持 Home、Shorts、Create、Messages、Profile。
 
+
+
+---
+
+## 17. 2026-12-19 交付状态补充
+
+本节补充当前代码与 CI 事实，不改变前述产品决定。
+
+- PR #54 已合并；main commit `6e1e66598b41329952497170a0bba3c2516cef9c` 的 push workflow run `50433592729` 全部通过，包括 Flutter Analyze / Tests、Android Debug / Release、Release 网络权限、iOS 模拟器启动与 Android 模拟器启动 smoke。
+- 游客浏览五大主页面、可关闭登录弹窗和受保护操作认证门槛已通过源码审查；真机邮箱验证 / 深链、会话过期和账号切换仍需验收。
+- Messages 具备会话摘要 RPC（含兼容回退）、Realtime 更新、最新消息分页及账号切换隔离代码；双账号真机收发、断线重连和推送仍待验收。
+- 内容上传客户端限制为 45 MiB；后续前向迁移已将 MP3/M4A/AAC/WAV 纳入私有 `post-media` bucket allowlist。音频迁移契约已有隔离 PostgreSQL 断言。
+- 商城结算目前只创建订单 / 库存预留并尝试正式报价；候选支付意图返回 `payment_ready: false`，退款申请返回 `provider_refund_started: false`。真实支付、退款和生产部署均未完成。
+- 本轮发现的“音频 MIME 缺失”表面问题经迁移历史复核已被后续前向迁移解决；重复修复 PR #55 已关闭、未合并。
+- 生产 Supabase 保持只读；没有执行迁移、生产 DDL/DML、Edge Function 部署或资金操作。
+
+**交付分类：** 当前为 CI 全绿的集成候选版本，不是生产发布版本。产品范围与验收要求仍以本文件前述章节为准；实际进度以仓库 `LikeDo_开发进度.md` 和最新 CI / 生产核验记录为准。
+
+
+## 18. 2026-12-19 生产环境只读复核
+
+最新只读核验显示，生产迁移登记为 35 个版本，而仓库 main 有 60 个 SQL migration 文件，其中 25 个版本尚未登记。版本缺失不代表对象一定不存在，必须逐项对照 live schema、函数、ACL、RLS、Storage 和数据状态，禁止直接批量重放。
+
+生产当前仅确认存在 5 个 Edge Functions：订单创建、订单取消、退款申请、售后申请和卖家订单。生产未发现 payment-intent-create / Airwallex webhook；只读 SQL 也未发现候选支付意图 RPC、支付事件 RPC、会话摘要 RPC和互相关注计数 RPC。
+
+生产 `post-media` bucket 仍为私有，但服务端文件大小限制和 MIME allowlist 均未配置（NULL）。当前客户端 45 MiB 检查不能替代 Storage 服务端限制。后续需要先完成迁移对账和单独审批，再在受控窗口配置。
+
+Supabase Security Advisor 当前提示：
+- `moderation_review_queue` 启用 RLS 但没有 policy（INFO），仍需核对角色 GRANT 和访问面；
+- Auth 泄露密码保护关闭（WARN），需要评估开启影响后再审批。
+Performance Advisor 报告 42 个未使用索引（INFO），不得仅凭低使用计数批量删除。
+
+仓库迁移版本扫描发现重复版本号 `20261218150000`。修复 PR #57 已将互相关注计数迁移调整为 `20261218160000`，并增加 CI 唯一性检查；尚待 CI / 合并。
+
+本次核验只读，未更改生产数据库、Storage、Auth 或 Edge Functions。
