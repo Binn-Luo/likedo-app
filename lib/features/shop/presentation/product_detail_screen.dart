@@ -19,6 +19,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   late Future<ShopProduct?> _future;
   int _imageIndex = 0;
   String? _selectedVariantId;
+  bool _addingToCart = false;
 
   @override
   void initState() {
@@ -41,12 +42,16 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Future<void> _add(ShopProduct product, ShopProductVariant? variant) async {
+    if (_addingToCart) return;
+    setState(() => _addingToCart = true);
     final s = AppStrings.of(context);
-    final allowed = await requireSignIn(context, reason: 'add_to_cart');
-    if (!allowed || !mounted) return;
-    final userId = AuthService.instance.currentUser?.id;
-    if (userId == null) return;
+    String? userId;
     try {
+      final allowed = await requireSignIn(context, reason: 'add_to_cart');
+      if (!allowed || !mounted) return;
+      userId = AuthService.instance.currentUser?.id;
+      if (userId == null) return;
+
       await _repository.addToCart(product.id, variantId: variant?.id);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -56,12 +61,22 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           onPressed: () => context.push('/shop/cart'),
         ),
       ));
-    } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(s.isZh ? '添加失败，请重试' : 'Could not add item')),
-        );
-      }
+    } catch (error) {
+      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      final raw = error.toString().toLowerCase();
+      final message = raw.contains('insufficient_stock') ||
+              raw.contains('insufficient_variant_stock') ||
+              raw.contains('out of stock')
+          ? (s.isZh ? '库存不足，请调整后重试。' : 'Not enough stock. Please try again.')
+          : raw.contains('variant_unavailable') ||
+                  raw.contains('product_unavailable')
+              ? (s.isZh ? '该商品或规格已下架。' : 'This product or variant is unavailable.')
+              : (s.isZh ? '添加失败，请重试。' : 'Could not add item. Please try again.');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    } finally {
+      if (mounted) setState(() => _addingToCart = false);
     }
   }
 
@@ -203,11 +218,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: stock > 0 ? () => _add(product, variant) : null,
-                  icon: const Icon(Icons.add_shopping_cart),
-                  label: Text(stock > 0
-                      ? (zh ? '加入购物车' : 'Add to cart')
-                      : (zh ? '暂时缺货' : 'Out of stock')),
+                  onPressed: stock > 0 && !_addingToCart
+                      ? () => _add(product, variant)
+                      : null,
+                  icon: _addingToCart
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.add_shopping_cart),
+                  label: Text(_addingToCart
+                      ? (zh ? '正在添加…' : 'Adding…')
+                      : stock > 0
+                          ? (zh ? '加入购物车' : 'Add to cart')
+                          : (zh ? '暂时缺货' : 'Out of stock')),
                 ),
               ),
             ),
