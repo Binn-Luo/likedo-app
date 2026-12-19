@@ -34,7 +34,7 @@ void main() {
     test('trims resolved URLs and discards blank entries', () {
       expect(
         FeedRepository.mergeResolvedMediaUrls(
-          const ['  https://example.com/one.jpg  ', ' ', '\\t'],
+          const ['  https://example.com/one.jpg  ', ' ', '\t'],
           ' https://example.com/fallback.jpg ',
         ),
         ['https://example.com/one.jpg'],
@@ -44,7 +44,7 @@ void main() {
     test('trims the fallback URL when it is the only available media', () {
       expect(
         FeedRepository.mergeResolvedMediaUrls(
-          const [' ', '\\t'],
+          const [' ', '\t'],
           ' https://example.com/fallback.jpg ',
         ),
         ['https://example.com/fallback.jpg'],
@@ -110,7 +110,7 @@ void main() {
         FeedRepository.fallbackMediaPathForPost(
           contentType: 'video',
           thumbnailPath: ' ',
-          mediaPath: '\\t',
+          mediaPath: '\t',
         ),
         isNull,
       );
