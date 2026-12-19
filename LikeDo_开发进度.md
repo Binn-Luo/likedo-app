@@ -1440,3 +1440,13 @@
 - moderation_review_queue 的 RLS enabled/no policy 属 INFO 提示；此前只读审计已确认 anon / authenticated 无表访问权限，因此当前客户端访问仍被拒绝。不得为了消除提示而给客户端开放审核队列。
 - Supabase security / performance / health checks 本轮均返回 complete；warning 级别发现仅为 leaked password protection disabled。
 - 当前仍未执行任何生产写操作。
+
+
+## 2026-12-19 Storage 生产只读复核补充
+
+- 生产 bucket 状态：`post-media` 为 private，当前有 2 个对象；`avatars` 为 public，当前对象数为 0。
+- 生产 `post-media` 的 `file_size_limit` 与 `allowed_mime_types` 目前均为 NULL（未设置限制）。仓库候选迁移已设计 45 MiB 上限及音视频 MIME allowlist，但尚未部署生产。
+- 生产 `private.can_read_post_media(text)` 当前仍只检查 `posts.media_url` 与 `post_media.object_path`，未检查 `posts.thumbnail_url` / `post_media.thumbnail_path`。因此私有 bucket 缩略图读取授权尚未由生产 helper 覆盖；PR #64 的隔离测试不代表生产已修复。
+- 本轮只读查询到对象元数据，没有读取对象内容，也没有生成 Storage signed URL 或执行下载。当前可用 Supabase connector 没有 Storage 对象上传 / signed URL / 下载操作，因此真实 Storage API 端到端验收仍待具备可调用 Storage 客户端的隔离测试环境。
+- 不应把 SQL 元数据查询、helper 函数隔离测试或 RLS policy 检查描述为真实对象下载成功。
+- 未执行生产写操作；未应用 bucket 限制或 thumbnail helper 迁移。
