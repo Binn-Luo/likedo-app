@@ -37,9 +37,12 @@ class FeedRepository {
     List<String> resolvedUrls,
     String? fallbackUrl,
   ) {
-    final urls = List<String>.of(resolvedUrls);
+    final urls = resolvedUrls
+        .map((url) => url.trim())
+        .where((url) => url.isNotEmpty)
+        .toList(growable: true);
     if (urls.isEmpty && fallbackUrl != null && fallbackUrl.trim().isNotEmpty) {
-      urls.add(fallbackUrl);
+      urls.add(fallbackUrl.trim());
     }
     return List.unmodifiable(urls);
   }
@@ -50,10 +53,13 @@ class FeedRepository {
     required String? mediaPath,
   }) {
     final isVideo = contentType == 'video' || contentType == 'short_video';
-    if (isVideo) return mediaPath;
-    return thumbnailPath?.trim().isNotEmpty == true
-        ? thumbnailPath
-        : mediaPath;
+    final playablePath = mediaPath?.trim();
+    final coverPath = thumbnailPath?.trim();
+    if (isVideo) {
+      return playablePath?.isNotEmpty == true ? playablePath : null;
+    }
+    if (coverPath?.isNotEmpty == true) return coverPath;
+    return playablePath?.isNotEmpty == true ? playablePath : null;
   }
 
   Future<List<FeedPost>> fetchPage({
