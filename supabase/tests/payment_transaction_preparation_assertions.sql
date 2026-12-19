@@ -100,7 +100,7 @@ begin
 end
 $$;
 
-do $
+do $$
 begin
   if has_function_privilege('anon',
        'public.prepare_payment_transaction_for_intent(uuid,text)', 'EXECUTE') then
