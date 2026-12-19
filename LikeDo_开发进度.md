@@ -1409,3 +1409,25 @@
 - 本次只读取生产函数定义、函数 ACL 和 Storage 对象读取策略；没有调用写接口或修改生产对象。
 - 上述候选迁移不能直接按文件顺序重放。应在隔离 PostgreSQL / Supabase 环境执行候选前向迁移，验证 Storage policy、函数 ACL、幂等冲突、跨客户同 key 并发、相同 key 重试、支付 / 订单锁顺序和剩余可退金额边界，再形成单独生产变更方案。
 - 未经单独明确批准，不在生产执行 DDL / DML、迁移、Storage / Auth 配置变更或 Edge Function 部署。
+
+
+## 2026-12-19 退款 / 媒体授权自动化验证更新
+
+### GitHub PR 与 CI
+- PR #63（退款幂等键冲突、跨客户 key 复用、退款 / Webhook 锁顺序验证）已通过 PostgreSQL 隔离测试与 Flutter CI，并已 squash 合并。
+- PR #64（媒体缩略图授权矩阵）已通过完整 Flutter CI、Android Debug / Release 构建、Android emulator launch smoke、iOS Simulator build / launch，以及 PostgreSQL 16 生产形状隔离测试，并已 squash 合并。
+- PR #64 的 PostgreSQL 测试实际应用候选音频 / 草稿 reconciliation 迁移，并覆盖公开 legacy media、私密作品作者权限、关注者可见媒体、非关注者拒绝、缩略图路径和伪造路径拒绝。
+- 合并后 main Flutter CI run 50481136797：Flutter Analyze、测试覆盖、Android Debug / Release APK、Release INTERNET 权限检查、iOS Simulator build / launch 均成功；Android emulator smoke job 曾因 ADB 与模拟器系统服务 Broken pipe 导致 APK 安装失败。该 job 是 non-blocking。PR #64 对应验证 run 50481226426 的 Android emulator smoke 全部成功，属于间歇性 Runner / emulator 稳定性问题，不能据单次失败认定应用安装缺陷。
+- PR #64 的生产形状 PostgreSQL workflow run 50481226417 所有任务成功，包括生产 schema fixture reconciliation、退款、Webhook 状态、SKU checkout 并发、卖家履约、消息摘要、音频草稿与迁移版本唯一性。
+
+### 最新生产只读核查补充
+- 生产 Storage guest_read_public_post_media（anon）和 post_media_read_v2（authenticated）仍通过 private.can_read_post_media(name) 执行读取授权；生产 private schema 当前对 anon / authenticated 均有 USAGE，helper 也需供 Storage policy 执行。
+- 因此不能简单撤销 private schema USAGE 或 helper EXECUTE 来关闭 RPC，否则可能破坏 Storage policy 的执行。是否能从 PostgREST RPC 暴露面直接调用该 helper，仍需核对 Supabase API exposed schemas 配置；当前不能仅凭 schema USAGE 推断 private schema 已暴露给 REST API。
+- 当前 CI 的 SQL 断言验证 helper 的授权逻辑，不等同于真实 Supabase Storage signed URL / object download 集成验收。后者仍未完成。
+
+### 当前交付边界
+- 已合并并自动化验证：PR #63 退款并发 / 幂等测试；PR #64 媒体主文件 / 缩略图授权矩阵测试。
+- 仍待生产变更：生产媒体 helper、退款函数、post-media bucket MIME / 文件大小限制等候选修复尚未部署；生产迁移版本与对象差异仍需逐项对账。
+- 仍待集成：Supabase Storage signed URL / 实际 object download、Android / iOS 真机邮箱深链与双账号消息验收。
+- 支付上线阻断：生产仍未部署 payment intent / Airwallex webhook；候选 payment intent 当前不创建服务商 checkout session，退款函数也只登记申请、不执行服务商退款。
+- 本轮仅合并 GitHub 测试与文档相关代码，并执行生产只读 catalog / policy 查询；没有生产 DDL / DML、migration、Storage / Auth 配置变更、Edge Function 部署、真实订单、扣款或退款。
