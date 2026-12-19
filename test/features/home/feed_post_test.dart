@@ -30,6 +30,26 @@ void main() {
         isEmpty,
       );
     });
+
+    test('trims resolved URLs and discards blank entries', () {
+      expect(
+        FeedRepository.mergeResolvedMediaUrls(
+          const ['  https://example.com/one.jpg  ', ' ', '\\t'],
+          ' https://example.com/fallback.jpg ',
+        ),
+        ['https://example.com/one.jpg'],
+      );
+    });
+
+    test('trims the fallback URL when it is the only available media', () {
+      expect(
+        FeedRepository.mergeResolvedMediaUrls(
+          const [' ', '\\t'],
+          ' https://example.com/fallback.jpg ',
+        ),
+        ['https://example.com/fallback.jpg'],
+      );
+    });
   });
 
   group('FeedRepository.fallbackMediaPathForPost', () {
@@ -63,6 +83,36 @@ void main() {
           mediaPath: 'user-1/image.jpg',
         ),
         'user-1/image.jpg',
+      );
+    });
+
+    test('trims paths before returning them', () {
+      expect(
+        FeedRepository.fallbackMediaPathForPost(
+          contentType: 'image_text',
+          thumbnailPath: '  user-1/cover.jpg  ',
+          mediaPath: ' user-1/image.jpg ',
+        ),
+        'user-1/cover.jpg',
+      );
+      expect(
+        FeedRepository.fallbackMediaPathForPost(
+          contentType: 'short_video',
+          thumbnailPath: 'user-1/thumbnail.jpg',
+          mediaPath: ' user-1/video.mp4 ',
+        ),
+        'user-1/video.mp4',
+      );
+    });
+
+    test('does not return blank media paths', () {
+      expect(
+        FeedRepository.fallbackMediaPathForPost(
+          contentType: 'video',
+          thumbnailPath: ' ',
+          mediaPath: '\\t',
+        ),
+        isNull,
       );
     });
   });
