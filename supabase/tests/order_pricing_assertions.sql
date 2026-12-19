@@ -70,11 +70,19 @@ insert into public.order_items(order_id,seller_id,product_id,quantity,line_total
   ('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000002','20000000-0000-0000-0000-000000000001',2,100),
   ('30000000-0000-0000-0000-000000000001','10000000-0000-0000-0000-000000000003','20000000-0000-0000-0000-000000000002',1,50);
 
-do $$
+-- Exercise the function under the only application role granted EXECUTE.
+set role service_role;
+select public.finalize_order_pricing(
+  '10000000-0000-0000-0000-000000000001',
+  '30000000-0000-0000-0000-000000000001'
+);
+reset role;
+
+do $
 declare
-  v_quote jsonb;
   v_retry jsonb;
   v_count integer;
+  v_quote_id uuid;
 begin
   if (select array_agg(tax_category_snapshot order by tax_category_snapshot)
       from public.order_items
@@ -83,19 +91,17 @@ begin
     raise exception 'ORDER_ITEM_TAX_CATEGORY_SNAPSHOT_INVALID';
   end if;
 
-  -- Function ACL is asserted above; invoke as the fixture owner for deterministic assertions.
-  v_quote := public.finalize_order_pricing(
-    '10000000-0000-0000-0000-000000000001',
-    '30000000-0000-0000-0000-000000000001'
-  );
-
-  if (v_quote->>'subtotal')::numeric <> 150
-     or (v_quote->>'shipping_total')::numeric <> 12
-     or (v_quote->>'tax_total')::numeric <> 13.30
-     or (v_quote->>'discount_total')::numeric <> 0
-     or (v_quote->>'grand_total')::numeric <> 175.30
-     or v_quote->>'reused' <> 'false' then
-    raise exception 'PRICING_TOTALS_INVALID: %', v_quote;
+  if (select subtotal from public.order_pricing_quotes
+      where order_id='30000000-0000-0000-0000-000000000001') <> 150
+     or (select shipping_total from public.order_pricing_quotes
+         where order_id='30000000-0000-0000-0000-000000000001') <> 12
+     or (select tax_total from public.order_pricing_quotes
+         where order_id='30000000-0000-0000-0000-000000000001') <> 13.30
+     or (select discount_total from public.order_pricing_quotes
+         where order_id='30000000-0000-0000-0000-000000000001') <> 0
+     or (select grand_total from public.order_pricing_quotes
+         where order_id='30000000-0000-0000-0000-000000000001') <> 175.30 then
+    raise exception 'PRICING_TOTALS_INVALID';
   end if;
 
   if (select pricing_status from public.orders
@@ -103,12 +109,15 @@ begin
     raise exception 'ORDER_PRICING_STATUS_NOT_FINALIZED';
   end if;
 
+  select id into v_quote_id from public.order_pricing_quotes
+  where order_id='30000000-0000-0000-0000-000000000001';
+
   v_retry := public.finalize_order_pricing(
     '10000000-0000-0000-0000-000000000001',
     '30000000-0000-0000-0000-000000000001'
   );
   if v_retry->>'reused' <> 'true'
-     or v_retry->>'quote_id' <> v_quote->>'quote_id' then
+     or v_retry->>'quote_id' <> v_quote_id::text then
     raise exception 'FINALIZED_QUOTE_NOT_REUSED';
   end if;
 
@@ -118,7 +127,7 @@ begin
     raise exception 'DUPLICATE_PRICING_QUOTES_CREATED';
   end if;
 end
-$$;
+$;
 
 create or replace function pg_temp.expect_pricing_error(
   p_customer_id uuid,
