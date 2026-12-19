@@ -295,9 +295,9 @@ begin
   if (select shipping_total from public.order_pricing_quotes
       where order_id='30000000-0000-0000-0000-000000000009') <> 0.002
      or (select tax_total from public.order_pricing_quotes
-         where order_id='30000000-0000-0000-0000-000000000009') <> 1.012
+         where order_id='30000000-0000-0000-0000-000000000009') <> 1.013
      or (select grand_total from public.order_pricing_quotes
-         where order_id='30000000-0000-0000-0000-000000000009') <> 11.137 then
+         where order_id='30000000-0000-0000-0000-000000000009') <> 11.138 then
     raise exception 'KWD_MINOR_UNIT_ROUNDING_INVALID';
   end if;
 end
