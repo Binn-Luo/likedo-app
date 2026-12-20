@@ -17,6 +17,14 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
+
+    // Airwallex's Android library module declares custom resource values.
+    // Enable resValues on Android library modules before their DSL is finalized.
+    plugins.withId("com.android.library") {
+        extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+            buildFeatures.resValues = true
+        }
+    }
 }
 
 tasks.register<Delete>("clean") {
