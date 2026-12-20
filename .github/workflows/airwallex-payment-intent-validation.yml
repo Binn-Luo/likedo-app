@@ -1,0 +1,24 @@
+name: Airwallex PaymentIntent validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/airwallex-payment-intent-create/**"
+      - "docs/airwallex-payment-intent-create.md"
+      - ".github/workflows/airwallex-payment-intent-validation.yml"
+  workflow_dispatch:
+
+jobs:
+  airwallex-payment-intent-deno:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Airwallex PaymentIntent endpoint
+        run: deno check supabase/functions/airwallex-payment-intent-create/index.ts
