@@ -182,6 +182,8 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
   bool _isLiked = false;
   bool _isBookmarked = false;
   bool _interactionBusy = false;
+  String? _engagementUserId;
+  int _engagementRequestToken = 0;
   bool _userPaused = false;
   bool _detailsOpen = false;
   late int _likeCount;
@@ -196,6 +198,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _likeCount = widget.post.likeCount;
     _commentCount = widget.post.commentCount;
+    _engagementUserId = AuthService.instance.currentUser?.id;
     _initializePlayer();
     _loadEngagementState();
   }
@@ -210,8 +213,12 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
   void _handleAuthStateChanged() {
     if (!mounted) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == _engagementUserId) return;
 
-    if (!AuthService.instance.isSignedIn) {
+    _engagementUserId = userId;
+    if (userId == null) {
+      _engagementRequestToken++;
       setState(() {
         _isLiked = false;
         _isBookmarked = false;
@@ -224,6 +231,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
   Future<void> _loadEngagementState() async {
     final userId = AuthService.instance.currentUser?.id;
+    final requestToken = ++_engagementRequestToken;
     if (userId == null) {
       if (mounted) {
         setState(() {
@@ -239,7 +247,11 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
         _repository.hasLiked(widget.post.id),
         _repository.hasBookmarked(widget.post.id),
       ]);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted ||
+          requestToken != _engagementRequestToken ||
+          AuthService.instance.currentUser?.id != userId) {
+        return;
+      }
       setState(() {
         _isLiked = results[0];
         _isBookmarked = results[1];
