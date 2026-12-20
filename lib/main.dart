@@ -1,3 +1,5 @@
+import 'package:airwallex_payment_flutter/airwallex.dart';
+import 'package:airwallex_payment_flutter/types/environment.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -10,6 +12,19 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await appLocaleController.load();
+
+  // LikeDo's server-side PaymentIntent endpoint defaults to Airwallex sandbox.
+  // Production environment is selected only by an explicit release build define.
+  const airwallexEnvironment = String.fromEnvironment(
+    'AIRWALLEX_ENVIRONMENT',
+    defaultValue: 'demo',
+  );
+  Airwallex.initialize(
+    environment: airwallexEnvironment == 'production'
+        ? Environment.production
+        : Environment.demo,
+    enableLogging: false,
+  );
 
   if (AppConfig.supabaseConfigured) {
     await Supabase.initialize(

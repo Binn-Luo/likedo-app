@@ -15,6 +15,7 @@ The repository currently contains:
 - `supabase/functions/payment-intent-create`: authenticates the buyer and creates a provider-neutral local payment intent. It does not call Airwallex.
 - `supabase/functions/payment-transaction-prepare`: authenticates the buyer and prepares/reuses the authoritative local payment transaction.
 - `supabase/functions/airwallex-payment-intent-create`: authenticates the buyer, revalidates the local transaction and currency precision, creates or retrieves an Airwallex PaymentIntent using a stable request ID, persists the provider ID, and only then returns the temporary client secret. It defaults to the sandbox host and requires server-side Airwallex credentials.
+- Flutter checkout integration: the official Airwallex `0.4.0` SDK is wired into the native checkout screen with Android/iOS return schemes. The feature remains disabled by default behind `AIRWALLEX_CHECKOUT_ENABLED` until the Edge Functions, secrets, webhook, and sandbox test are configured.
 - `supabase/functions/airwallex-webhook`: validates the raw-body HMAC signature and timestamp, then calls `apply_verified_payment_provider_event`.
 - `public.apply_verified_payment_provider_event`: finds an existing `payment_transactions` row by provider and provider payment ID, validates amount/currency, and applies an idempotent event.
 - `public.prepare_payment_transaction_for_intent`: atomically creates/reuses and links the local transaction before provider interaction.

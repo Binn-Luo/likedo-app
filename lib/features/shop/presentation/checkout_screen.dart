@@ -1,8 +1,11 @@
+import 'package:airwallex_payment_flutter/airwallex.dart';
+import 'package:airwallex_payment_flutter/types/payment_session.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/address_repository.dart';
@@ -25,6 +28,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   List<Map<String, dynamic>>? _createdOrders;
   bool _loading = true;
   bool _submitting = false;
+  String? _payingOrderId;
+  String? _paymentNotice;
   String? _error;
   int _requestGeneration = 0;
   String? _activeUserId;
@@ -49,6 +54,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       _selectedAddressId = null;
       _createdOrders = null;
       _submitting = false;
+      _payingOrderId = null;
+      _paymentNotice = null;
       _loading = nextUserId != null;
       _error = null;
     });
@@ -171,6 +178,61 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
+  Future<void> _payForOrder(Map<String, dynamic> order, bool zh) async {
+    if (!AppConfig.airwallexCheckoutEnabled || _payingOrderId != null) return;
+    final orderId = order['id']?.toString() ?? '';
+    CustomerAddress? address;
+    for (final item in _items) {
+      if (item.id == _selectedAddressId) { address = item; break; }
+    }
+    if (orderId.isEmpty || address == null) {
+      setState(() => _paymentNotice = zh ? '收货地址不可用，请重新选择后再试。' : 'The delivery address is unavailable. Please select it again.');
+      return;
+    }
+    final countryCode = address.countryCode.trim().toUpperCase();
+    if (countryCode.length != 2 || !RegExp(r'^[A-Z]{2}').hasMatch(countryCode)) {
+      setState(() => _paymentNotice = zh ? '收货国家/地区代码无效，暂时无法发起支付。' : 'The delivery country code is invalid; payment cannot start.');
+      return;
+    }
+    setState(() { _payingOrderId = orderId; _paymentNotice = null; _error = null; });
+    try {
+      final payment = await _orders.createAirwallexPaymentIntent(
+        orderId: orderId,
+        idempotencyKey: '$_idempotencyKey:$orderId',
+      );
+      if (!mounted) return;
+      final session = OneOffSession(
+        paymentIntentId: payment['payment_intent_id'] as String,
+        clientSecret: payment['client_secret'] as String,
+        amount: (payment['amount'] as num).toDouble(),
+        currency: (payment['currency'] as String).toUpperCase(),
+        countryCode: countryCode,
+        returnUrl: 'airwallexcheckout://com.example.likedo',
+        autoCapture: true,
+        isBillingRequired: true,
+        isEmailRequired: false,
+      );
+      final result = await Airwallex().presentEntirePaymentFlow(session);
+      if (!mounted) return;
+      setState(() {
+        _paymentNotice = switch (result.status) {
+          'success' => zh ? '支付已提交，正在等待 LikeDo 服务器验证。订单状态以服务器确认为准。' : 'Payment submitted. LikeDo is waiting for server verification; the server remains authoritative for order status.',
+          'inProgress' => zh ? '支付正在处理中，请稍后到订单页面查看状态。' : 'Payment is processing. Check the order page again shortly.',
+          'cancelled' => zh ? '支付已取消。' : 'Payment was cancelled.',
+          _ => zh ? '支付结果暂不可确认，请稍后查看订单状态。' : 'The payment result is not yet confirmed. Check the order status later.',
+        };
+      });
+    } catch (error) {
+      if (!mounted) return;
+      final raw = error.toString();
+      final message = raw.contains('AIRWALLEX_CREDENTIALS_NOT_CONFIGURED') || raw.contains('FUNCTION_NOT_FOUND') || raw.contains('404')
+          ? (zh ? '支付服务尚未完成服务器配置，当前不会扣款。' : 'The payment service is not configured on the server yet. No charge was made.')
+          : (zh ? '暂时无法发起支付，请稍后重试。' : 'Could not start payment. Please try again later.');
+      setState(() => _paymentNotice = message);
+    } finally {
+      if (mounted) setState(() => _payingOrderId = null);
+    }
+  }
   String _pricingMessage(String raw, bool zh) {
     if (raw.contains('CURRENCY_METADATA_NOT_CONFIGURED')) {
       return zh ? '该币种的精度配置尚未完成，暂时无法确认最终金额。' : 'Currency precision is not configured yet; the final total is unavailable.';
@@ -328,21 +390,34 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           final total = totalValue == null
               ? '--'
               : formatCurrencyAmount(totalValue, currency, locale: Localizations.localeOf(context).toString());
+          final orderId = order['id']?.toString() ?? '';
           return Card(
             child: ListTile(
               title: Text(order['order_number']?.toString() ?? ''),
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('$total · ${zh ? '暂不可付款' : 'Payment unavailable'}'),
-                  Text(finalized
-                      ? (zh ? '正式报价已确认' : 'Final quote confirmed')
-                      : (pricingError ?? (zh ? '当前为估算金额' : 'Estimate only'))),
+                  Text(total),
+                  Text(finalized ? (zh ? '正式报价已确认' : 'Final quote confirmed') : (pricingError ?? (zh ? '当前为估算金额' : 'Estimate only'))),
+                  if (finalized && !AppConfig.airwallexCheckoutEnabled)
+                    Text(zh ? '支付通道配置中，暂未开放扣款。' : 'Payment setup is pending; checkout is not enabled yet.'),
                 ],
               ),
+              trailing: finalized
+                  ? (_payingOrderId == orderId
+                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                      : FilledButton(
+                          onPressed: AppConfig.airwallexCheckoutEnabled ? () => _payForOrder(order, zh) : null,
+                          child: Text(zh ? '立即支付' : 'Pay'),
+                        ))
+                  : null,
             ),
           );
         }),
+        if (_paymentNotice != null) ...[
+          const SizedBox(height: 12),
+          Text(_paymentNotice!, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+        ],
         const SizedBox(height: 12),
         OutlinedButton(
           onPressed: () => context.go('/orders'),
