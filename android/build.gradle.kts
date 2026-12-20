@@ -17,6 +17,14 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
+
+    // Some Android library plugins (including Airwallex) declare custom
+    // resource values. Enable the feature on library modules themselves.
+    plugins.withId("com.android.library") {
+        extensions.configure<com.android.build.api.dsl.LibraryExtension> {
+            buildFeatures.resValues = true
+        }
+    }
 }
 
 tasks.register<Delete>("clean") {
