@@ -237,10 +237,7 @@ jobs:
             adb shell screencap -p /sdcard/likedo-home.png
             adb pull /sdcard/likedo-home.png test-output/likedo-home.png
             adb logcat -d -t 5000 > test-output/logcat.txt
-            if grep -E "FATAL EXCEPTION|Process: com.example.likedo, PID:" test-output/logcat.txt; then
-              echo "LikeDo crashed during emulator launch."
-              exit 1
-            fi
+            if grep -Eq "FATAL EXCEPTION|Process: com.example.likedo, PID:" test-output/logcat.txt; then echo "LikeDo crashed during emulator launch."; exit 1; fi
       - name: Archive emulator evidence
         if: always()
         uses: actions/upload-artifact@v4
