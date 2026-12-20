@@ -16,8 +16,9 @@ The repository currently contains:
 - `supabase/functions/payment-transaction-prepare`: authenticates the buyer and prepares/reuses the authoritative local payment transaction.
 - `supabase/functions/airwallex-payment-intent-create`: authenticates the buyer, revalidates the local transaction and currency precision, creates or retrieves an Airwallex PaymentIntent using a stable request ID, persists the provider ID, and only then returns the temporary client secret. It defaults to the sandbox host and requires server-side Airwallex credentials.
 - Flutter checkout integration: the official Airwallex `0.4.0` SDK is wired into the native checkout screen with Android/iOS return schemes. The feature remains disabled by default behind `AIRWALLEX_CHECKOUT_ENABLED` until the Edge Functions, secrets, webhook, and sandbox test are configured.
-- `supabase/functions/airwallex-webhook`: validates the raw-body HMAC signature and timestamp, then calls `apply_verified_payment_provider_event`.
-- `public.apply_verified_payment_provider_event`: finds an existing `payment_transactions` row by provider and provider payment ID, validates amount/currency, and applies an idempotent event.
+- `supabase/functions/airwallex-webhook`: validates the raw-body HMAC signature and timestamp. Verified PaymentIntent lifecycle events are applied through `apply_verified_payment_provider_event`; individual `payment_attempt.*` events and retry-related PaymentIntent events are recorded through the separate `apply_verified_payment_attempt_event` ledger path.
+- `public.apply_verified_payment_provider_event`: finds an existing `payment_transactions` row by provider and provider payment ID, validates amount/currency, and applies an idempotent PaymentIntent-level event.
+- `public.payment_attempts` and `public.apply_verified_payment_attempt_event`: record provider-specific attempts beneath one local payment transaction, share provider event ID idempotency with the PaymentIntent event ledger, retain sanitized failure details, and prevent stale provider timestamps from regressing the latest attempt. A failed attempt does not by itself mark the parent PaymentIntent transaction as terminally failed.
 - `public.prepare_payment_transaction_for_intent`: atomically creates/reuses and links the local transaction before provider interaction.
 - `public.link_payment_transaction_to_intent`: remains available as a separately guarded service-only linking operation.
 
@@ -48,8 +49,8 @@ Use the official API from a server-side Edge Function only:
 2. Add a service-only, atomic RPC that prepares/reuses a local payment transaction and links it to the buyer-owned, finalized payment intent before provider interaction. Preserve the existing lock order (payment transaction, then payment intent) wherever both are locked.
 3. Implemented in repository: an Airwallex server adapter with sandbox/production host allowlisting, scoped-key authentication, short-lived token reuse, API timeouts, stable request IDs, strict response validation, and redacted logs. It still requires sandbox credentials and account testing.
 4. Implemented in repository: persist the provider PaymentIntent ID and local transaction linkage before exposing checkout credentials. A persistence failure returns a retryable error and reuses the same provider request ID; a dedicated reconciliation process and end-to-end failure testing remain outstanding.
-5. Expand webhook mapping only for documented events and map statuses conservatively. Unknown events may be acknowledged after signature verification but must not mutate payment/order state.
-6. Add automated tests for signature verification, timestamp skew, malformed payloads, duplicate events, event ID/payload conflicts, wrong account, amount/currency mismatch, delayed/out-of-order events, and late success after reservation expiry.
+5. Implemented in repository: documented PaymentIntent and PaymentAttempt webhook mapping with separate transaction-level and attempt-level state. Failed attempts remain retryable under the same PaymentIntent; unknown events may be acknowledged after signature verification but must not mutate payment/order state.
+6. Implemented in repository: automated tests for signature verification, timestamp skew, malformed payloads, duplicate events, event ID/payload conflicts, amount/currency mismatch, delayed/out-of-order PaymentIntent and PaymentAttempt events, and late success after reservation expiry. End-to-end sandbox delivery and reconciliation remain outstanding.
 7. Flutter checkout SDK integration is implemented in the repository and merged. Before enabling it, confirm merchant eligibility and supported methods, configure sandbox credentials and webhook secrets, deploy the required functions/migrations to an isolated test project, and complete end-to-end sandbox verification.
 8. Keep domestic RMB payment as a separate adapter and do not route it through Airwallex unless the merchant account is explicitly approved for that method.
 
@@ -70,7 +71,7 @@ No production activation until all are true:
 - Airwallex confirms the mainland legal entity's permitted acceptance methods, settlement currencies, account model, and marketplace/connected-account eligibility in writing.
 - Domestic RMB provider and licensing/platform settlement scope are confirmed separately.
 - Variable-minor-unit monetary persistence tests pass.
-- Payment transaction preparation, provider creation, webhook reconciliation, refunds, and order-state transitions pass isolated sandbox and PostgreSQL tests.
+- Payment transaction preparation, provider creation, PaymentIntent and PaymentAttempt webhook reconciliation, refunds, and order-state transitions pass isolated sandbox and PostgreSQL tests.
 - Security review confirms credentials remain server-only and client payment state cannot mark an order paid.
 
 This document is a readiness record, not evidence that any provider credentials are configured, any API has been called, or any payment has been processed.
