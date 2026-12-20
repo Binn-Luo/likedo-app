@@ -1,0 +1,24 @@
+name: Payment Edge Function validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/payment-transaction-prepare/**"
+      - "docs/payment-transaction-prepare-endpoint.md"
+      - ".github/workflows/payment-edge-function-validation.yml"
+  workflow_dispatch:
+
+jobs:
+  payment-transaction-prepare-deno:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check payment transaction preparation endpoint
+        run: deno check supabase/functions/payment-transaction-prepare/index.ts
