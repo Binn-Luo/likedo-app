@@ -989,6 +989,8 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
   bool _bookmarked = false;
   bool _following = false;
   bool _busy = false;
+  String? _engagementUserId;
+  int _engagementRequestToken = 0;
   late int _likeCount;
   late int _commentCount;
 
@@ -997,6 +999,7 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
     super.initState();
     _likeCount = widget.post.likeCount;
     _commentCount = widget.post.commentCount;
+    _engagementUserId = AuthService.instance.currentUser?.id;
     AuthService.instance.addListener(_handleAuthChanged);
     _loadEngagement();
   }
@@ -1022,24 +1025,37 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
 
   void _handleAuthChanged() {
     if (!mounted) return;
-    setState(() {
-      _liked = false;
-      _bookmarked = false;
-      _following = false;
-    });
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == _engagementUserId) return;
+
+    _engagementUserId = userId;
+    if (userId == null) {
+      _engagementRequestToken++;
+      setState(() {
+        _liked = false;
+        _bookmarked = false;
+        _following = false;
+      });
+      return;
+    }
     _loadEngagement();
   }
 
   Future<void> _loadEngagement() async {
     final userId = AuthService.instance.currentUser?.id;
     if (userId == null || !AppConfig.supabaseConfigured) return;
+    final requestToken = ++_engagementRequestToken;
     try {
       final results = await Future.wait([
         widget.repository.hasLiked(widget.post.id),
         widget.repository.hasBookmarked(widget.post.id),
         widget.repository.hasFollowed(widget.post.authorId),
       ]);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted ||
+          requestToken != _engagementRequestToken ||
+          AuthService.instance.currentUser?.id != userId) {
+        return;
+      }
       setState(() {
         _liked = results[0];
         _bookmarked = results[1];
