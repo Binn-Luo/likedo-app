@@ -32,3 +32,7 @@ For production, use a separately reviewed release configuration and the approved
 - Apple Pay and Google Pay are not enabled in the session yet; they require merchant-specific wallet configuration and approval.
 - Merchant onboarding, split settlement, payout, refunds, and payment reconciliation remain separate workstreams.
 - No Edge Function was deployed and no real or sandbox charge was initiated by this code change.
+
+## Android build compatibility
+
+The root Android Gradle configuration now enables `buildFeatures.resValues` for Android library modules, including the Airwallex Flutter plugin. This compatibility fix was merged into `main` in PR #83. The checkout integration must pass a fresh full CI run against that updated base before it is merged.
