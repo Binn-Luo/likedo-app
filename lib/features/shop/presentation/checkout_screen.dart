@@ -181,7 +181,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Future<void> _payForOrder(Map<String, dynamic> order, bool zh) async {
     if (!AppConfig.airwallexCheckoutEnabled || _payingOrderId != null) return;
     final orderId = order['id']?.toString() ?? '';
-    final address = _items.where((item) => item.id == _selectedAddressId).firstOrNull;
+    CustomerAddress? address;
+    for (final item in _items) {
+      if (item.id == _selectedAddressId) {
+        address = item;
+        break;
+      }
+    }
     if (orderId.isEmpty || address == null) {
       setState(() {
         _paymentNotice = zh
