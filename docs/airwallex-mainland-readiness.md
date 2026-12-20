@@ -24,7 +24,7 @@ The repository currently contains:
 ### Blocking integration gaps
 
 1. The server-side Airwallex PaymentIntent creation endpoint is implemented in the repository but has not been configured or deployed. Its sandbox behavior has not yet been exercised against an Airwallex account.
-2. The Flutter checkout flow does not yet create the local payment intent, invoke the provider endpoint, or present an approved Airwallex native/hosted checkout experience.
+2. The Flutter checkout SDK is now integrated and calls the provider-neutral local payment-intent endpoint followed by the server-side Airwallex PaymentIntent endpoint, then presents the native one-off payment session. This code path has passed CI but remains feature-gated and has not been exercised against an Airwallex sandbox account.
 3. The webhook ledger requires a matching `payment_transactions` row with `provider='airwallex'` and a non-null `provider_payment_id`. The new endpoint persists this reference before returning checkout credentials, but sandbox webhook delivery and reconciliation still need end-to-end validation.
 4. The original `numeric(12,2)` issue has been addressed in the repository by the multi-currency precision change to `numeric(20,4)` with isolated PostgreSQL regression tests. The database migration still needs to be applied and verified in the intended Supabase environment.
 5. Mainland-entity Airwallex online payment acceptance, permitted currencies/payment methods, connected-account model, and marketplace settlement permissions remain subject to written confirmation from Airwallex. Do not infer eligibility from the ability to open an account.
@@ -50,7 +50,7 @@ Use the official API from a server-side Edge Function only:
 4. Implemented in repository: persist the provider PaymentIntent ID and local transaction linkage before exposing checkout credentials. A persistence failure returns a retryable error and reuses the same provider request ID; a dedicated reconciliation process and end-to-end failure testing remain outstanding.
 5. Expand webhook mapping only for documented events and map statuses conservatively. Unknown events may be acknowledged after signature verification but must not mutate payment/order state.
 6. Add automated tests for signature verification, timestamp skew, malformed payloads, duplicate events, event ID/payload conflicts, wrong account, amount/currency mismatch, delayed/out-of-order events, and late success after reservation expiry.
-7. Add the Flutter checkout integration only after the approved Airwallex client SDK/hosted flow and merchant eligibility are confirmed.
+7. Flutter checkout SDK integration is implemented in the repository and merged. Before enabling it, confirm merchant eligibility and supported methods, configure sandbox credentials and webhook secrets, deploy the required functions/migrations to an isolated test project, and complete end-to-end sandbox verification.
 8. Keep domestic RMB payment as a separate adapter and do not route it through Airwallex unless the merchant account is explicitly approved for that method.
 
 ## Required server secrets (names are proposed, not configured)
