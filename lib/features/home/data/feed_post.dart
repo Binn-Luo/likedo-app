@@ -1,3 +1,9 @@
+String? _normalizedProfileText(Object? value) {
+  if (value is! String) return null;
+  final normalized = value.trim();
+  return normalized.isEmpty ? null : normalized;
+}
+
 class PostEngagementCounts {
   const PostEngagementCounts({
     required this.likeCount,
@@ -57,8 +63,9 @@ class FeedPost {
     final author = map['author'] is Map<String, dynamic>
         ? map['author'] as Map<String, dynamic>
         : <String, dynamic>{};
-    final displayName = (author['display_name'] as String?)?.trim() ?? '';
-    final username = (author['username'] as String?)?.trim() ?? '';
+    final displayName = _normalizedProfileText(author['display_name']) ?? '';
+    final username = _normalizedProfileText(author['username']) ?? '';
+    final avatarUrl = _normalizedProfileText(author['avatar_url']);
 
     return FeedPost(
       id: map['id'] as String,
@@ -74,7 +81,7 @@ class FeedPost {
           ? displayName
           : (username.isNotEmpty ? username : 'LikeDo'),
       username: username,
-      avatarUrl: author['avatar_url'] as String?,
+      avatarUrl: avatarUrl,
       mediaUrl: resolvedMediaUrl,
       thumbnailUrl: resolvedThumbnailUrl,
       mediaUrls: List.unmodifiable(
