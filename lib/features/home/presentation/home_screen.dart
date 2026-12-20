@@ -5,6 +5,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../app/tab_refresh_controller.dart';
+import '../../../shared/utils/async_request_guard.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/feed_post.dart';
 import '../data/feed_repository.dart';
@@ -990,7 +991,7 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
   bool _following = false;
   bool _busy = false;
   String? _engagementUserId;
-  int _engagementRequestToken = 0;
+  final _engagementRequestGuard = AsyncRequestGuard();
   late int _likeCount;
   late int _commentCount;
 
@@ -1030,7 +1031,7 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
 
     _engagementUserId = userId;
     if (userId == null) {
-      _engagementRequestToken++;
+      _engagementRequestGuard.invalidate();
       setState(() {
         _liked = false;
         _bookmarked = false;
@@ -1044,7 +1045,7 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
   Future<void> _loadEngagement() async {
     final userId = AuthService.instance.currentUser?.id;
     if (userId == null || !AppConfig.supabaseConfigured) return;
-    final requestToken = ++_engagementRequestToken;
+    final requestToken = _engagementRequestGuard.begin();
     try {
       final results = await Future.wait([
         widget.repository.hasLiked(widget.post.id),
@@ -1052,7 +1053,7 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
         widget.repository.hasFollowed(widget.post.authorId),
       ]);
       if (!mounted ||
-          requestToken != _engagementRequestToken ||
+          !_engagementRequestGuard.isCurrent(requestToken) ||
           AuthService.instance.currentUser?.id != userId) {
         return;
       }
