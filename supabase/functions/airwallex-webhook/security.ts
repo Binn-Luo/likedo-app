@@ -18,7 +18,7 @@ export async function verifyWebhookSignature(
   secret: string,
   nowMs = Date.now(),
 ): Promise<boolean> {
-  if (!/^\\d{10,16}$/.test(timestamp) || !secret) return false;
+  if (!/^\d{10,16}$/.test(timestamp) || !secret) return false;
   const timestampMs = Number(timestamp);
   if (!Number.isSafeInteger(timestampMs) ||
       Math.abs(nowMs - timestampMs) > MAX_TIMESTAMP_SKEW_MS) {
