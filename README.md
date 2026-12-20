@@ -30,8 +30,9 @@ The confirmed product decisions and scope are maintained in the single product d
 
 This repository contains an integrated **release candidate**, not a released production app.
 
-- PR #24 is Draft / Open and has not been merged.
-- Latest GitHub Actions run #878 for the current head completed with overall success: Flutter Analyze, tests with coverage, Android Debug APK build and iOS simulator build/launch succeeded. The Android emulator launch smoke job failed to boot its emulator, but that job is explicitly non-blocking.
+- PR #24 was merged on 2026-12-17. It is closed and must not be treated as an open integration PR.
+- CI is commit-specific. At the time of this update, Flutter CI run #1173 for the integration branch head has completed dependency installation and Flutter Analyze; tests with coverage are still running, and Android build steps have not started. Check the linked GitHub Actions run for the current result rather than relying on older run numbers.
+- The repository is an integrated release candidate, not a production release. Physical-device acceptance remains outstanding.
 - Production Supabase has been inspected read-only. Candidate migrations and candidate Edge Function changes have not been deployed unless explicitly recorded as production versions.
 - The current Home feed excludes product content; the Home Shop channel opens the independent `/shop` catalog. Live payment collection, provider refunds, complete return logistics and delivery confirmation are not yet production-ready.
 - No production database writes, real orders, payment captures, refunds or function deployments are performed as part of routine repository review.
@@ -56,4 +57,4 @@ Supply Supabase URL and publishable key through the supported build-time configu
 3. Keep production changes separate from candidate migrations and require explicit release approval.
 4. Validate guest, authenticated-user and seller access separately.
 5. Do not label a feature complete based only on UI code or a committed source file. Record CI, integration, backend deployment and device-acceptance evidence separately.
-6. Do not merge PR #24 until conflicts, CI, security review and device acceptance are resolved.
+6. PR #24 is already merged. Do not recreate or re-merge it; require separate release approval after current CI, security review and device acceptance.
