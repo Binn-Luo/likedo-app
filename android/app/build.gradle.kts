@@ -5,6 +5,11 @@ plugins {
 }
 
 android {
+    buildFeatures {
+        // Airwallex's Android plugin declares a custom resource value in defaultConfig.
+        resValues = true
+    }
+
     namespace = "com.example.likedo"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
