@@ -228,6 +228,36 @@ void main() {
       expect(post.thumbnailUrl, 'https://example.com/thumbnail.jpg');
     });
 
+    test('trims display name and username before exposing author fields', () {
+      final post = FeedPost.fromMap({
+        'id': 'post-author-whitespace',
+        'author_id': 'user-author-whitespace',
+        'created_at': '2026-12-16T08:00:00.000Z',
+        'author': {
+          'display_name': '  Creator Name  ',
+          'username': '  creator  ',
+        },
+      });
+
+      expect(post.authorName, 'Creator Name');
+      expect(post.username, 'creator');
+    });
+
+    test('uses trimmed username when display name contains only whitespace', () {
+      final post = FeedPost.fromMap({
+        'id': 'post-author-fallback',
+        'author_id': 'user-author-fallback',
+        'created_at': '2026-12-16T08:00:00.000Z',
+        'author': {
+          'display_name': '  ',
+          'username': '  creator  ',
+        },
+      });
+
+      expect(post.authorName, 'creator');
+      expect(post.username, 'creator');
+    });
+
     test('uses safe defaults when optional author fields are absent', () {
       final post = FeedPost.fromMap({
         'id': 'post-2',
