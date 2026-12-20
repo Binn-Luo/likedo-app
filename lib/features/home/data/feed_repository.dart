@@ -33,6 +33,11 @@ class FeedRepository {
     )
   ''';
 
+  static String? normalizeMediaReference(String? value) {
+    final normalized = value?.trim();
+    return normalized == null || normalized.isEmpty ? null : normalized;
+  }
+
   static List<String> mergeResolvedMediaUrls(
     List<String> resolvedUrls,
     String? fallbackUrl,
@@ -530,11 +535,12 @@ class FeedRepository {
     SupabaseClient client,
     String? path,
   ) async {
-    if (path == null || path.trim().isEmpty) return null;
+    final normalizedPath = normalizeMediaReference(path);
+    if (normalizedPath == null) return null;
 
-    final uri = Uri.tryParse(path);
+    final uri = Uri.tryParse(normalizedPath);
     if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
-      return path;
+      return normalizedPath;
     }
 
     try {
@@ -542,7 +548,7 @@ class FeedRepository {
       // when the associated post is public, including for anonymous guests.
       return await client.storage
           .from('post-media')
-          .createSignedUrl(path, 60 * 60);
+          .createSignedUrl(normalizedPath, 60 * 60);
     } catch (_) {
       // Keep the post visible even if its media is unavailable or restricted.
       return null;
