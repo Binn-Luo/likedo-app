@@ -258,6 +258,41 @@ void main() {
       expect(post.username, 'creator');
     });
 
+    test('ignores malformed profile field types without throwing', () {
+      final post = FeedPost.fromMap({
+        'id': 'post-malformed-author',
+        'author_id': 'user-malformed-author',
+        'created_at': '2026-12-16T08:00:00.000Z',
+        'author': {
+          'display_name': 42,
+          'username': true,
+          'avatar_url': {'unexpected': 'object'},
+        },
+      });
+
+      expect(post.authorName, 'LikeDo');
+      expect(post.username, isEmpty);
+      expect(post.avatarUrl, isNull);
+    });
+
+    test('trims avatar URL and treats whitespace-only avatar as absent', () {
+      final withAvatar = FeedPost.fromMap({
+        'id': 'post-avatar-trim',
+        'author_id': 'user-avatar-trim',
+        'created_at': '2026-12-16T08:00:00.000Z',
+        'author': {'avatar_url': '  https://example.com/avatar.png  '},
+      });
+      final withoutAvatar = FeedPost.fromMap({
+        'id': 'post-avatar-blank',
+        'author_id': 'user-avatar-blank',
+        'created_at': '2026-12-16T08:00:00.000Z',
+        'author': {'avatar_url': '  '},
+      });
+
+      expect(withAvatar.avatarUrl, 'https://example.com/avatar.png');
+      expect(withoutAvatar.avatarUrl, isNull);
+    });
+
     test('uses safe defaults when optional author fields are absent', () {
       final post = FeedPost.fromMap({
         'id': 'post-2',
