@@ -255,6 +255,7 @@ Deno.serve(async (req: Request) => {
     ? transaction.provider_payment_id
     : "";
   let providerPayload: Record<string, unknown> | null = null;
+  let providerReferenceNeedsPersistence = false;
 
   try {
     const accessToken = await getAirwallexToken(baseUrl);
@@ -297,6 +298,23 @@ Deno.serve(async (req: Request) => {
       providerIntentId = typeof providerPayload?.id === "string" ? providerPayload.id : "";
       if (!providerIntentId) return json({ error: "AIRWALLEX_PAYMENT_RESPONSE_INVALID" }, 502);
 
+      providerReferenceNeedsPersistence = true;
+    }
+
+    const returnedIntentId = typeof providerPayload?.id === "string"
+      ? providerPayload.id
+      : "";
+    const providerAmount = Number(providerPayload?.amount);
+    const providerCurrency = typeof providerPayload?.currency === "string"
+      ? providerPayload.currency.toUpperCase()
+      : "";
+    if (returnedIntentId !== providerIntentId || !Number.isFinite(providerAmount) ||
+        providerAmount !== amount || providerCurrency !== intent.currency) {
+      console.error("Airwallex PaymentIntent response did not match the local reference, amount, or currency.");
+      return json({ error: "AIRWALLEX_PAYMENT_RESPONSE_MISMATCH" }, 502);
+    }
+
+    if (providerReferenceNeedsPersistence) {
       const { data: updatedTransaction, error: persistError } = await admin
         .from("payment_transactions")
         .update({ provider_payment_id: providerIntentId })
@@ -322,19 +340,6 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    const returnedIntentId = typeof providerPayload?.id === "string"
-      ? providerPayload.id
-      : "";
-    const providerAmount = Number(providerPayload?.amount);
-    const providerCurrency = typeof providerPayload?.currency === "string"
-      ? providerPayload.currency.toUpperCase()
-      : "";
-    if (returnedIntentId !== providerIntentId || !Number.isFinite(providerAmount) ||
-        providerAmount !== amount || providerCurrency !== intent.currency) {
-      console.error("Airwallex PaymentIntent response did not match the local reference, amount, or currency.");
-      return json({ error: "AIRWALLEX_PAYMENT_RESPONSE_MISMATCH" }, 502);
-    }
-
     const clientSecret = typeof providerPayload?.client_secret === "string"
       ? providerPayload.client_secret
       : "";
@@ -345,14 +350,24 @@ Deno.serve(async (req: Request) => {
     if (intent.provider_intent_id && intent.provider_intent_id !== providerIntentId) {
       return json({ error: "PAYMENT_INTENT_PROVIDER_REFERENCE_CONFLICT" }, 409);
     }
-    const { error: intentPersistError } = await admin
+    const { data: updatedIntent, error: intentPersistError } = await admin
       .from("payment_intents")
       .update({ provider: "airwallex", provider_intent_id: providerIntentId })
       .eq("id", intent.id)
-      .eq("customer_id", userData.user.id);
-    if (intentPersistError) {
-      console.error("Provider PaymentIntent reference persistence failed:", intentPersistError.message);
-      return json({ error: "PROVIDER_PAYMENT_CREATED_PERSISTENCE_PENDING" }, 503);
+      .eq("customer_id", userData.user.id)
+      .or(`provider_intent_id.is.null,provider_intent_id.eq.${providerIntentId}`)
+      .select("id")
+      .maybeSingle();
+    if (intentPersistError || !updatedIntent) {
+      const { data: currentIntent } = await admin
+        .from("payment_intents")
+        .select("provider_intent_id")
+        .eq("id", intent.id)
+        .maybeSingle();
+      if (currentIntent?.provider_intent_id !== providerIntentId) {
+        console.error("Provider PaymentIntent reference persistence failed:", intentPersistError?.message);
+        return json({ error: "PAYMENT_INTENT_PROVIDER_REFERENCE_CONFLICT" }, 409);
+      }
     }
 
     return json({
