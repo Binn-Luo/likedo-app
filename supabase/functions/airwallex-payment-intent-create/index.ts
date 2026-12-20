@@ -350,14 +350,14 @@ Deno.serve(async (req: Request) => {
     if (intent.provider_intent_id && intent.provider_intent_id !== providerIntentId) {
       return json({ error: "PAYMENT_INTENT_PROVIDER_REFERENCE_CONFLICT" }, 409);
     }
-    const { data: updatedIntent, error: intentPersistError } = await admin
+    const intentUpdate = admin
       .from("payment_intents")
       .update({ provider: "airwallex", provider_intent_id: providerIntentId })
       .eq("id", intent.id)
-      .eq("customer_id", userData.user.id)
-      .or(`provider_intent_id.is.null,provider_intent_id.eq.${providerIntentId}`)
-      .select("id")
-      .maybeSingle();
+      .eq("customer_id", userData.user.id);
+    const { data: updatedIntent, error: intentPersistError } = intent.provider_intent_id
+      ? await intentUpdate.eq("provider_intent_id", intent.provider_intent_id).select("id").maybeSingle()
+      : await intentUpdate.is("provider_intent_id", null).select("id").maybeSingle();
     if (intentPersistError || !updatedIntent) {
       const { data: currentIntent } = await admin
         .from("payment_intents")
