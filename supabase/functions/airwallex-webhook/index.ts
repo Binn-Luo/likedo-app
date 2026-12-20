@@ -1,8 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { verifyWebhookSignature } from "./security.ts";
 
 const PROVIDER = "airwallex";
 const MAX_BODY_BYTES = 256 * 1024;
-const MAX_TIMESTAMP_SKEW_MS = 5 * 60 * 1000;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -15,46 +15,6 @@ function bytesToHex(bytes: ArrayBuffer): string {
   return Array.from(new Uint8Array(bytes))
     .map((value) => value.toString(16).padStart(2, "0"))
     .join("");
-}
-
-function constantTimeHexEqual(left: string, right: string): boolean {
-  if (!/^[0-9a-f]{64}$/i.test(left) || !/^[0-9a-f]{64}$/i.test(right)) {
-    return false;
-  }
-  let mismatch = 0;
-  for (let index = 0; index < 64; index++) {
-    mismatch |= left.toLowerCase().charCodeAt(index) ^ right.toLowerCase().charCodeAt(index);
-  }
-  return mismatch === 0;
-}
-
-async function verifySignature(
-  timestamp: string,
-  rawBody: string,
-  signature: string,
-  secret: string,
-): Promise<boolean> {
-  if (!/^\d{10,16}$/.test(timestamp)) return false;
-  const timestampMs = Number(timestamp);
-  if (!Number.isSafeInteger(timestampMs) ||
-      Math.abs(Date.now() - timestampMs) > MAX_TIMESTAMP_SKEW_MS) {
-    return false;
-  }
-
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  // Airwallex requires the exact timestamp string followed by the untouched raw body.
-  const digest = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    new TextEncoder().encode(timestamp + rawBody),
-  );
-  return constantTimeHexEqual(bytesToHex(digest), signature);
 }
 
 function parseOccurredAt(value: unknown): string | null {
@@ -89,7 +49,7 @@ Deno.serve(async (req: Request) => {
   const signature = req.headers.get("x-signature") ?? "";
   let verified = false;
   try {
-    verified = await verifySignature(timestamp, rawBody, signature, secret);
+    verified = await verifyWebhookSignature(timestamp, rawBody, signature, secret);
   } catch (error) {
     console.error("Airwallex signature verification failed internally:", error);
     return json({ error: "SIGNATURE_VERIFICATION_FAILED" }, 401);
