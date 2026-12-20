@@ -5,7 +5,9 @@ on:
     branches: [main]
     paths:
       - "supabase/functions/airwallex-payment-intent-create/**"
+      - "supabase/functions/airwallex-webhook/**"
       - "docs/airwallex-payment-intent-create.md"
+      - "docs/airwallex-mainland-readiness.md"
       - ".github/workflows/airwallex-payment-intent-validation.yml"
   workflow_dispatch:
 
@@ -22,3 +24,5 @@ jobs:
           deno-version: v2.x
       - name: Type-check Airwallex PaymentIntent endpoint
         run: deno check supabase/functions/airwallex-payment-intent-create/index.ts
+      - name: Type-check Airwallex webhook endpoint
+        run: deno check supabase/functions/airwallex-webhook/index.ts
