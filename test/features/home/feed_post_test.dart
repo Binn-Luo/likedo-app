@@ -3,6 +3,20 @@ import 'package:likedo/features/home/data/feed_post.dart';
 import 'package:likedo/features/home/data/feed_repository.dart';
 
 void main() {
+  group('FeedRepository.normalizeMediaReference', () {
+    test('trims a media reference before URL or storage resolution', () {
+      expect(
+        FeedRepository.normalizeMediaReference('  https://example.com/image.jpg  '),
+        'https://example.com/image.jpg',
+      );
+    });
+
+    test('returns null for missing or whitespace-only references', () {
+      expect(FeedRepository.normalizeMediaReference(null), isNull);
+      expect(FeedRepository.normalizeMediaReference('  \t  '), isNull);
+    });
+  });
+
   group('FeedRepository.mergeResolvedMediaUrls', () {
     test('uses legacy fallback URL when no post media rows resolve', () {
       expect(
