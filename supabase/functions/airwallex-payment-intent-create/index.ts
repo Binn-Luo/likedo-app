@@ -250,7 +250,7 @@ Deno.serve(async (req: Request) => {
   const merchantOrderId = typeof order.order_number === "string" && order.order_number.length <= 64
     ? order.order_number
     : intent.order_id;
-  const requestId = `likedo-${transaction.id}`;
+  const requestId = transaction.id;
   let providerIntentId = typeof transaction.provider_payment_id === "string"
     ? transaction.provider_payment_id
     : "";
