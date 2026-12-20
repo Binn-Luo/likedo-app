@@ -12,16 +12,20 @@ Domestic RMB payment acceptance must remain a separate provider adapter until a 
 
 The repository currently contains:
 
-- `supabase/functions/payment-intent-create`: authenticates the buyer and creates a provider-neutral local payment intent. It currently returns HTTP 202 with `payment_ready: false` and `PAYMENT_PROVIDER_NOT_CONFIGURED`. It does not call Airwallex.
+- `supabase/functions/payment-intent-create`: authenticates the buyer and creates a provider-neutral local payment intent. It does not call Airwallex.
+- `supabase/functions/payment-transaction-prepare`: authenticates the buyer and prepares/reuses the authoritative local payment transaction.
+- `supabase/functions/airwallex-payment-intent-create`: authenticates the buyer, revalidates the local transaction and currency precision, creates or retrieves an Airwallex PaymentIntent using a stable request ID, persists the provider ID, and only then returns the temporary client secret. It defaults to the sandbox host and requires server-side Airwallex credentials.
 - `supabase/functions/airwallex-webhook`: validates the raw-body HMAC signature and timestamp, then calls `apply_verified_payment_provider_event`.
 - `public.apply_verified_payment_provider_event`: finds an existing `payment_transactions` row by provider and provider payment ID, validates amount/currency, and applies an idempotent event.
-- `public.link_payment_transaction_to_intent`: links an existing payment transaction to a local payment intent after checking buyer, order, amount, currency, and provider.
+- `public.prepare_payment_transaction_for_intent`: atomically creates/reuses and links the local transaction before provider interaction.
+- `public.link_payment_transaction_to_intent`: remains available as a separately guarded service-only linking operation.
 
 ### Blocking integration gaps
 
-1. The current `payment-intent-create` function does not create an Airwallex PaymentIntent, persist its provider ID, or link a payment transaction.
-2. The webhook ledger requires a matching `payment_transactions` row with `provider='airwallex'` and a non-null `provider_payment_id`. Without a pre-created and linked transaction, a valid Airwallex webhook cannot be applied.
-3. The original commerce ledger defines `orders`, `order_items`, `payment_transactions`, and `refund_records` monetary columns as `numeric(12,2)`. That precision cannot faithfully represent currencies with zero or three minor-unit digits. Currency metadata and quote calculations support variable minor units, so the persisted order/payment ledger precision must be reconciled before multi-currency payments are enabled.
+1. The server-side Airwallex PaymentIntent creation endpoint is implemented in the repository but has not been configured or deployed. Its sandbox behavior has not yet been exercised against an Airwallex account.
+2. The Flutter checkout flow does not yet create the local payment intent, invoke the provider endpoint, or present an approved Airwallex native/hosted checkout experience.
+3. The webhook ledger requires a matching `payment_transactions` row with `provider='airwallex'` and a non-null `provider_payment_id`. The new endpoint persists this reference before returning checkout credentials, but sandbox webhook delivery and reconciliation still need end-to-end validation.
+4. The original `numeric(12,2)` issue has been addressed in the repository by the multi-currency precision change to `numeric(20,4)` with isolated PostgreSQL regression tests. The database migration still needs to be applied and verified in the intended Supabase environment.
 4. Mainland-entity Airwallex online payment acceptance, permitted currencies/payment methods, connected-account model, and marketplace settlement permissions remain subject to written confirmation from Airwallex. Do not infer eligibility from the ability to open an account.
 
 ## Airwallex API integration contract
@@ -41,8 +45,8 @@ Use the official API from a server-side Edge Function only:
 
 1. Resolve currency storage precision across order headers, order lines, payment transactions, refunds, and any other persisted monetary values. Add isolated PostgreSQL regression tests for JPY (0 decimals), USD (2), and KWD (3).
 2. Add a service-only, atomic RPC that prepares/reuses a local payment transaction and links it to the buyer-owned, finalized payment intent before provider interaction. Preserve the existing lock order (payment transaction, then payment intent) wherever both are locked.
-3. Implement an Airwallex server adapter with sandbox/production host allowlisting, scoped-key authentication, token expiry handling, API timeouts, idempotent create calls, strict response validation, and redacted logs.
-4. Persist the provider PaymentIntent ID and transaction linkage before exposing checkout credentials to the client. Add reconciliation handling for provider success followed by local persistence failure.
+3. Implemented in repository: an Airwallex server adapter with sandbox/production host allowlisting, scoped-key authentication, short-lived token reuse, API timeouts, stable request IDs, strict response validation, and redacted logs. It still requires sandbox credentials and account testing.
+4. Implemented in repository: persist the provider PaymentIntent ID and local transaction linkage before exposing checkout credentials. A persistence failure returns a retryable error and reuses the same provider request ID; a dedicated reconciliation process and end-to-end failure testing remain outstanding.
 5. Expand webhook mapping only for documented events and map statuses conservatively. Unknown events may be acknowledged after signature verification but must not mutate payment/order state.
 6. Add automated tests for signature verification, timestamp skew, malformed payloads, duplicate events, event ID/payload conflicts, wrong account, amount/currency mismatch, delayed/out-of-order events, and late success after reservation expiry.
 7. Add the Flutter checkout integration only after the approved Airwallex client SDK/hosted flow and merchant eligibility are confirmed.
