@@ -293,6 +293,21 @@ void main() {
       expect(withoutAvatar.avatarUrl, isNull);
     });
 
+    test('falls back safely when joined author relation is not an object', () {
+      final post = FeedPost.fromMap({
+        'id': 'post-invalid-author-relation',
+        'author_id': 'user-invalid-author-relation',
+        'created_at': '2026-12-16T08:00:00.000Z',
+        'author': [
+          {'display_name': 'Should not be read', 'username': 'invalid'},
+        ],
+      });
+
+      expect(post.authorName, 'LikeDo');
+      expect(post.username, isEmpty);
+      expect(post.avatarUrl, isNull);
+    });
+
     test('uses safe defaults when optional author fields are absent', () {
       final post = FeedPost.fromMap({
         'id': 'post-2',
