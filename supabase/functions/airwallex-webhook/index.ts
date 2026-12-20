@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { verifyWebhookSignature } from "./security.ts";
+import { paymentStatusForEvent } from "./event_status.ts";
 
 const PROVIDER = "airwallex";
 const MAX_BODY_BYTES = 256 * 1024;
@@ -93,13 +94,7 @@ Deno.serve(async (req: Request) => {
 
   // Only terminal or actionable PaymentIntent events are mapped into the existing
   // ledger. Unknown event types are acknowledged after signature verification.
-  const statusByEvent: Record<string, string> = {
-    "payment_intent.requires_customer_action": "requires_action",
-    "payment_intent.pending": "processing",
-    "payment_intent.succeeded": "succeeded",
-    "payment_intent.cancelled": "cancelled",
-  };
-  const resultingStatus = statusByEvent[eventName];
+  const resultingStatus = paymentStatusForEvent(eventName);
   if (!resultingStatus) {
     return json({ received: true, processed: false, reason: "EVENT_NOT_MAPPED" });
   }
