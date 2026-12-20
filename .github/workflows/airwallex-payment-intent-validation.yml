@@ -30,3 +30,5 @@ jobs:
         run: deno test supabase/functions/airwallex-webhook/security_test.ts
       - name: Test Airwallex PaymentIntent event mapping
         run: deno test supabase/functions/airwallex-webhook/event_status_test.ts
+      - name: Test Airwallex PaymentAttempt event mapping
+        run: deno test supabase/functions/airwallex-webhook/attempt_status_test.ts

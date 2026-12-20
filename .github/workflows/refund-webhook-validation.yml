@@ -7,10 +7,12 @@ on:
       - "supabase/migrations/20261218110000_harden_customer_refund_requests.sql"
       - "supabase/migrations/20261214020100_payment_provider_event_ledger.sql"
       - "supabase/migrations/20261218130000_guard_payment_webhook_terminal_states.sql"
+      - "supabase/migrations/20261220140000_add_payment_attempt_ledger.sql"
       - "supabase/tests/refund_request_fixture.sql"
       - "supabase/tests/refund_request_assertions.sql"
       - "supabase/tests/payment_webhook_state_fixture.sql"
       - "supabase/tests/payment_webhook_state_assertions.sql"
+      - "supabase/tests/payment_attempt_ledger_assertions.sql"
       - "supabase/migrations/20261220120000_expand_commerce_money_precision.sql"
       - "supabase/migrations/20261220130000_prepare_payment_transaction_for_intent.sql"
       - "supabase/tests/payment_transaction_preparation_fixture.sql"
@@ -86,13 +88,16 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: Create isolated payment webhook fixture
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/payment_webhook_state_fixture.sql
-      - name: Apply provider event ledger and state hardening
+      - name: Apply provider event ledger, state hardening and attempt ledger
         run: |
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261214020100_payment_provider_event_ledger.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218130000_guard_payment_webhook_terminal_states.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220140000_add_payment_attempt_ledger.sql
       - name: Verify webhook lock order and terminal state transitions
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/payment_webhook_state_assertions.sql
+      - name: Verify separate PaymentAttempt retry lifecycle and event ordering
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/payment_attempt_ledger_assertions.sql
 
   multicurrency-ledger-precision-postgres:
     runs-on: ubuntu-24.04
@@ -163,4 +168,3 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220130000_prepare_payment_transaction_for_intent.sql
       - name: Verify idempotency, exact amount, expiry and service-only ACL
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/payment_transaction_preparation_assertions.sql
-
