@@ -189,7 +189,7 @@ begin
       else null
     end;
 
-    v_failure_message := case v_failure_code
+    v_failure_message := case p_resulting_attempt_status
       when 'authentication_failed' then 'Authentication failed. Try another payment method.'
       when 'authorization_failed' then 'Payment was declined. Try another payment method.'
       when 'capture_failed' then 'Payment could not be completed. Try again.'
