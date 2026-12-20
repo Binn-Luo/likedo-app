@@ -26,7 +26,7 @@ The repository currently contains:
 2. The Flutter checkout flow does not yet create the local payment intent, invoke the provider endpoint, or present an approved Airwallex native/hosted checkout experience.
 3. The webhook ledger requires a matching `payment_transactions` row with `provider='airwallex'` and a non-null `provider_payment_id`. The new endpoint persists this reference before returning checkout credentials, but sandbox webhook delivery and reconciliation still need end-to-end validation.
 4. The original `numeric(12,2)` issue has been addressed in the repository by the multi-currency precision change to `numeric(20,4)` with isolated PostgreSQL regression tests. The database migration still needs to be applied and verified in the intended Supabase environment.
-4. Mainland-entity Airwallex online payment acceptance, permitted currencies/payment methods, connected-account model, and marketplace settlement permissions remain subject to written confirmation from Airwallex. Do not infer eligibility from the ability to open an account.
+5. Mainland-entity Airwallex online payment acceptance, permitted currencies/payment methods, connected-account model, and marketplace settlement permissions remain subject to written confirmation from Airwallex. Do not infer eligibility from the ability to open an account.
 
 ## Airwallex API integration contract
 
