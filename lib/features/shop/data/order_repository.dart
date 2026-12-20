@@ -59,6 +59,59 @@ class OrderRepository {
     return Map<String, dynamic>.from(payload['quote'] as Map);
   }
 
+  /// Creates/reuses a local payment intent, then asks the trusted server
+  /// endpoint to create/retrieve the matching Airwallex PaymentIntent.
+  /// Amount and currency are never accepted from the client.
+  Future<Map<String, dynamic>> createAirwallexPaymentIntent({
+    required String orderId,
+    required String idempotencyKey,
+  }) async {
+    final intentResponse = await _client.functions.invoke(
+      'payment-intent-create',
+      body: {
+        'order_id': orderId,
+        'idempotency_key': idempotencyKey,
+      },
+    );
+    final intentPayload = intentResponse.data;
+    if (intentResponse.status < 200 || intentResponse.status >= 300) {
+      throw StateError(intentPayload is Map
+          ? (intentPayload['error']?.toString() ?? 'PAYMENT_INTENT_CREATE_FAILED')
+          : 'PAYMENT_INTENT_CREATE_FAILED');
+    }
+    if (intentPayload is! Map || intentPayload['payment_intent'] is! Map) {
+      throw StateError('INVALID_PAYMENT_INTENT_RESPONSE');
+    }
+    final localIntent = Map<String, dynamic>.from(
+      intentPayload['payment_intent'] as Map,
+    );
+    final paymentIntentId = localIntent['payment_intent_id']?.toString() ?? '';
+    if (paymentIntentId.isEmpty) {
+      throw StateError('INVALID_PAYMENT_INTENT_RESPONSE');
+    }
+
+    final providerResponse = await _client.functions.invoke(
+      'airwallex-payment-intent-create',
+      body: {'payment_intent_id': paymentIntentId},
+    );
+    final providerPayload = providerResponse.data;
+    if (providerResponse.status < 200 || providerResponse.status >= 300) {
+      throw StateError(providerPayload is Map
+          ? (providerPayload['error']?.toString() ?? 'AIRWALLEX_CHECKOUT_FAILED')
+          : 'AIRWALLEX_CHECKOUT_FAILED');
+    }
+    if (providerPayload is! Map ||
+        providerPayload['payment_ready'] != true ||
+        providerPayload['provider'] != 'airwallex' ||
+        providerPayload['payment_intent_id'] is! String ||
+        providerPayload['client_secret'] is! String ||
+        providerPayload['amount'] is! num ||
+        providerPayload['currency'] is! String) {
+      throw StateError('INVALID_AIRWALLEX_CHECKOUT_RESPONSE');
+    }
+    return Map<String, dynamic>.from(providerPayload);
+  }
+
   Future<Map<String, dynamic>> requestRefund({
     required String orderId,
     required String paymentTransactionId,
