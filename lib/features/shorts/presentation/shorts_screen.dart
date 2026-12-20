@@ -6,6 +6,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../app/tab_refresh_controller.dart';
+import '../../../shared/utils/async_request_guard.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../../home/data/feed_post.dart';
 import '../../home/data/feed_repository.dart';
@@ -183,7 +184,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
   bool _isBookmarked = false;
   bool _interactionBusy = false;
   String? _engagementUserId;
-  int _engagementRequestToken = 0;
+  final _engagementRequestGuard = AsyncRequestGuard();
   bool _userPaused = false;
   bool _detailsOpen = false;
   late int _likeCount;
@@ -218,7 +219,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
     _engagementUserId = userId;
     if (userId == null) {
-      _engagementRequestToken++;
+      _engagementRequestGuard.invalidate();
       setState(() {
         _isLiked = false;
         _isBookmarked = false;
@@ -231,7 +232,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
   Future<void> _loadEngagementState() async {
     final userId = AuthService.instance.currentUser?.id;
-    final requestToken = ++_engagementRequestToken;
+    final requestToken = _engagementRequestGuard.begin();
     if (userId == null) {
       if (mounted) {
         setState(() {
@@ -248,7 +249,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
         _repository.hasBookmarked(widget.post.id),
       ]);
       if (!mounted ||
-          requestToken != _engagementRequestToken ||
+          !_engagementRequestGuard.isCurrent(requestToken) ||
           AuthService.instance.currentUser?.id != userId) {
         return;
       }
