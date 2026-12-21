@@ -57,13 +57,13 @@ Implemented in the repository:
 - Server-side Airwallex PaymentIntent retrieval.
 - Row-locked PostgreSQL apply RPC.
 - Sanitized audit ledger and snapshot-fingerprint idempotency.
-- PostgreSQL and Deno validation, plus Flutter, Android and iOS CI checks.
+- PostgreSQL and Deno validation, plus Flutter, Android and iOS CI checks.\n- A service-only reconciliation queue with ledger-drift discovery, bounded retries, lease recovery, dead-letter handling and manual-review routing.\n- A guarded Edge Function worker that previews first and applies only an eligible forward-safe decision.
 
 Not yet performed:
 - Supabase production migration application.
 - Edge Function deployment or secret configuration.
 - Airwallex sandbox credential setup and end-to-end sandbox verification.
-- Scheduled invocation or automatic retry queue.
+- Sandbox scheduler configuration, Vault secret provisioning and scheduled worker activation.
 - Production activation, live payment, refund, payout, split settlement or merchant onboarding.
 
 Keep checkout feature-gated off until the sandbox runbook has been completed and the merchant/legal/payment configuration has been separately approved.
@@ -111,11 +111,69 @@ The checklist is not complete until each result is recorded. Passing repository 
 
 ## Scheduling and retry ownership
 
-No scheduled invocation, retry queue, cron job or automatic reconciliation worker is currently implemented or deployed. Until that work is separately reviewed:
+The repository now contains a bounded queue and a guarded worker, but neither is deployed or scheduled. The worker is disabled unless the server-side Edge Function secret `AIRWALLEX_RECONCILIATION_WORKER_ENABLED=true` is explicitly set.
 
-- Reconciliation is initiated manually by an authorized server-side operator.
-- Retryable failures are surfaced to the operator; they are not silently retried by a background worker.
-- Do not create a cron job that stores a service-role bearer in source control, mobile configuration, workflow logs or a client-visible environment.
-- Any future worker must use server-side secret storage, bounded retries with backoff, per-transaction concurrency control, idempotency, a dead-letter/manual-review path and sanitized operational telemetry.
-- The worker must call preview first and must not blindly apply stale or conflicting snapshots.
+The worker performs a bounded candidate scan before claiming jobs. It discovers:
+- A missing linked PaymentIntent reference.
+- A mismatch between local PaymentIntent and payment transaction status.
+- A payment that remains in `created`, `requires_action` or `processing` for at least five minutes.
 
+The queue uses one active job per transaction, row-locked `SKIP LOCKED` claims, a 180-second worker lease, a maximum of eight attempts, exponential backoff beginning at 30 seconds and capped at one hour, and a dead-letter state after the retry limit. A worker lease that expires after a crash is made retryable. Unsupported provider states and integrity conflicts go to `needs_review`, not an endless retry loop.
+
+For each claimed transaction, the worker:
+1. Calls the service-only reconciliation endpoint in `preview` mode.
+2. Calls `apply` only when preview explicitly returns an eligible `apply` decision.
+3. Retries stale snapshots and transient API/network failures with bounded backoff.
+4. Routes unknown states, mismatches and terminal conflicts to manual review.
+5. Stores only sanitized reason codes and job lifecycle events.
+
+### Sandbox activation runbook
+
+Do not activate the worker in production as part of this repository change. In an isolated sandbox project, an authorized operator must:
+
+1. Apply the reviewed reconciliation and queue migrations.
+2. Deploy both `airwallex-reconciliation` and `airwallex-reconciliation-worker` Edge Functions.
+3. Configure sandbox-only Airwallex credentials and the Supabase service-role bearer in server-side Edge Function secrets. Keep `AIRWALLEX_ENVIRONMENT=sandbox`.
+4. Keep `AIRWALLEX_RECONCILIATION_WORKER_ENABLED=false` until manual preview/apply tests pass.
+5. Store two additional secrets in Supabase Vault using the Dashboard's Vault interface: `likedo_supabase_url` and `likedo_reconciliation_worker_bearer`. The latter must match the service-role bearer configured for the Edge Functions. Do not paste secrets into source control, mobile settings, SQL migration files or workflow logs.
+6. Confirm that the `pg_cron`, `pg_net` and `vault` extensions are available in the sandbox database. If any are unavailable, do not schedule the worker.
+7. After manual sandbox tests pass, set `AIRWALLEX_RECONCILIATION_WORKER_ENABLED=true` in the sandbox Edge Function secrets.
+8. Schedule the worker using the following SQL only in the isolated sandbox database, after confirming the Vault secret names and extension availability:
+
+```sql
+select cron.schedule(
+  'likedo-airwallex-reconciliation-worker',
+  '* * * * *',
+  $job$
+  select net.http_post(
+    url := (
+      select decrypted_secret
+      from vault.decrypted_secrets
+      where name = 'likedo_supabase_url'
+      limit 1
+    ) || '/functions/v1/airwallex-reconciliation-worker',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (
+        select decrypted_secret
+        from vault.decrypted_secrets
+        where name = 'likedo_reconciliation_worker_bearer'
+        limit 1
+      )
+    ),
+    body := '{"limit":10}'::jsonb
+  );
+  $job$
+);
+```
+
+9. Verify the scheduled run, queue outcomes, audit ledger and sanitized worker response. Confirm that no credentials or provider payloads appear in logs.
+10. Exercise retry, lease expiry, dead-letter and manual-review cases before considering the worker operational.
+
+The SQL above is a runbook example only. It is not executed by the migration or GitHub Actions. No cron job, Vault secret, Edge Function deployment or Supabase database change is created by this pull request.
+
+Until sandbox verification and a separate activation approval:
+- Reconciliation remains manually initiated.
+- The worker remains disabled.
+- Checkout remains feature-gated off.
+- No live payment, refund, payout, split settlement or merchant onboarding is permitted.
