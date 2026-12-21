@@ -98,10 +98,10 @@ begin
     raise exception 'PAYMENT_INTENT_NOT_FOUND' using errcode = 'P0002';
   end if;
 
-  if v_payment.provider <> 'airwallex'
-     or v_intent.provider <> 'airwallex'
-     or v_intent.provider_intent_id <> btrim(p_provider_payment_id)
-     or v_payment.provider_payment_id <> btrim(p_provider_payment_id)
+  if v_payment.provider is distinct from 'airwallex'
+     or v_intent.provider is distinct from 'airwallex'
+     or v_intent.provider_intent_id is distinct from btrim(p_provider_payment_id)
+     or v_payment.provider_payment_id is distinct from btrim(p_provider_payment_id)
      or v_intent.order_id <> v_payment.order_id
      or v_intent.customer_id <> v_payment.customer_id
      or v_order.customer_id <> v_payment.customer_id
