@@ -167,7 +167,8 @@ Deno.serve(async (req: Request) => {
       intent.order_id !== transaction.order_id ||
       intent.customer_id !== transaction.customer_id ||
       Number(intent.amount) !== Number(transaction.amount) ||
-      intent.currency !== transaction.currency) {
+      intent.currency !== transaction.currency ||
+      intent.status !== transaction.payment_status) {
     return json({ error: "PAYMENT_INTENT_TRANSACTION_LINK_MISMATCH" }, 409);
   }
 
