@@ -88,7 +88,7 @@ returns integer
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_inserted integer := 0;
 begin
@@ -135,7 +135,7 @@ begin
   get diagnostics v_inserted = row_count;
   return v_inserted;
 end;
-$;
+$$;
 
 create or replace function public.claim_airwallex_reconciliation_jobs(
   p_worker_id text,
