@@ -23,10 +23,7 @@ class OrderRepository {
   }) async {
     final response = await _client.functions.invoke(
       'checkout-create-order',
-      body: {
-        'address_id': addressId,
-        'idempotency_key': idempotencyKey,
-      },
+      body: {'address_id': addressId, 'idempotency_key': idempotencyKey},
     );
     final payload = response.data;
     if (response.status < 200 || response.status >= 300) {
@@ -41,18 +38,14 @@ class OrderRepository {
         .toList(growable: false);
   }
 
-  Future<Map<String, dynamic>> finalizeOrderPricing({
-    required String orderId,
-  }) async {
+  Future<Map<String, dynamic>> finalizeOrderPricing({required String orderId}) async {
     final response = await _client.functions.invoke(
       'order-finalize-pricing',
       body: {'order_id': orderId},
     );
     final payload = response.data;
     if (response.status < 200 || response.status >= 300) {
-      throw StateError(payload is Map
-          ? (payload['error']?.toString() ?? 'ORDER_PRICING_FAILED')
-          : 'ORDER_PRICING_FAILED');
+      throw StateError(payload is Map ? (payload['error']?.toString() ?? 'ORDER_PRICING_FAILED') : 'ORDER_PRICING_FAILED');
     }
     if (payload is! Map || payload['quote'] is! Map) {
       throw StateError('INVALID_ORDER_PRICING_RESPONSE');
@@ -60,36 +53,29 @@ class OrderRepository {
     return Map<String, dynamic>.from(payload['quote'] as Map);
   }
 
-  /// Creates/reuses a local payment intent, then asks the trusted server
-  /// endpoint to create/retrieve the matching Airwallex PaymentIntent.
-  /// Amount and currency are never accepted from the client.
+  /// A local intent is not necessarily payable. Only an explicit ready response
+  /// may proceed to the Airwallex provider endpoint.
   Future<Map<String, dynamic>> createAirwallexPaymentIntent({
     required String orderId,
     required String idempotencyKey,
   }) async {
     final intentResponse = await _client.functions.invoke(
       'payment-intent-create',
-      body: {
-        'order_id': orderId,
-        'idempotency_key': idempotencyKey,
-      },
+      body: {'order_id': orderId, 'idempotency_key': idempotencyKey},
     );
     final intentPayload = intentResponse.data;
     if (intentResponse.status < 200 || intentResponse.status >= 300) {
-      throw StateError(intentPayload is Map
-          ? (intentPayload['error']?.toString() ?? 'PAYMENT_INTENT_CREATE_FAILED')
-          : 'PAYMENT_INTENT_CREATE_FAILED');
+      throw StateError(intentPayload is Map ? (intentPayload['error']?.toString() ?? 'PAYMENT_INTENT_CREATE_FAILED') : 'PAYMENT_INTENT_CREATE_FAILED');
     }
-    if (intentPayload is! Map || intentPayload['payment_intent'] is! Map) {
+    if (intentPayload is! Map) {
       throw StateError('INVALID_PAYMENT_INTENT_RESPONSE');
     }
-    final localIntent = Map<String, dynamic>.from(
-      intentPayload['payment_intent'] as Map,
+    // In particular, HTTP 202 with payment_ready:false stops here. Do not
+    // contact the provider and do not construct a native payment session.
+    final localIntent = requireLocalPaymentIntentReady(
+      Map<String, dynamic>.from(intentPayload),
     );
-    final paymentIntentId = localIntent['payment_intent_id']?.toString() ?? '';
-    if (paymentIntentId.isEmpty) {
-      throw StateError('INVALID_PAYMENT_INTENT_RESPONSE');
-    }
+    final paymentIntentId = localIntent['payment_intent_id'] as String;
 
     final providerResponse = await _client.functions.invoke(
       'airwallex-payment-intent-create',
@@ -97,9 +83,7 @@ class OrderRepository {
     );
     final providerPayload = providerResponse.data;
     if (providerResponse.status < 200 || providerResponse.status >= 300) {
-      throw StateError(providerPayload is Map
-          ? (providerPayload['error']?.toString() ?? 'AIRWALLEX_CHECKOUT_FAILED')
-          : 'AIRWALLEX_CHECKOUT_FAILED');
+      throw StateError(providerPayload is Map ? (providerPayload['error']?.toString() ?? 'AIRWALLEX_CHECKOUT_FAILED') : 'AIRWALLEX_CHECKOUT_FAILED');
     }
     if (providerPayload is! Map) {
       throw StateError('INVALID_AIRWALLEX_CHECKOUT_RESPONSE');
@@ -128,9 +112,7 @@ class OrderRepository {
     );
     final payload = response.data;
     if (response.status < 200 || response.status >= 300) {
-      throw StateError(payload is Map
-          ? (payload['error']?.toString() ?? 'REFUND_REQUEST_FAILED')
-          : 'REFUND_REQUEST_FAILED');
+      throw StateError(payload is Map ? (payload['error']?.toString() ?? 'REFUND_REQUEST_FAILED') : 'REFUND_REQUEST_FAILED');
     }
     if (payload is! Map || payload['refund'] is! Map) {
       throw StateError('INVALID_REFUND_RESPONSE');
