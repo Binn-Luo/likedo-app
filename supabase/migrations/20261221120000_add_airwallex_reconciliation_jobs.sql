@@ -81,6 +81,56 @@ begin
 end;
 $$;
 
+create or replace function public.enqueue_airwallex_reconciliation_candidates(
+  p_limit integer default 100
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_inserted integer := 0;
+begin
+  if p_limit not between 1 and 500 then
+    raise exception 'INVALID_RECONCILIATION_SCAN_LIMIT' using errcode = '22023';
+  end if;
+
+  with candidates as (
+    select
+      t.id as payment_transaction_id,
+      case
+        when pi.id is null then 'PAYMENT_INTENT_REFERENCE_MISSING'
+        when pi.status is distinct from t.payment_status then 'PAYMENT_STATE_DRIFT'
+        else 'PENDING_PAYMENT_RECHECK'
+      end as source_reason
+    from public.payment_transactions t
+    left join public.payment_intents pi on pi.payment_transaction_id = t.id
+    where t.provider = 'airwallex'
+      and (
+        pi.id is null
+        or pi.status is distinct from t.payment_status
+        or (
+          t.payment_status in ('created','requires_action','processing')
+          and t.updated_at <= now() - interval '5 minutes'
+        )
+      )
+    order by t.updated_at asc
+    limit p_limit
+  )
+  insert into public.payment_reconciliation_jobs(
+    provider,payment_transaction_id,source_reason
+  )
+  select 'airwallex',payment_transaction_id,source_reason from candidates
+  on conflict (payment_transaction_id)
+    where status in ('queued','processing','retryable')
+  do nothing;
+
+  get diagnostics v_inserted = row_count;
+  return v_inserted;
+end;
+$;
+
 create or replace function public.claim_airwallex_reconciliation_jobs(
   p_worker_id text,
   p_limit integer default 10,
@@ -204,11 +254,14 @@ $$;
 
 revoke all on function public.enqueue_airwallex_reconciliation_job(uuid,text)
   from public, anon, authenticated;
+revoke all on function public.enqueue_airwallex_reconciliation_candidates(integer)
+  from public, anon, authenticated;
 revoke all on function public.claim_airwallex_reconciliation_jobs(text,integer,integer)
   from public, anon, authenticated;
 revoke all on function public.finish_airwallex_reconciliation_job(uuid,text,text,text)
   from public, anon, authenticated;
 grant execute on function public.enqueue_airwallex_reconciliation_job(uuid,text) to service_role;
+grant execute on function public.enqueue_airwallex_reconciliation_candidates(integer) to service_role;
 grant execute on function public.claim_airwallex_reconciliation_jobs(text,integer,integer) to service_role;
 grant execute on function public.finish_airwallex_reconciliation_job(uuid,text,text,text) to service_role;
 
