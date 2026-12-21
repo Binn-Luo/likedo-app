@@ -42,3 +42,7 @@ jobs:
         run: deno test supabase/functions/airwallex-reconciliation/reconciliation_policy_test.ts
       - name: Test reconciliation snapshot freshness
         run: deno test supabase/functions/airwallex-reconciliation/reconciliation_snapshot_test.ts
+      - name: Type-check reconciliation snapshot fingerprint
+        run: deno check supabase/functions/airwallex-reconciliation/snapshot_fingerprint.ts
+      - name: Test reconciliation snapshot fingerprint
+        run: deno test supabase/functions/airwallex-reconciliation/snapshot_fingerprint_test.ts
