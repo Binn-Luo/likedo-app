@@ -1,6 +1,16 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/app_config.dart';
 
+/// Tracks the newest catalog request so slower responses cannot overwrite
+/// products from a category the user selected more recently.
+class ShopCatalogRequestGuard {
+  int _version = 0;
+
+  int start() => ++_version;
+
+  bool isCurrent(int version) => version == _version;
+}
+
 class ShopProductVariant {
   const ShopProductVariant({
     required this.id,
