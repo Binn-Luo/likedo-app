@@ -1,3 +1,9 @@
+create table public.payment_intents (
+  id uuid primary key default gen_random_uuid(),
+  payment_transaction_id uuid not null unique references public.payment_transactions(id),
+  status text not null
+);
+
 do $$
 declare
   v_customer uuid := '71000000-0000-0000-0000-000000000001';
@@ -19,7 +25,13 @@ begin
   ) values(v_order,v_customer,'airwallex','pi-queue-test',19.95,'USD','processing')
   returning id into v_payment;
 
-  v_job := public.enqueue_airwallex_reconciliation_job(v_payment,'WEBHOOK_STATE_DRIFT');
+  insert into public.payment_intents(payment_transaction_id,status)
+  values(v_payment,'created');
+  if public.enqueue_airwallex_reconciliation_candidates(100) <> 1 then
+    raise exception 'PAYMENT_STATUS_DRIFT_WAS_NOT_DISCOVERED';
+  end if;
+  select id into v_job from public.payment_reconciliation_jobs
+  where payment_transaction_id=v_payment;
   v_job2 := public.enqueue_airwallex_reconciliation_job(v_payment,'MANUAL_RECOVERY');
   if v_job <> v_job2 then
     raise exception 'OPEN_RECONCILIATION_JOB_WAS_NOT_DEDUPLICATED';
