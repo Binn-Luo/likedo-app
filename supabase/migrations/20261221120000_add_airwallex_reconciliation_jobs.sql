@@ -92,7 +92,7 @@ as $
 declare
   v_inserted integer := 0;
 begin
-  if p_limit not between 1 and 500 then
+  if p_limit is null or p_limit not between 1 and 500 then
     raise exception 'INVALID_RECONCILIATION_SCAN_LIMIT' using errcode = '22023';
   end if;
 
@@ -148,14 +148,19 @@ begin
     raise exception 'INVALID_RECONCILIATION_WORKER_CLAIM' using errcode = '22023';
   end if;
 
-  update public.payment_reconciliation_jobs j
-  set status = case when j.attempt_count >= j.max_attempts then 'dead_letter' else 'retryable' end,
-      locked_by = null,
-      locked_until = null,
-      next_attempt_at = now() + interval '30 seconds',
-      last_error_code = 'WORKER_LEASE_EXPIRED',
-      updated_at = now()
-  where j.status = 'processing' and j.locked_until <= now();
+  with expired as (
+    update public.payment_reconciliation_jobs j
+    set status = case when j.attempt_count >= j.max_attempts then 'dead_letter' else 'retryable' end,
+        locked_by = null,
+        locked_until = null,
+        next_attempt_at = now() + interval '30 seconds',
+        last_error_code = 'WORKER_LEASE_EXPIRED',
+        updated_at = now()
+    where j.status = 'processing' and j.locked_until <= now()
+    returning j.id,j.attempt_count,j.status
+  )
+  insert into public.payment_reconciliation_job_events(job_id,attempt_number,outcome,error_code)
+  select id,attempt_count,status,'WORKER_LEASE_EXPIRED' from expired;
 
   return query
   with candidates as (
