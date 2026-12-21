@@ -19,6 +19,9 @@ on:
       - "supabase/tests/payment_transaction_preparation_assertions.sql"
       - "supabase/tests/multicurrency_ledger_precision_fixture.sql"
       - "supabase/tests/multicurrency_ledger_precision_assertions.sql"
+      - "supabase/migrations/20261221110000_add_airwallex_reconciliation_apply_rpc.sql"
+      - "supabase/tests/airwallex_reconciliation_apply_fixture.sql"
+      - "supabase/tests/airwallex_reconciliation_apply_assertions.sql"
       - ".github/workflows/refund-webhook-validation.yml"
   workflow_dispatch:
 
@@ -168,3 +171,38 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261220130000_prepare_payment_transaction_for_intent.sql
       - name: Verify idempotency, exact amount, expiry and service-only ACL
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/payment_transaction_preparation_assertions.sql
+
+  airwallex-reconciliation-apply-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: likedo_reconciliation_apply_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d likedo_reconciliation_apply_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: likedo_reconciliation_apply_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Create isolated reconciliation fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/airwallex_reconciliation_apply_fixture.sql
+      - name: Apply audited reconciliation RPC
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261221110000_add_airwallex_reconciliation_apply_rpc.sql
+      - name: Verify row locks, state safety, idempotency, audit and ACL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/airwallex_reconciliation_apply_assertions.sql

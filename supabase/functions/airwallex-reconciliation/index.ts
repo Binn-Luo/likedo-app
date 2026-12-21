@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { decidePaymentIntentReconciliation, type LocalPaymentStatus } from "./reconciliation_policy.ts";
 import { isProviderSnapshotFresh } from "./reconciliation_snapshot.ts";
+import { sha256Fingerprint } from "./snapshot_fingerprint.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -128,7 +129,8 @@ Deno.serve(async (req: Request) => {
   const transactionId = typeof body.payment_transaction_id === "string"
     ? body.payment_transaction_id
     : "";
-  if (!uuidPattern.test(transactionId)) {
+  const mode = body.mode === undefined ? "preview" : body.mode;
+  if (!uuidPattern.test(transactionId) || (mode !== "preview" && mode !== "apply")) {
     return json({ error: "INVALID_RECONCILIATION_REQUEST" }, 400);
   }
 
@@ -233,17 +235,64 @@ Deno.serve(async (req: Request) => {
       }),
     });
 
+    if (mode === "preview") {
+      return json({
+        read_only: true,
+        applied: false,
+        payment_transaction_id: transaction.id,
+        payment_intent_id: intent.id,
+        provider: "airwallex",
+        provider_status: providerStatus,
+        provider_updated_at: providerUpdatedAt,
+        local_status: transaction.payment_status,
+        decision,
+        next_step: "Submit mode=apply through this service-only endpoint to request the audited database operation.",
+      });
+    }
+
+    if (!providerUpdatedAt || !Number.isFinite(providerAmount) || !providerCurrency) {
+      return json({ error: "PROVIDER_SNAPSHOT_INCOMPLETE", review_required: true }, 409);
+    }
+    const snapshotFingerprint = await sha256Fingerprint({
+      paymentIntentId: intent.id,
+      amount: providerAmount,
+      currency: providerCurrency,
+      status: providerStatus,
+      updatedAt: providerUpdatedAt,
+    });
+    const { data: applied, error: applyError } = await admin.rpc(
+      "apply_airwallex_payment_reconciliation",
+      {
+        p_payment_transaction_id: transaction.id,
+        p_provider_payment_id: transaction.provider_payment_id,
+        p_expected_local_status: transaction.payment_status,
+        p_provider_status: providerStatus,
+        p_provider_amount: providerAmount,
+        p_provider_currency: providerCurrency,
+        p_provider_updated_at: providerUpdatedAt,
+        p_snapshot_fingerprint: snapshotFingerprint,
+      },
+    );
+    if (applyError || !applied || typeof applied !== "object") {
+      console.error("Airwallex reconciliation apply failed:", applyError?.message ?? "EMPTY_RPC_RESULT");
+      return json({ error: "RECONCILIATION_APPLY_FAILED", retryable: true }, 503);
+    }
     return json({
-      read_only: true,
-      applied: false,
+      read_only: false,
+      applied: applied.applied === true,
       payment_transaction_id: transaction.id,
       payment_intent_id: intent.id,
       provider: "airwallex",
       provider_status: providerStatus,
       provider_updated_at: providerUpdatedAt,
-      local_status: transaction.payment_status,
-      decision,
-      next_step: "A separate audited database operation is required to apply any approved state change.",
+      local_status: applied.payment_status,
+      order_status: applied.order_status,
+      decision: {
+        action: applied.decision,
+        reason: applied.reason,
+      },
+      duplicate: applied.duplicate === true,
+      audit_id: applied.audit_id,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN_ERROR";
