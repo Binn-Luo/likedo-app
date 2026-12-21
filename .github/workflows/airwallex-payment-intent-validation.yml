@@ -7,9 +7,13 @@ on:
       - "supabase/functions/airwallex-payment-intent-create/**"
       - "supabase/functions/airwallex-webhook/**"
       - "supabase/functions/airwallex-reconciliation/**"
+      - "supabase/functions/airwallex-reconciliation-worker/**"
       - "docs/airwallex-payment-intent-create.md"
       - "docs/airwallex-reconciliation.md"
       - "docs/airwallex-mainland-readiness.md"
+      - "supabase/migrations/20261221120000_add_airwallex_reconciliation_jobs.sql"
+      - "supabase/tests/airwallex_reconciliation_jobs_assertions.sql"
+      - "supabase/tests/payment_webhook_state_fixture.sql"
       - ".github/workflows/airwallex-payment-intent-validation.yml"
   workflow_dispatch:
 
@@ -36,6 +40,8 @@ jobs:
         run: deno test supabase/functions/airwallex-webhook/attempt_status_test.ts
       - name: Type-check reconciliation endpoint
         run: deno check supabase/functions/airwallex-reconciliation/index.ts
+      - name: Type-check guarded reconciliation queue worker
+        run: deno check supabase/functions/airwallex-reconciliation-worker/index.ts
       - name: Type-check reconciliation policy
         run: deno check supabase/functions/airwallex-reconciliation/reconciliation_policy.ts
       - name: Test reconciliation policy
@@ -46,3 +52,38 @@ jobs:
         run: deno check supabase/functions/airwallex-reconciliation/snapshot_fingerprint.ts
       - name: Test reconciliation snapshot fingerprint
         run: deno test supabase/functions/airwallex-reconciliation/snapshot_fingerprint_test.ts
+
+  airwallex-reconciliation-queue-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: likedo_reconciliation_queue_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d likedo_reconciliation_queue_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: likedo_reconciliation_queue_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Create isolated payment ledger fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/payment_webhook_state_fixture.sql
+      - name: Apply reconciliation queue migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261221120000_add_airwallex_reconciliation_jobs.sql
+      - name: Verify deduplication, retry backoff, leases, review routing and ACL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/airwallex_reconciliation_jobs_assertions.sql
