@@ -42,6 +42,8 @@ jobs:
         run: deno check supabase/functions/airwallex-reconciliation/index.ts
       - name: Type-check guarded reconciliation queue worker
         run: deno check supabase/functions/airwallex-reconciliation-worker/index.ts
+      - name: Test guarded reconciliation queue worker policy
+        run: deno test supabase/functions/airwallex-reconciliation-worker/worker_policy_test.ts
       - name: Type-check reconciliation policy
         run: deno check supabase/functions/airwallex-reconciliation/reconciliation_policy.ts
       - name: Test reconciliation policy
