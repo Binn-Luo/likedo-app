@@ -166,7 +166,7 @@ begin
     returning j.id,j.attempt_count,j.status
   )
   insert into public.payment_reconciliation_job_events(job_id,attempt_number,outcome,error_code)
-  select id,attempt_count,status,'WORKER_LEASE_EXPIRED' from expired;
+  select expired.id,expired.attempt_count,expired.status,'WORKER_LEASE_EXPIRED' from expired;
 
   return query
   with candidates as (
