@@ -106,6 +106,15 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(supabaseUrl, adminKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+  const { error: scanError } = await admin.rpc(
+    "enqueue_airwallex_reconciliation_candidates",
+    { p_limit: 100 },
+  );
+  if (scanError) {
+    console.error("Reconciliation candidate scan failed:", scanError.message);
+    return json({ error: "RECONCILIATION_CANDIDATE_SCAN_FAILED" }, 503);
+  }
+
   const workerId = crypto.randomUUID();
   const { data: jobs, error: claimError } = await admin.rpc(
     "claim_airwallex_reconciliation_jobs",
