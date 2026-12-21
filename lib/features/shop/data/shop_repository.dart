@@ -53,9 +53,10 @@ class ShopProduct {
   final List<ShopProductVariant> variants;
   final String status;
 
-  bool get hasPurchasableStock => variants.isEmpty
-      ? stockQuantity > 0
-      : variants.any((variant) => variant.isActive && variant.stockQuantity > 0);
+  bool get hasPurchasableStock => status == 'active' &&
+      (variants.isEmpty
+          ? stockQuantity > 0
+          : variants.any((variant) => variant.isActive && variant.stockQuantity > 0));
 
   factory ShopProduct.fromMap(Map<String, dynamic> row) {
     final category = row['category'] as Map<String, dynamic>?;
