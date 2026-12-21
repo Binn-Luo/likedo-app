@@ -10,7 +10,7 @@ The provider retrieval endpoint is `GET /api/v1/pa/payment_intents/{id}`. Airwal
 
 ```http
 POST /functions/v1/airwallex-reconciliation
-Authorization: Bearer <Supabase service-role key>
+Authorization: Bearer <Supabase legacy service-role JWT>
 Content-Type: application/json
 
 {
