@@ -43,6 +43,9 @@ function classifyPreview(payload: JsonObject, httpOk: boolean): { outcome: Outco
   const decision = payload.decision as JsonObject | undefined;
   const action = decision?.action;
   const reason = decision?.reason;
+  if (action === "noop" && payload.local_status !== payload.payment_intent_local_status) {
+    return { outcome: "needs_review", errorCode: "LOCAL_PAYMENT_INTENT_STATUS_DRIFT" };
+  }
   if (action === "apply") return { outcome: "completed", errorCode: null };
   if (action === "review") return { outcome: "needs_review", errorCode: "PROVIDER_STATE_REQUIRES_REVIEW" };
   if (action === "noop" && reason === "STALE_PROVIDER_SNAPSHOT") {
@@ -76,6 +79,9 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
   if (Deno.env.get("AIRWALLEX_RECONCILIATION_WORKER_ENABLED") !== "true") {
     return json({ error: "RECONCILIATION_WORKER_DISABLED" }, 503);
+  }
+  if ((Deno.env.get("AIRWALLEX_ENVIRONMENT") ?? "sandbox").trim().toLowerCase() !== "sandbox") {
+    return json({ error: "RECONCILIATION_WORKER_SANDBOX_ONLY" }, 503);
   }
 
   const serviceBearer = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
