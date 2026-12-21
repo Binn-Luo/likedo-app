@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/app_config.dart';
+import 'payment_readiness.dart';
 
 class OrderRepository {
   SupabaseClient get _client => Supabase.instance.client;
@@ -100,16 +101,12 @@ class OrderRepository {
           ? (providerPayload['error']?.toString() ?? 'AIRWALLEX_CHECKOUT_FAILED')
           : 'AIRWALLEX_CHECKOUT_FAILED');
     }
-    if (providerPayload is! Map ||
-        providerPayload['payment_ready'] != true ||
-        providerPayload['provider'] != 'airwallex' ||
-        providerPayload['payment_intent_id'] is! String ||
-        providerPayload['client_secret'] is! String ||
-        providerPayload['amount'] is! num ||
-        providerPayload['currency'] is! String) {
+    if (providerPayload is! Map) {
       throw StateError('INVALID_AIRWALLEX_CHECKOUT_RESPONSE');
     }
-    return Map<String, dynamic>.from(providerPayload);
+    return requireAirwallexPaymentReady(
+      Map<String, dynamic>.from(providerPayload),
+    );
   }
 
   Future<Map<String, dynamic>> requestRefund({
