@@ -7,6 +7,11 @@ on:
       - "supabase/migrations/20261214020300_order_pricing_engine.sql"
       - "supabase/tests/order_pricing_fixture.sql"
       - "supabase/tests/order_pricing_assertions.sql"
+      - "supabase/migrations/20261214010100_checkout_order_reservations.sql"
+      - "supabase/tests/checkout_sku_transactional_fixture.sql"
+      - "supabase/tests/checkout_sku_transactional_assertions.sql"
+      - "supabase/tests/checkout_sku_concurrency_setup.sql"
+      - "supabase/tests/checkout_sku_concurrent_idempotency.sh"
       - ".github/workflows/order-pricing-validation.yml"
   workflow_dispatch:
 
@@ -45,3 +50,42 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261214020300_order_pricing_engine.sql
       - name: Verify pricing totals, tax snapshots, fail-closed rules, quote reuse and ACL
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/order_pricing_assertions.sql
+
+  checkout-sku-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: likedo_checkout_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d likedo_checkout_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: likedo_checkout_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Create isolated checkout fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/checkout_sku_transactional_fixture.sql
+      - name: Apply checkout reservation migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261214010100_checkout_order_reservations.sql
+      - name: Verify SKU enforcement, pricing, stock, rollback, idempotency, expiry and ACL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/checkout_sku_transactional_assertions.sql
+      - name: Prepare concurrent checkout fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/checkout_sku_concurrency_setup.sql
+      - name: Verify concurrent retries reserve stock once
+        run: bash supabase/tests/checkout_sku_concurrent_idempotency.sh
