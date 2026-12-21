@@ -502,7 +502,7 @@ do $cron_schedule$
 begin
   begin
     create extension if not exists pg_cron with schema pg_catalog;
-  exception when undefined_file then
+  exception when undefined_file or feature_not_supported then
     raise notice 'pg_cron is not installed; automatic reservation scheduling was skipped';
   end;
 
