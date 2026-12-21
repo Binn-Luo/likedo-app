@@ -154,7 +154,7 @@ declare
   v_status text;
   v_next_attempt timestamptz;
 begin
-  if p_job_id is null or p_worker_id is null
+  if p_job_id is null or p_worker_id is null or p_outcome is null
      or p_outcome not in ('completed','retryable','needs_review')
      or (p_error_code is not null and p_error_code !~ '^[A-Z0-9_]{1,100}$') then
     raise exception 'INVALID_RECONCILIATION_JOB_FINISH' using errcode = '22023';
