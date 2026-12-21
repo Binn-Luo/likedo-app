@@ -20,19 +20,21 @@ class _ShopScreenState extends State<ShopScreen> {
   String? _selectedCategory;
   bool _loading = true;
   String? _error;
+  final _requestGuard = ShopCatalogRequestGuard();
 
   @override
   void initState() { super.initState(); _load(); }
 
   Future<void> _load({String? categoryId}) async {
+    final requestVersion = _requestGuard.start();
     setState(() { _loading = true; _error = null; _selectedCategory = categoryId; });
     try {
       final categories = await _repository.fetchCategories();
       final products = await _repository.fetchProducts(categoryId: categoryId);
-      if (!mounted) return;
+      if (!mounted || !_requestGuard.isCurrent(requestVersion)) return;
       setState(() { _categories = categories; _products = products; _loading = false; });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || !_requestGuard.isCurrent(requestVersion)) return;
       setState(() { _error = error.toString(); _loading = false; });
     }
   }
