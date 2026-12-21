@@ -5,6 +5,11 @@ create role authenticated nologin;
 create role service_role nologin;
 
 create schema auth;
+create or replace function auth.uid()
+returns uuid
+language sql
+stable
+as $auth_uid$ select null::uuid $auth_uid$;
 create table auth.users(id uuid primary key);
 insert into auth.users(id) values
  ('10000000-0000-0000-0000-000000000001'),

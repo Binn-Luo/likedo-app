@@ -12,8 +12,9 @@ begin
     select 1 from pg_proc
     where oid = 'public.checkout_create_orders(uuid,uuid,text)'::regprocedure
       and prosecdef
-      and coalesce(array_to_string(proconfig, ','), '') like '%search_path=%'
-      and coalesce(array_to_string(proconfig, ','), '') not like '%public%'
+      and coalesce(array_to_string(proconfig, ','), '') = 'search_path=""'
+      and not has_schema_privilege('anon', 'public', 'CREATE')
+      and not has_schema_privilege('authenticated', 'public', 'CREATE')
   ) then
     raise exception 'CHECKOUT_SEARCH_PATH_NOT_EMPTY';
   end if;
@@ -119,3 +120,44 @@ end;
 $$;
 
 select 'checkout_sku_transactional_assertions_passed' as result;
+
+
+-- Expired unpaid reservations release SKU inventory exactly once.
+do $$
+declare
+  v_order_id uuid;
+  v_released integer;
+begin
+  update public.orders
+  set reservation_expires_at = now() - interval '1 minute'
+  where id = (
+    select id from public.orders
+    where idempotency_key like '%bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb:%'
+    limit 1
+  )
+  returning id into v_order_id;
+  if v_order_id is null then raise exception 'EXPIRY_FIXTURE_ORDER_MISSING'; end if;
+
+  v_released := public.release_expired_checkout_reservations();
+  if v_released <> 1
+     or (select stock_quantity from public.product_variants where id='31000000-0000-0000-0000-000000000003') <> 10
+     or (select order_status from public.orders where id=v_order_id) <> 'cancelled'
+     or (select cancellation_reason from public.orders where id=v_order_id) <> 'payment_timeout'
+     or (select reservation_released_at from public.orders where id=v_order_id) is null then
+    raise exception 'EXPIRED_RESERVATION_RELEASE_FAILED released=% stock=% status=% reason=% released_at=% expires_at=%',
+      v_released,
+      (select stock_quantity from public.product_variants where id='31000000-0000-0000-0000-000000000003'),
+      (select order_status from public.orders where id=v_order_id),
+      (select cancellation_reason from public.orders where id=v_order_id),
+      (select reservation_released_at from public.orders where id=v_order_id),
+      (select reservation_expires_at from public.orders where id=v_order_id);
+  end if;
+
+  if public.release_expired_checkout_reservations() <> 0
+     or (select stock_quantity from public.product_variants where id='31000000-0000-0000-0000-000000000003') <> 10 then
+    raise exception 'EXPIRED_RESERVATION_RELEASED_MORE_THAN_ONCE';
+  end if;
+end;
+$$;
+
+select 'checkout_reservation_expiry_assertions_passed' as result;

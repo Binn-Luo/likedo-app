@@ -1,4 +1,7 @@
 -- Checkout orders, inventory reservations, shipment tracking and cart SKU policy repair.
+
+-- Keep SECURITY DEFINER lookup paths safe from untrusted object shadowing.
+revoke create on schema public from public, anon, authenticated;
 alter table public.orders
   add column if not exists shipping_address_snapshot jsonb,
   add column if not exists reservation_expires_at timestamptz,
@@ -133,7 +136,7 @@ create or replace function public.release_expired_checkout_reservations()
 returns integer
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_order record;
@@ -189,7 +192,7 @@ create or replace function public.checkout_create_orders(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_address jsonb;
@@ -274,6 +277,21 @@ begin
       and p.status <> 'active'
   ) then
     raise exception 'PRODUCT_UNAVAILABLE' using errcode = 'P0002';
+  end if;
+
+  -- Products with SKU rows must be purchased through an explicit SKU.
+  -- Never silently downgrade a malformed cart row to the parent product.
+  if exists (
+    select 1
+    from public.cart_items c
+    where c.user_id = p_customer_id
+      and c.variant_id is null
+      and exists (
+        select 1 from public.product_variants pv
+        where pv.product_id = c.product_id
+      )
+  ) then
+    raise exception 'VARIANT_REQUIRED' using errcode = '22023';
   end if;
 
   for v_currency in
@@ -404,7 +422,7 @@ create or replace function public.customer_cancel_checkout_order(
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_order public.orders%rowtype;
@@ -478,17 +496,26 @@ grant update on public.orders to service_role;
 grant insert, update on public.order_shipments to service_role;
 
 -- Expire abandoned unpaid inventory reservations automatically.
-create extension if not exists pg_cron with schema pg_catalog;
-do $$
+-- Supabase production provides pg_cron. Keep plain PostgreSQL CI/local migration
+-- validation usable when the optional extension package is not installed.
+do $cron_schedule$
 begin
-  if not exists (
-    select 1 from cron.job
-    where jobname = 'likedo-release-expired-checkouts'
-  ) then
-    perform cron.schedule(
-      'likedo-release-expired-checkouts',
-      '* * * * *',
-      'select public.release_expired_checkout_reservations();'
-    );
+  begin
+    create extension if not exists pg_cron with schema pg_catalog;
+  exception when undefined_file or feature_not_supported then
+    raise notice 'pg_cron is not installed; automatic reservation scheduling was skipped';
+  end;
+
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    if not exists (
+      select 1 from cron.job
+      where jobname = 'likedo-release-expired-checkouts'
+    ) then
+      perform cron.schedule(
+        'likedo-release-expired-checkouts',
+        '* * * * *',
+        'select public.release_expired_checkout_reservations();'
+      );
+    end if;
   end if;
-end $$;
+end $cron_schedule$;
