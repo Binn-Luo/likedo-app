@@ -92,14 +92,14 @@ Deno.serve(async (req: Request) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!supabaseUrl || !adminKey) return json({ error: "SERVER_CONFIGURATION_ERROR" }, 500);
 
-  let requestedLimit = 10;
+  let requestedLimit = 3;
   try {
     const body = await req.json();
     if (body?.limit !== undefined) requestedLimit = Number(body.limit);
   } catch {
     // Empty body is accepted; the default batch size is deliberately small.
   }
-  if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 10) {
+  if (!Number.isInteger(requestedLimit) || requestedLimit < 1 || requestedLimit > 3) {
     return json({ error: "INVALID_WORKER_BATCH_SIZE" }, 400);
   }
 
