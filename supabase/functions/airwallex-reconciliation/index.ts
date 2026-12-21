@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { decidePaymentIntentReconciliation, type LocalPaymentStatus } from "./reconciliation_policy.ts";
 import { isProviderSnapshotFresh } from "./reconciliation_snapshot.ts";
+import { sha256Fingerprint } from "./snapshot_fingerprint.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -97,29 +98,6 @@ async function getAirwallexToken(baseUrl: string): Promise<string> {
   }
   cachedToken = { token, expiresAt };
   return token;
-}
-
-async function sha256Fingerprint(value: {
-  paymentIntentId: string;
-  amount: number;
-  currency: string;
-  status: string;
-  updatedAt: string;
-}): Promise<string> {
-  const canonical = JSON.stringify({
-    payment_intent_id: value.paymentIntentId,
-    amount: value.amount,
-    currency: value.currency,
-    status: value.status,
-    updated_at: value.updatedAt,
-  });
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(canonical),
-  );
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, "0")
-  ).join("");
 }
 
 Deno.serve(async (req: Request) => {
