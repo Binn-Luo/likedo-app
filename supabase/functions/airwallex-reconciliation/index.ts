@@ -106,7 +106,7 @@ Deno.serve(async (req: Request) => {
 
   const { adminKey, serviceBearerKey } = getSupabaseKeys();
   const authorization = req.headers.get("Authorization") ?? "";
-  const bearer = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+  const bearer = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
   if (!serviceBearerKey || !bearer || !secureEquals(bearer, serviceBearerKey)) {
     return json({ error: "SERVICE_AUTH_REQUIRED" }, 401);
   }
