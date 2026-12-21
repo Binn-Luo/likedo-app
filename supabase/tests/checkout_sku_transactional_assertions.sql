@@ -12,8 +12,10 @@ begin
     select 1 from pg_proc
     where oid = 'public.checkout_create_orders(uuid,uuid,text)'::regprocedure
       and prosecdef
-      and coalesce(array_to_string(proconfig, ','), '') like '%search_path=%'
-      and coalesce(array_to_string(proconfig, ','), '') not like '%public%'
+      and coalesce(array_to_string(proconfig, ','), '') like '%search_path=pg_catalog, public, pg_temp%'
+      and not has_schema_privilege('anon', 'public', 'CREATE')
+      and not has_schema_privilege('authenticated', 'public', 'CREATE')
+      and not has_schema_privilege('public', 'public', 'CREATE')
   ) then
     raise exception 'CHECKOUT_SEARCH_PATH_NOT_EMPTY';
   end if;
