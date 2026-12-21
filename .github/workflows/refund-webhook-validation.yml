@@ -22,7 +22,6 @@ on:
       - "supabase/migrations/20261221110000_add_airwallex_reconciliation_apply_rpc.sql"
       - "supabase/tests/airwallex_reconciliation_apply_fixture.sql"
       - "supabase/tests/airwallex_reconciliation_apply_assertions.sql"
-      - ".github/workflows/airwallex-reconciliation-postgres-validation.yml"
       - ".github/workflows/refund-webhook-validation.yml"
   workflow_dispatch:
 
