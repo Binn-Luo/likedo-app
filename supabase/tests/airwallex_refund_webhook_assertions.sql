@@ -120,7 +120,7 @@ end $$;
 
 select pg_temp.expect_refund_event_error(
   $$select public.apply_verified_refund_provider_event(
-    'airwallex','evt_007','rfd_123','int_123','refund.settled','SETTLED',
-    25,'USD',repeat('a',64),'2026-12-21T10:06:00Z')$$,
+    'airwallex','evt_001','rfd_123','int_123','refund.accepted','ACCEPTED',
+    25,'USD',repeat('9',64),'2026-12-21T10:06:00Z')$$,
   'REFUND_EVENT_IDEMPOTENCY_CONFLICT'
 );
