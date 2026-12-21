@@ -107,6 +107,12 @@ begin
     from public.payment_transactions t
     left join public.payment_intents pi on pi.payment_transaction_id = t.id
     where t.provider = 'airwallex'
+      and not exists (
+        select 1 from public.payment_reconciliation_jobs prior
+        where prior.payment_transaction_id = t.id
+          and (prior.status in ('needs_review','dead_letter')
+            or (prior.status = 'completed' and prior.updated_at > now() - interval '5 minutes'))
+      )
       and (
         pi.id is null
         or pi.status is distinct from t.payment_status
@@ -143,8 +149,8 @@ set search_path = ''
 as $$
 begin
   if p_worker_id is null or length(btrim(p_worker_id)) not between 8 and 120
-     or p_limit not between 1 and 25
-     or p_lease_seconds not between 30 and 600 then
+     or p_limit is null or p_limit not between 1 and 25
+     or p_lease_seconds is null or p_lease_seconds not between 30 and 600 then
     raise exception 'INVALID_RECONCILIATION_WORKER_CLAIM' using errcode = '22023';
   end if;
 
