@@ -22,6 +22,8 @@ on:
       - "supabase/migrations/20261221110000_add_airwallex_reconciliation_apply_rpc.sql"
       - "supabase/tests/airwallex_reconciliation_apply_fixture.sql"
       - "supabase/tests/airwallex_reconciliation_apply_assertions.sql"
+      - "supabase/functions/airwallex-refund/refund_policy.ts"
+      - "supabase/functions/airwallex-refund/refund_policy_test.ts"
       - ".github/workflows/refund-webhook-validation.yml"
   workflow_dispatch:
 
@@ -206,3 +208,18 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261221110000_add_airwallex_reconciliation_apply_rpc.sql
       - name: Verify row locks, state safety, idempotency, audit and ACL
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/airwallex_reconciliation_apply_assertions.sql
+
+  airwallex-refund-policy-deno:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check refund lifecycle policy
+        run: deno check supabase/functions/airwallex-refund/refund_policy.ts supabase/functions/airwallex-refund/refund_policy_test.ts
+      - name: Test refund approval and webhook state policy
+        run: deno test supabase/functions/airwallex-refund/refund_policy_test.ts
