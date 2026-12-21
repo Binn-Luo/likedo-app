@@ -161,7 +161,7 @@ select cron.schedule(
         limit 1
       )
     ),
-    body := '{"limit":10}'::jsonb
+    body := '{"limit":3}'::jsonb
   );
   $job$
 );
