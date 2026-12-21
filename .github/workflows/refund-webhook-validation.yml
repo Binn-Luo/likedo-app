@@ -20,6 +20,10 @@ on:
       - "supabase/tests/multicurrency_ledger_precision_fixture.sql"
       - "supabase/tests/multicurrency_ledger_precision_assertions.sql"
       - "supabase/migrations/20261221110000_add_airwallex_reconciliation_apply_rpc.sql"
+      - "supabase/migrations/20261221130000_add_airwallex_refund_event_ledger.sql"
+      - "supabase/tests/airwallex_refund_webhook_fixture.sql"
+      - "supabase/tests/airwallex_refund_webhook_assertions.sql"
+      - "supabase/functions/airwallex-webhook/index.ts"
       - "supabase/tests/airwallex_reconciliation_apply_fixture.sql"
       - "supabase/tests/airwallex_reconciliation_apply_assertions.sql"
       - "supabase/functions/airwallex-refund/refund_policy.ts"
@@ -227,3 +231,39 @@ jobs:
         run: deno test supabase/functions/airwallex-refund/refund_policy_test.ts
       - name: Type-check and test refund webhook payload validation
         run: deno test --check supabase/functions/airwallex-webhook/refund_webhook_test.ts
+
+
+  airwallex-refund-webhook-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: likedo_airwallex_refund_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d likedo_airwallex_refund_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: likedo_airwallex_refund_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Create isolated Airwallex refund webhook fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/airwallex_refund_webhook_fixture.sql
+      - name: Apply service-only refund event ledger
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261221130000_add_airwallex_refund_event_ledger.sql
+      - name: Verify refund event idempotency, exact matching, review routing and ACL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/airwallex_refund_webhook_assertions.sql

@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { verifyWebhookSignature } from "./security.ts";
+import { parseRefundWebhookEvent } from "./refund_webhook.ts";
 import { paymentStatusForEvent } from "./event_status.ts";
 import {
   normalizeFailureCode,
@@ -103,6 +104,46 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  // Refund state updates require an explicitly pinned Airwallex account.
+  // This only records verified provider outcomes; it never initiates a refund.
+  if (eventName.startsWith("refund.")) {
+    if (!expectedAccountId) {
+      console.error("Airwallex refund webhook requires AIRWALLEX_ACCOUNT_ID.");
+      return json({ error: "REFUND_WEBHOOK_ACCOUNT_NOT_CONFIGURED" }, 500);
+    }
+    if (!receivedAccountId || receivedAccountId !== expectedAccountId) {
+      return json({ error: "WEBHOOK_ACCOUNT_MISMATCH" }, 403);
+    }
+
+    const parsedRefund = parseRefundWebhookEvent(event);
+    if (!parsedRefund.ok) {
+      return json({ error: parsedRefund.reason }, 400);
+    }
+
+    const refund = parsedRefund.value;
+    const { data: result, error } = await admin.rpc(
+      "apply_verified_refund_provider_event",
+      {
+        p_provider: PROVIDER,
+        p_provider_event_id: refund.eventId,
+        p_provider_refund_id: refund.refundId,
+        p_provider_payment_id: refund.paymentIntentId,
+        p_event_type: refund.eventName,
+        p_provider_status: refund.providerStatus,
+        p_amount: refund.amount,
+        p_currency: refund.currency,
+        p_payload_sha256: payloadHash,
+        p_provider_occurred_at: refund.occurredAt,
+      },
+    );
+
+    if (error) {
+      console.error("Verified Airwallex refund event could not be applied:", error.message);
+      return json({ error: "REFUND_EVENT_APPLY_FAILED" }, 500);
+    }
+    return json({ received: true, processed: true, scope: "refund", result });
+  }
 
   // PaymentAttempt events are persisted separately from the parent PaymentIntent.
   // The PaymentIntent transaction remains the authoritative source for order payment.
