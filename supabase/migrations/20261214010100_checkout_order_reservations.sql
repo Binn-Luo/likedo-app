@@ -1,4 +1,7 @@
 -- Checkout orders, inventory reservations, shipment tracking and cart SKU policy repair.
+
+-- Keep SECURITY DEFINER lookup paths safe from untrusted object shadowing.
+revoke create on schema public from public, anon, authenticated;
 alter table public.orders
   add column if not exists shipping_address_snapshot jsonb,
   add column if not exists reservation_expires_at timestamptz,
@@ -133,7 +136,7 @@ create or replace function public.release_expired_checkout_reservations()
 returns integer
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_order record;
@@ -189,7 +192,7 @@ create or replace function public.checkout_create_orders(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_address jsonb;
@@ -419,7 +422,7 @@ create or replace function public.customer_cancel_checkout_order(
 returns boolean
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $$
 declare
   v_order public.orders%rowtype;
