@@ -276,6 +276,21 @@ begin
     raise exception 'PRODUCT_UNAVAILABLE' using errcode = 'P0002';
   end if;
 
+  -- Products with SKU rows must be purchased through an explicit SKU.
+  -- Never silently downgrade a malformed cart row to the parent product.
+  if exists (
+    select 1
+    from public.cart_items c
+    where c.user_id = p_customer_id
+      and c.variant_id is null
+      and exists (
+        select 1 from public.product_variants pv
+        where pv.product_id = c.product_id
+      )
+  ) then
+    raise exception 'VARIANT_REQUIRED' using errcode = '22023';
+  end if;
+
   for v_currency in
     select distinct p.currency::text
     from public.cart_items c
@@ -478,17 +493,26 @@ grant update on public.orders to service_role;
 grant insert, update on public.order_shipments to service_role;
 
 -- Expire abandoned unpaid inventory reservations automatically.
-create extension if not exists pg_cron with schema pg_catalog;
-do $$
+-- Supabase production provides pg_cron. Keep plain PostgreSQL CI/local migration
+-- validation usable when the optional extension package is not installed.
+do $
 begin
-  if not exists (
-    select 1 from cron.job
-    where jobname = 'likedo-release-expired-checkouts'
-  ) then
-    perform cron.schedule(
-      'likedo-release-expired-checkouts',
-      '* * * * *',
-      'select public.release_expired_checkout_reservations();'
-    );
+  begin
+    create extension if not exists pg_cron with schema pg_catalog;
+  exception when undefined_file then
+    raise notice 'pg_cron is not installed; automatic reservation scheduling was skipped';
+  end;
+
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    if not exists (
+      select 1 from cron.job
+      where jobname = 'likedo-release-expired-checkouts'
+    ) then
+      perform cron.schedule(
+        'likedo-release-expired-checkouts',
+        '* * * * *',
+        'select public.release_expired_checkout_reservations();'
+      );
+    end if;
   end if;
-end $$;
+end $;
