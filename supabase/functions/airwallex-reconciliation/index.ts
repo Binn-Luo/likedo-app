@@ -99,6 +99,29 @@ async function getAirwallexToken(baseUrl: string): Promise<string> {
   return token;
 }
 
+async function sha256Fingerprint(value: {
+  paymentIntentId: string;
+  amount: number;
+  currency: string;
+  status: string;
+  updatedAt: string;
+}): Promise<string> {
+  const canonical = JSON.stringify({
+    payment_intent_id: value.paymentIntentId,
+    amount: value.amount,
+    currency: value.currency,
+    status: value.status,
+    updated_at: value.updatedAt,
+  });
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(canonical),
+  );
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
@@ -128,7 +151,8 @@ Deno.serve(async (req: Request) => {
   const transactionId = typeof body.payment_transaction_id === "string"
     ? body.payment_transaction_id
     : "";
-  if (!uuidPattern.test(transactionId)) {
+  const mode = body.mode === undefined ? "preview" : body.mode;
+  if (!uuidPattern.test(transactionId) || (mode !== "preview" && mode !== "apply")) {
     return json({ error: "INVALID_RECONCILIATION_REQUEST" }, 400);
   }
 
@@ -233,17 +257,64 @@ Deno.serve(async (req: Request) => {
       }),
     });
 
+    if (mode === "preview") {
+      return json({
+        read_only: true,
+        applied: false,
+        payment_transaction_id: transaction.id,
+        payment_intent_id: intent.id,
+        provider: "airwallex",
+        provider_status: providerStatus,
+        provider_updated_at: providerUpdatedAt,
+        local_status: transaction.payment_status,
+        decision,
+        next_step: "Submit mode=apply through this service-only endpoint to request the audited database operation.",
+      });
+    }
+
+    if (!providerUpdatedAt || !Number.isFinite(providerAmount) || !providerCurrency) {
+      return json({ error: "PROVIDER_SNAPSHOT_INCOMPLETE", review_required: true }, 409);
+    }
+    const snapshotFingerprint = await sha256Fingerprint({
+      paymentIntentId: intent.id,
+      amount: providerAmount,
+      currency: providerCurrency,
+      status: providerStatus,
+      updatedAt: providerUpdatedAt,
+    });
+    const { data: applied, error: applyError } = await admin.rpc(
+      "apply_airwallex_payment_reconciliation",
+      {
+        p_payment_transaction_id: transaction.id,
+        p_provider_payment_id: transaction.provider_payment_id,
+        p_expected_local_status: transaction.payment_status,
+        p_provider_status: providerStatus,
+        p_provider_amount: providerAmount,
+        p_provider_currency: providerCurrency,
+        p_provider_updated_at: providerUpdatedAt,
+        p_snapshot_fingerprint: snapshotFingerprint,
+      },
+    );
+    if (applyError || !applied || typeof applied !== "object") {
+      console.error("Airwallex reconciliation apply failed:", applyError?.message ?? "EMPTY_RPC_RESULT");
+      return json({ error: "RECONCILIATION_APPLY_FAILED", retryable: true }, 503);
+    }
     return json({
-      read_only: true,
-      applied: false,
+      read_only: false,
+      applied: applied.applied === true,
       payment_transaction_id: transaction.id,
       payment_intent_id: intent.id,
       provider: "airwallex",
       provider_status: providerStatus,
       provider_updated_at: providerUpdatedAt,
-      local_status: transaction.payment_status,
-      decision,
-      next_step: "A separate audited database operation is required to apply any approved state change.",
+      local_status: applied.payment_status,
+      order_status: applied.order_status,
+      decision: {
+        action: applied.decision,
+        reason: applied.reason,
+      },
+      duplicate: applied.duplicate === true,
+      audit_id: applied.audit_id,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "UNKNOWN_ERROR";
