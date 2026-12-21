@@ -498,7 +498,7 @@ grant insert, update on public.order_shipments to service_role;
 -- Expire abandoned unpaid inventory reservations automatically.
 -- Supabase production provides pg_cron. Keep plain PostgreSQL CI/local migration
 -- validation usable when the optional extension package is not installed.
-do $
+do $cron_schedule$
 begin
   begin
     create extension if not exists pg_cron with schema pg_catalog;
@@ -518,4 +518,4 @@ begin
       );
     end if;
   end if;
-end $;
+end $cron_schedule$;
