@@ -46,6 +46,13 @@ begin
   if v_result->>'refund_status' <> 'succeeded' then
     raise exception 'SETTLED_EVENT_DID_NOT_SUCCEED: %', v_result;
   end if;
+  select * into v_refund from public.refund_records
+  where id = '40000000-0000-0000-0000-000000000001';
+  if v_refund.refund_status <> 'succeeded'
+     or v_refund.last_provider_occurred_at <> '2026-12-21T10:02:00Z'::timestamptz then
+    raise exception 'SETTLED_STATE_NOT_PERSISTED: status=%, occurred=%',
+      v_refund.refund_status, v_refund.last_provider_occurred_at;
+  end if;
 
   v_result := public.apply_verified_refund_provider_event(
     'airwallex','evt_003','rfd_123','int_123','refund.received','RECEIVED',
@@ -58,7 +65,7 @@ begin
   select * into v_refund from public.refund_records
   where id = '40000000-0000-0000-0000-000000000001';
   if v_refund.refund_status <> 'succeeded' then
-    raise exception 'STALE_EVENT_REGRESSED_TERMINAL_STATE';
+    raise exception 'STALE_EVENT_REGRESSED_TERMINAL_STATE: status=%, occurred=%', v_refund.refund_status, v_refund.last_provider_occurred_at;
   end if;
 end $$;
 
