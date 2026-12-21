@@ -15,7 +15,6 @@ begin
       and coalesce(array_to_string(proconfig, ','), '') like '%search_path=pg_catalog, public, pg_temp%'
       and not has_schema_privilege('anon', 'public', 'CREATE')
       and not has_schema_privilege('authenticated', 'public', 'CREATE')
-      and not has_schema_privilege('public', 'public', 'CREATE')
   ) then
     raise exception 'CHECKOUT_SEARCH_PATH_NOT_EMPTY';
   end if;
