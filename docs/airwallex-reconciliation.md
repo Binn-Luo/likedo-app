@@ -1,56 +1,69 @@
-# Airwallex reconciliation endpoint (read-only phase)
+# Airwallex payment reconciliation
 
-## Purpose
+## Purpose and safety boundary
 
-`airwallex-reconciliation` is a service-only, read-only operation that retrieves the authoritative Airwallex PaymentIntent and compares it with LikeDo's local payment ledger. It returns a fail-closed decision preview. It does not write payment, intent, order, refund, or audit rows.
+The `airwallex-reconciliation` Edge Function is a service-only recovery path for comparing a LikeDo payment transaction with the authoritative Airwallex PaymentIntent. It supports two explicit modes:
 
-The provider retrieval endpoint is `GET /api/v1/pa/payment_intents/{id}`. Airwallex documents the `id`, `amount`, `currency`, `status`, and `updated_at` fields on its retrieve response. The API key must have Payment Acceptance read permission.
+- `preview` (the default): retrieves provider state and returns a sanitized decision. It performs no database writes.
+- `apply`: requests the audited, row-locked PostgreSQL reconciliation RPC. The database rechecks all critical local links, amount, currency, snapshot freshness and state transitions before changing any payment or order state.
+
+The endpoint is not a client checkout API. A customer access token or guest session cannot invoke it. Callers supply only a LikeDo `payment_transaction_id`; provider IDs, amounts, currencies and statuses are loaded from trusted server-side records or the provider.
+
+## Provider retrieval and credentials
+
+The endpoint retrieves `GET /api/v1/pa/payment_intents/{id}` using server-held Airwallex credentials. The API key needs Payment Acceptance read permission. Configure the Airwallex environment and credentials only in the server-side Edge Function secret store. Do not put them in Flutter, mobile build arguments, source control or client-visible responses.
+
+The endpoint defaults to the Airwallex sandbox unless `AIRWALLEX_ENVIRONMENT=production` is explicitly configured. This repository change does not configure credentials or deploy the function.
 
 ## Request
 
 ```http
 POST /functions/v1/airwallex-reconciliation
-Authorization: Bearer <Supabase legacy service-role JWT>
+Authorization: Bearer <configured service-role bearer>
 Content-Type: application/json
 
 {
-  "payment_transaction_id": "<LikeDo payment transaction UUID>"
+  "payment_transaction_id": "<LikeDo payment transaction UUID>",
+  "mode": "preview"
 }
 ```
 
-The caller supplies only the local transaction UUID. The endpoint loads the provider and PaymentIntent identifiers from the server-side database. It does not accept a provider ID, amount, currency, or status from the caller.
+Omit `mode` or set it to `preview` for read-only inspection. Set `mode` to `apply` only from a trusted server-side operator or controlled job. Never expose the service-role bearer to a mobile client or browser.
 
-## Checks
+## Reconciliation checks
 
-1. Requires the exact configured Supabase service-role/secret bearer. Customer access tokens are not accepted.
-2. Loads the local payment transaction and its linked PaymentIntent.
-3. Verifies provider identity, PaymentIntent reference, order, customer, amount, and currency across both local records.
-4. Retrieves the provider PaymentIntent using server-held Airwallex credentials.
-5. Validates the returned provider resource ID, amount, currency, status, and update timestamp.
-6. Reads the latest local provider event after the provider retrieval. If the provider snapshot predates the latest event, or the timestamp is missing/invalid, the policy returns a no-op.
-7. Applies the pure fail-closed reconciliation policy and returns only a sanitized decision.
+1. Authenticate the exact configured service-role bearer.
+2. Load the local payment transaction and linked PaymentIntent.
+3. Verify provider identity, provider PaymentIntent reference, order, customer, amount and currency.
+4. Do not require the local PaymentIntent status to equal the local transaction status. A disagreement between those status fields is a ledger-drift condition that reconciliation must inspect, not an automatic rejection.
+5. Retrieve the authoritative provider PaymentIntent and verify its resource ID.
+6. Compare provider status, amount, currency and update timestamp against the local transaction.
+7. Compare provider snapshot freshness with the latest locally received provider event.
+8. In `apply` mode, invoke the service-role-only PostgreSQL RPC. The RPC takes row locks in transaction → order → PaymentIntent order and repeats the critical linkage, amount, currency and freshness checks under those locks.
+9. Record a sanitized, idempotent audit decision. Only permitted forward-safe state transitions can be applied. Conflicts and mismatches are retained as review/no-op decisions rather than silently forcing an order paid.
 
 ## Response semantics
 
-A successful response includes `read_only: true` and `applied: false`. A decision of `apply` means the snapshot is eligible for a later audited database operation. It does not update the transaction, PaymentIntent, or order. A `review` result signals a mismatch or conflict; a `noop` result is intentionally non-mutating.
+A preview response has `read_only: true` and `applied: false`. It includes both local status fields so an operator can identify local ledger drift.
 
-Provider timeouts, rate limits, and temporary failures return retryable errors. Unknown provider states remain no-op outcomes. No raw provider response, client secret, payment method, card data, or credential is returned or logged.
+An apply response has `read_only: false`, an `applied` boolean, a sanitized decision/reason, and an audit identifier. An apply request does not guarantee a state change. Duplicate snapshots return the prior audit decision. Unsupported states, stale snapshots, amount/currency mismatches and terminal conflicts do not become successful payments.
 
-## Not included
+Provider timeouts, rate limits and temporary failures return retryable errors. Unknown provider states remain no-op outcomes. Raw provider payloads, client secrets, payment methods, card data and credentials are not returned or written to the reconciliation audit ledger.
 
-- No database mutation or reconciliation audit write.
-- No scheduled invocation or automatic retry queue.
-- No order-paid transition.
-- No refund, capture, payout, split settlement, or merchant onboarding.
-- No production deployment or secret configuration.
+## Operational status
 
-The next implementation phase must add an idempotent, row-locked database RPC and sanitized audit ledger before any state can be applied. The endpoint remains un-deployed until its sandbox test plan is completed.
+Implemented in the repository:
+- Read-only preview mode and explicit apply mode.
+- Server-side Airwallex PaymentIntent retrieval.
+- Row-locked PostgreSQL apply RPC.
+- Sanitized audit ledger and snapshot-fingerprint idempotency.
+- PostgreSQL and Deno validation, plus Flutter, Android and iOS CI checks.
 
+Not yet performed:
+- Supabase production migration application.
+- Edge Function deployment or secret configuration.
+- Airwallex sandbox credential setup and end-to-end sandbox verification.
+- Scheduled invocation or automatic retry queue.
+- Production activation, live payment, refund, payout, split settlement or merchant onboarding.
 
-## Reconciliation endpoint modes
-
-The service-role-only `airwallex-reconciliation` endpoint accepts a `mode` field:
-- Omitted or `preview`: read-only provider retrieval and decision preview. No database writes.
-- `apply`: explicitly requests the audited PostgreSQL RPC. The RPC re-locks the transaction, order and PaymentIntent, rechecks linkage and webhook freshness, applies only permitted forward-safe transitions, and records a sanitized idempotent audit decision.
-
-The apply mode is not enabled for client or guest sessions. It requires the same service-role bearer as the endpoint and the service-role-only RPC grant. An apply request does not guarantee a state change: stale, unsupported, conflicting or mismatched snapshots are recorded as no-op/review decisions. This code path is not deployed by this pull request; production remains unchanged.
+Keep checkout feature-gated off until the sandbox runbook has been completed and the merchant/legal/payment configuration has been separately approved.
