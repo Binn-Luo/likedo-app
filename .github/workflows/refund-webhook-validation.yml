@@ -24,6 +24,8 @@ on:
       - "supabase/tests/airwallex_reconciliation_apply_assertions.sql"
       - "supabase/functions/airwallex-refund/refund_policy.ts"
       - "supabase/functions/airwallex-refund/refund_policy_test.ts"
+      - "supabase/functions/airwallex-webhook/refund_webhook.ts"
+      - "supabase/functions/airwallex-webhook/refund_webhook_test.ts"
       - ".github/workflows/refund-webhook-validation.yml"
   workflow_dispatch:
 
@@ -223,3 +225,5 @@ jobs:
         run: deno check supabase/functions/airwallex-refund/refund_policy.ts supabase/functions/airwallex-refund/refund_policy_test.ts
       - name: Test refund approval and webhook state policy
         run: deno test supabase/functions/airwallex-refund/refund_policy_test.ts
+      - name: Type-check and test refund webhook payload validation
+        run: deno test --check supabase/functions/airwallex-webhook/refund_webhook_test.ts
