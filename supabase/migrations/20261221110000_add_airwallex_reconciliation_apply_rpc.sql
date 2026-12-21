@@ -110,10 +110,6 @@ begin
     raise exception 'PAYMENT_RECONCILIATION_LINK_MISMATCH' using errcode = '22023';
   end if;
 
-  if v_payment.payment_status <> p_expected_local_status then
-    raise exception 'PAYMENT_RECONCILIATION_LOCAL_STATE_CHANGED' using errcode = '40001';
-  end if;
-
   select * into v_existing
   from public.payment_reconciliation_audits
   where provider = 'airwallex'
@@ -129,6 +125,10 @@ begin
       'order_status', v_existing.order_status_after,
       'audit_id', v_existing.id
     );
+  end if;
+
+  if v_payment.payment_status <> p_expected_local_status then
+    raise exception 'PAYMENT_RECONCILIATION_LOCAL_STATE_CHANGED' using errcode = '40001';
   end if;
 
   v_order_status := v_order.order_status;
