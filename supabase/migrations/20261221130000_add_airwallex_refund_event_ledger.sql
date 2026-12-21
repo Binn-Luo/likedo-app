@@ -6,6 +6,14 @@ alter table public.refund_records
   add column if not exists provider_status text,
   add column if not exists last_provider_occurred_at timestamptz;
 
+-- Backfill the provider for refunds that already have a provider refund ID.
+update public.refund_records rr
+set provider = pt.provider
+from public.payment_transactions pt
+where rr.payment_transaction_id = pt.id
+  and rr.provider is null
+  and rr.provider_refund_id is not null;
+
 alter table public.refund_records
   drop constraint if exists refund_records_refund_status_check;
 
