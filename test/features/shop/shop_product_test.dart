@@ -132,4 +132,31 @@ void main() {
       expect(product.hasPurchasableStock, isFalse);
     });
   });
+
+  test('does not advertise inactive products even when stock remains', () {
+    final simpleProduct = ShopProduct.fromMap({
+      'id': 'product-inactive',
+      'title': 'Hidden product',
+      'description': '',
+      'currency': 'USD',
+      'price': 12,
+      'stock_quantity': 8,
+      'status': 'inactive',
+    });
+    final variantProduct = ShopProduct.fromMap({
+      'id': 'product-inactive-variants',
+      'title': 'Hidden variant product',
+      'description': '',
+      'currency': 'USD',
+      'price': 12,
+      'stock_quantity': 0,
+      'status': 'inactive',
+      'product_variants': [
+        {'id': 'variant-active', 'title': 'In stock', 'stock_quantity': 5},
+      ],
+    });
+
+    expect(simpleProduct.hasPurchasableStock, isFalse);
+    expect(variantProduct.hasPurchasableStock, isFalse);
+  });
 }
