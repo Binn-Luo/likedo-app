@@ -1,4 +1,19 @@
-/// Validates the trusted server response before a native payment session is built.
+/// Validates the local intent response before contacting a payment provider.
+/// A successful HTTP status alone is not proof that payment is ready.
+Map<String, dynamic> requireLocalPaymentIntentReady(Map<String, dynamic> payload) {
+  final intent = payload['payment_intent'];
+  if (payload['payment_ready'] != true || intent is! Map) {
+    throw StateError('PAYMENT_NOT_READY');
+  }
+  final normalized = Map<String, dynamic>.from(intent);
+  final intentId = normalized['payment_intent_id'];
+  if (intentId is! String || intentId.trim().isEmpty) {
+    throw StateError('INVALID_PAYMENT_INTENT_RESPONSE');
+  }
+  return normalized;
+}
+
+/// Validates the trusted provider response before a native payment session is built.
 Map<String, dynamic> requireAirwallexPaymentReady(Map<String, dynamic> payload) {
   if (payload['payment_ready'] != true ||
       payload['provider'] != 'airwallex' ||
