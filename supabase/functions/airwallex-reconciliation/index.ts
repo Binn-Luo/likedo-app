@@ -106,7 +106,7 @@ Deno.serve(async (req: Request) => {
 
   const { adminKey, serviceBearerKey } = getSupabaseKeys();
   const authorization = req.headers.get("Authorization") ?? "";
-  const bearer = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
+  const bearer = authorization.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
   if (!serviceBearerKey || !bearer || !secureEquals(bearer, serviceBearerKey)) {
     return json({ error: "SERVICE_AUTH_REQUIRED" }, 401);
   }
@@ -167,13 +167,16 @@ Deno.serve(async (req: Request) => {
   if (!intent || !transaction.provider_payment_id || !intent.provider_intent_id) {
     return json({ error: "PAYMENT_PROVIDER_REFERENCE_MISSING" }, 409);
   }
+  // A status difference between the local intent and transaction is precisely
+  // one kind of ledger drift this endpoint must be able to reconcile. Keep
+  // identity, ownership, amount and currency checks strict, but do not reject
+  // solely because these two local status columns disagree.
   if (intent.provider !== "airwallex" ||
       intent.provider_intent_id !== transaction.provider_payment_id ||
       intent.order_id !== transaction.order_id ||
       intent.customer_id !== transaction.customer_id ||
       Number(intent.amount) !== Number(transaction.amount) ||
-      intent.currency !== transaction.currency ||
-      intent.status !== transaction.payment_status) {
+      intent.currency !== transaction.currency) {
     return json({ error: "PAYMENT_INTENT_TRANSACTION_LINK_MISMATCH" }, 409);
   }
 
@@ -245,6 +248,7 @@ Deno.serve(async (req: Request) => {
         provider_status: providerStatus,
         provider_updated_at: providerUpdatedAt,
         local_status: transaction.payment_status,
+        payment_intent_local_status: intent.status,
         decision,
         next_step: "Submit mode=apply through this service-only endpoint to request the audited database operation.",
       });
