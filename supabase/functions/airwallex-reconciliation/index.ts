@@ -33,11 +33,13 @@ function namedKey(raw: string | undefined, name = "default"): string | undefined
   }
 }
 
-function getSecretKey(): string | undefined {
-  return namedKey(Deno.env.get("SUPABASE_SECRET_KEYS")) ??
+function getSupabaseKeys(): { adminKey?: string; serviceBearerKey?: string } {
+  const configuredAdminKey = namedKey(Deno.env.get("SUPABASE_SECRET_KEYS")) ??
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceBearerKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ??
+    (configuredAdminKey?.startsWith("eyJ") ? configuredAdminKey : undefined);
+  return { adminKey: configuredAdminKey, serviceBearerKey };
 }
-
 function secureEquals(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let difference = 0;
@@ -101,15 +103,16 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "METHOD_NOT_ALLOWED" }, 405);
 
-  const secretKey = getSecretKey();
+  const { adminKey, serviceBearerKey } = getSupabaseKeys();
   const authorization = req.headers.get("Authorization") ?? "";
   const bearer = authorization.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
-  if (!secretKey || !bearer || !secureEquals(bearer, secretKey)) {
+  if (!serviceBearerKey || !bearer || !secureEquals(bearer, serviceBearerKey)) {
     return json({ error: "SERVICE_AUTH_REQUIRED" }, 401);
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  if (!supabaseUrl) return json({ error: "SERVER_CONFIGURATION_ERROR" }, 500);
+  if (!supabaseUrl || !adminKey) return json({ error: "SERVER_CONFIGURATION_ERROR" }, 500);
+
   const baseUrl = airwallexBaseUrl();
   if (!baseUrl) return json({ error: "AIRWALLEX_ENVIRONMENT_INVALID" }, 503);
   if (!Deno.env.get("AIRWALLEX_CLIENT_ID") || !Deno.env.get("AIRWALLEX_API_KEY")) {
@@ -129,7 +132,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "INVALID_RECONCILIATION_REQUEST" }, 400);
   }
 
-  const admin = createClient(supabaseUrl, secretKey, {
+  const admin = createClient(supabaseUrl, adminKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data: transaction, error: transactionError } = await admin
