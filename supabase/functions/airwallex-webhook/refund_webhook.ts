@@ -1,6 +1,6 @@
 import { airwallexRefundStatusForEvent, type AirwallexRefundStatus } from "../airwallex-refund/refund_policy.ts";
 
-export type VerifiedRefundWebhookObject = {
+export type RefundWebhookObject = {
   eventId: string;
   eventName: string;
   refundId: string;
@@ -12,7 +12,7 @@ export type VerifiedRefundWebhookObject = {
 };
 
 export type RefundWebhookParseResult =
-  | { ok: true; value: VerifiedRefundWebhookObject }
+  | { ok: true; value: RefundWebhookObject }
   | { ok: false; reason: string };
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -21,7 +21,10 @@ function record(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-export function parseVerifiedRefundWebhookEvent(
+const ISO8601_WITH_TIMEZONE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})$/;
+
+export function parseRefundWebhookEvent(
   input: unknown,
 ): RefundWebhookParseResult {
   const event = record(input);
@@ -44,6 +47,7 @@ export function parseVerifiedRefundWebhookEvent(
     : "";
   const amount = typeof object.amount === "number" ? object.amount : Number.NaN;
   const currency = typeof object.currency === "string" ? object.currency.toUpperCase() : "";
+  const objectStatus = typeof object.status === "string" ? object.status : "";
   const rawOccurredAt = typeof event.created_at === "string" ? event.created_at : "";
   const occurred = new Date(rawOccurredAt);
 
@@ -55,7 +59,11 @@ export function parseVerifiedRefundWebhookEvent(
       !/^[A-Z]{3}$/.test(currency)) {
     return { ok: false, reason: "REFUND_MONEY_INVALID" };
   }
-  if (!rawOccurredAt || rawOccurredAt.length > 80 || Number.isNaN(occurred.getTime())) {
+  if (objectStatus !== providerStatus) {
+    return { ok: false, reason: "REFUND_EVENT_STATUS_MISMATCH" };
+  }
+  if (!ISO8601_WITH_TIMEZONE.test(rawOccurredAt) ||
+      rawOccurredAt.length > 80 || Number.isNaN(occurred.getTime())) {
     return { ok: false, reason: "REFUND_TIMESTAMP_INVALID" };
   }
 
