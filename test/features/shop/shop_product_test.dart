@@ -2,6 +2,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:likedo/features/shop/data/shop_repository.dart';
 
 void main() {
+  group('ShopCatalogRequestGuard', () {
+    test('ignores responses from superseded category requests', () {
+      final guard = ShopCatalogRequestGuard();
+      final firstRequest = guard.start();
+      final secondRequest = guard.start();
+
+      expect(guard.isCurrent(firstRequest), isFalse);
+      expect(guard.isCurrent(secondRequest), isTrue);
+    });
+
+    test('keeps the latest request current until another request starts', () {
+      final guard = ShopCatalogRequestGuard();
+      final request = guard.start();
+
+      expect(guard.isCurrent(request), isTrue);
+      expect(guard.isCurrent(request + 1), isFalse);
+    });
+  });
+
   group('ShopProduct', () {
     test('parses catalog fields and localized category labels', () {
       final product = ShopProduct.fromMap({
