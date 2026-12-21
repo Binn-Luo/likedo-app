@@ -83,6 +83,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/checkout_sku_transactional_fixture.sql
       - name: Apply checkout reservation migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261214010100_checkout_order_reservations.sql
+      - name: Apply final SKU enforcement migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216070000_require_sku_for_variant_products.sql
       - name: Verify SKU enforcement, pricing, stock, rollback, idempotency, expiry and ACL
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/checkout_sku_transactional_assertions.sql
       - name: Prepare concurrent checkout fixture
