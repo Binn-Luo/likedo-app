@@ -26,8 +26,8 @@ begin
     'airwallex','evt_001','rfd_123','int_123','refund.accepted','ACCEPTED',
     25,'USD',repeat('a',64),'2026-12-21T10:00:00Z'
   );
-  if v_result->>'processing_result' <> 'applied'
-     or v_result->>'refund_status' <> 'processing' then
+  if v_result->>'processing_result' is distinct from 'applied'
+     or v_result->>'refund_status' is distinct from 'processing' then
     raise exception 'ACCEPTED_EVENT_NOT_APPLIED: %', v_result;
   end if;
 
@@ -35,7 +35,7 @@ begin
     'airwallex','evt_001','rfd_123','int_123','refund.accepted','ACCEPTED',
     25,'USD',repeat('a',64),'2026-12-21T10:00:00Z'
   );
-  if v_duplicate->>'duplicate' <> 'true' then
+  if v_duplicate->>'duplicate' is distinct from 'true' then
     raise exception 'DUPLICATE_EVENT_NOT_DETECTED: %', v_duplicate;
   end if;
 
@@ -43,13 +43,13 @@ begin
     'airwallex','evt_002','rfd_123','int_123','refund.settled','SETTLED',
     25,'USD',repeat('b',64),'2026-12-21T10:02:00Z'
   );
-  if v_result->>'refund_status' <> 'succeeded' then
+  if v_result->>'refund_status' is distinct from 'succeeded' then
     raise exception 'SETTLED_EVENT_DID_NOT_SUCCEED: %', v_result;
   end if;
   select * into v_refund from public.refund_records
   where id = '40000000-0000-0000-0000-000000000001';
-  if v_refund.refund_status <> 'succeeded'
-     or v_refund.last_provider_occurred_at <> '2026-12-21T10:02:00Z'::timestamptz then
+  if v_refund.refund_status is distinct from 'succeeded'
+     or v_refund.last_provider_occurred_at is distinct from '2026-12-21T10:02:00Z'::timestamptz then
     raise exception 'SETTLED_STATE_NOT_PERSISTED: status=%, occurred=%',
       v_refund.refund_status, v_refund.last_provider_occurred_at;
   end if;
@@ -58,7 +58,7 @@ begin
     'airwallex','evt_003','rfd_123','int_123','refund.received','RECEIVED',
     25,'USD',repeat('c',64),'2026-12-21T10:01:00Z'
   );
-  if v_result->>'processing_result' <> 'stale' then
+  if v_result->>'processing_result' is distinct from 'stale' then
     raise exception 'STALE_EVENT_NOT_IGNORED: %', v_result;
   end if;
 
