@@ -144,7 +144,13 @@ begin
      or (select order_status from public.orders where id=v_order_id) <> 'cancelled'
      or (select cancellation_reason from public.orders where id=v_order_id) <> 'payment_timeout'
      or (select reservation_released_at from public.orders where id=v_order_id) is null then
-    raise exception 'EXPIRED_RESERVATION_RELEASE_FAILED';
+    raise exception 'EXPIRED_RESERVATION_RELEASE_FAILED released=% stock=% status=% reason=% released_at=% expires_at=%',
+      v_released,
+      (select stock_quantity from public.product_variants where id='31000000-0000-0000-0000-000000000003'),
+      (select order_status from public.orders where id=v_order_id),
+      (select cancellation_reason from public.orders where id=v_order_id),
+      (select reservation_released_at from public.orders where id=v_order_id),
+      (select reservation_expires_at from public.orders where id=v_order_id);
   end if;
 
   if public.release_expired_checkout_reservations() <> 0
