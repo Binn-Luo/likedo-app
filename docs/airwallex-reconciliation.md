@@ -45,3 +45,12 @@ Provider timeouts, rate limits, and temporary failures return retryable errors. 
 - No production deployment or secret configuration.
 
 The next implementation phase must add an idempotent, row-locked database RPC and sanitized audit ledger before any state can be applied. The endpoint remains un-deployed until its sandbox test plan is completed.
+
+
+## Reconciliation endpoint modes
+
+The service-role-only `airwallex-reconciliation` endpoint accepts a `mode` field:
+- Omitted or `preview`: read-only provider retrieval and decision preview. No database writes.
+- `apply`: explicitly requests the audited PostgreSQL RPC. The RPC re-locks the transaction, order and PaymentIntent, rechecks linkage and webhook freshness, applies only permitted forward-safe transitions, and records a sanitized idempotent audit decision.
+
+The apply mode is not enabled for client or guest sessions. It requires the same service-role bearer as the endpoint and the service-role-only RPC grant. An apply request does not guarantee a state change: stale, unsupported, conflicting or mismatched snapshots are recorded as no-op/review decisions. This code path is not deployed by this pull request; production remains unchanged.
