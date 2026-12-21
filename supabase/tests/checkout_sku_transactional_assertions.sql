@@ -12,7 +12,7 @@ begin
     select 1 from pg_proc
     where oid = 'public.checkout_create_orders(uuid,uuid,text)'::regprocedure
       and prosecdef
-      and coalesce(array_to_string(proconfig, ','), '') like '%search_path=pg_catalog, public, pg_temp%'
+      and coalesce(array_to_string(proconfig, ','), '') = 'search_path=""'
       and not has_schema_privilege('anon', 'public', 'CREATE')
       and not has_schema_privilege('authenticated', 'public', 'CREATE')
   ) then
