@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/post_collection_repository.dart';
 
@@ -13,7 +14,7 @@ class CreateCollectionScreen extends StatefulWidget {
   State<CreateCollectionScreen> createState() => _CreateCollectionScreenState();
 }
 
-class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
+class _CreateCollectionScreenState extends State<CreateCollectionScreen> with AuthSessionAwareState<CreateCollectionScreen> {
   final _repository = PostCollectionRepository();
   final _title = TextEditingController();
   final _description = TextEditingController();
@@ -33,13 +34,13 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
-    AuthService.instance.addListener(_handleAuthChanged);
     _load();
   }
 
-  void _handleAuthChanged() {
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
     if (!mounted) return;
-    final userId = AuthService.instance.currentUser?.id;
+    final userId = change.currentUserId;
     if (userId == _activeUserId) return;
     _activeUserId = userId;
     _loadGeneration++;
@@ -56,7 +57,6 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
     _loadGeneration++;
     _title.dispose();
     _description.dispose();
@@ -64,17 +64,18 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
   }
 
   Future<void> _load() async {
+    final session = AuthService.instance.sessionSnapshot;
     final generation = ++_loadGeneration;
-    final userId = AuthService.instance.currentUser?.id;
+    final userId = session.userId;
     setState(() { _loading = true; _error = null; });
     try {
       final existing = widget.collectionId == null || !_initialLoad
           ? null
           : await _repository.fetch(widget.collectionId!);
-      if (!mounted || generation != _loadGeneration || userId != AuthService.instance.currentUser?.id) return;
+      if (!mounted || generation != _loadGeneration || !AuthService.instance.isCurrentIdentity(session)) return;
       final loadType = existing?.collectionType ?? _type;
       final rows = await _repository.fetchEligiblePosts(loadType);
-      if (!mounted || generation != _loadGeneration || userId != AuthService.instance.currentUser?.id) return;
+      if (!mounted || generation != _loadGeneration || !AuthService.instance.isCurrentIdentity(session)) return;
       setState(() {
         _available = rows;
         if (existing != null) {
@@ -109,7 +110,8 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
   }
 
   Future<void> _save() async {
-    final initiatingUserId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final initiatingUserId = session.userId;
     if (initiatingUserId == null) return;
     final s = AppStrings.of(context);
     if (_title.text.trim().isEmpty) {
@@ -146,9 +148,9 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> {
         collectionId: widget.collectionId,
         coverPostId: _coverPostId ?? _selected.first,
       );
-      if (mounted && initiatingUserId == AuthService.instance.currentUser?.id) Navigator.of(context).pop(id);
+      if (mounted && AuthService.instance.isCurrentSession(session)) Navigator.of(context).pop(id);
     } catch (_) {
-      if (mounted) setState(() => _error = s.isZh ? '合集保存失败，请检查作品状态后重试。' : 'Could not save the collection. Check the selected posts and try again.');
+      if (mounted && AuthService.instance.isCurrentSession(session)) setState(() => _error = s.isZh ? '合集保存失败，请检查作品状态后重试。' : 'Could not save the collection. Check the selected posts and try again.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
