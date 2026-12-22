@@ -269,6 +269,7 @@ class _AddressesScreenState extends State<AddressesScreen> with AuthSessionAware
         icon: const Icon(Icons.add), label: Text(s.isZh ? '新增地址' : 'Add address'),
       ),
       body: FutureBuilder<List<CustomerAddress>>(
+        key: ValueKey(AuthService.instance.currentUser?.id),
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
