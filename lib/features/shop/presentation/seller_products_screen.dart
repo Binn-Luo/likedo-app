@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/seller_product_repository.dart';
@@ -13,7 +14,7 @@ class SellerProductsScreen extends StatefulWidget {
   State<SellerProductsScreen> createState() => _SellerProductsScreenState();
 }
 
-class _SellerProductsScreenState extends State<SellerProductsScreen> {
+class _SellerProductsScreenState extends State<SellerProductsScreen> with AuthSessionAwareState<SellerProductsScreen> {
   final _repo = SellerProductRepository();
   late Future<List<SellerProduct>> _future;
   int _requestGeneration = 0;
@@ -23,12 +24,12 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
-    AuthService.instance.addListener(_handleAuthChanged);
     _future = _loadProducts();
   }
 
-  void _handleAuthChanged() {
-    final nextUserId = AuthService.instance.currentUser?.id;
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
+    final nextUserId = change.currentUserId;
     if (nextUserId == _activeUserId) return;
     _activeUserId = nextUserId;
     _requestGeneration++;
@@ -37,12 +38,13 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
   }
 
   Future<List<SellerProduct>> _loadProducts() async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     final generation = ++_requestGeneration;
     if (userId == null) return [];
     final rows = await _repo.fetchMine();
     if (!mounted || generation != _requestGeneration ||
-        AuthService.instance.currentUser?.id != userId) return [];
+        !isCurrentAuthSession(session)) return [];
     return rows;
   }
 
@@ -54,13 +56,13 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
     _requestGeneration++;
     super.dispose();
   }
 
   Future<void> _edit({SellerProduct? product}) async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null) return;
     final s = AppStrings.of(context); final zh = s.isZh;
     final title = TextEditingController(text: product?.title ?? '');
@@ -72,7 +74,7 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
     final selectedImages = <XFile>[];
     List<Map<String,dynamic>> categories = [];
     try { categories = await _repo.fetchCategories(); } catch (_) {}
-    if (!mounted || AuthService.instance.currentUser?.id != userId) {
+    if (!mounted || !isCurrentAuthSession(session)) {
       for (final c in [title, desc, price, stock, currency, image]) { c.dispose(); }
       return;
     }
@@ -142,7 +144,7 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
         ],
       ),
     ));
-    if (saved == true && mounted && AuthService.instance.currentUser?.id == userId) {
+    if (saved == true && mounted && isCurrentAuthSession(session)) {
       try {
         final productId = await _repo.save(id: product?.id, values: {
           'title': title.text.trim(), 'description': desc.text.trim(),
@@ -150,10 +152,10 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
           'stock_quantity': int.parse(stock.text), 'cover_image_url': image.text.trim().isEmpty ? null : image.text.trim(),
           'category_id': categoryId,
         });
-        if (!mounted || AuthService.instance.currentUser?.id != userId) { for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); } return; }
+        if (!mounted || !isCurrentAuthSession(session)) { for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); } return; }
         if (selectedImages.isNotEmpty) {
           final uploadedUrls = await _repo.uploadProductImages(productId: productId, files: selectedImages);
-          if (!mounted || AuthService.instance.currentUser?.id != userId) { for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); } return; }
+          if (!mounted || !isCurrentAuthSession(session)) { for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); } return; }
           final allImageUrls = [...?product?.imageUrls, ...uploadedUrls];
           await _repo.saveImageUrls(
             productId: productId,
@@ -163,9 +165,9 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
                 : null,
           );
         }
-        if (!mounted || AuthService.instance.currentUser?.id != userId) { for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); } return; }
+        if (!mounted || !isCurrentAuthSession(session)) { for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); } return; }
         await _reload();
-      } catch (_) { if (mounted && AuthService.instance.currentUser?.id == userId) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '保存失败，请检查商品信息' : 'Could not save product'))); }
+      } catch (_) { if (mounted && isCurrentAuthSession(session)) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '保存失败，请检查商品信息' : 'Could not save product'))); }
     }
     for (final c in [title,desc,price,stock,currency,image]) { c.dispose(); }
   }
@@ -179,14 +181,15 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> {
 
   Future<void> _status(SellerProduct p, String status) async {
     final s = AppStrings.of(context);
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null) return;
     try {
       await _repo.setStatus(p.id,status);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _reload();
     }
-    catch (_) { if(mounted && AuthService.instance.currentUser?.id == userId) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s.isZh?'操作失败':'Action failed'))); }
+    catch (_) { if(mounted && isCurrentAuthSession(session)) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(s.isZh?'操作失败':'Action failed'))); }
   }
 
   @override
