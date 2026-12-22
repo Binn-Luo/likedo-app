@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/shop_repository.dart';
@@ -13,7 +14,7 @@ class CartScreen extends StatefulWidget {
   State<CartScreen> createState() => _CartScreenState();
 }
 
-class _CartScreenState extends State<CartScreen> {
+class _CartScreenState extends State<CartScreen> with AuthSessionAwareState<CartScreen> {
   final _repository = ShopRepository();
   List<ShopCartItem> _items = [];
   bool _loading = true;
@@ -25,11 +26,11 @@ class _CartScreenState extends State<CartScreen> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
-    AuthService.instance.addListener(_handleAuthChanged);
     _load();
   }
 
-  void _handleAuthChanged() {
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
     final nextUserId = AuthService.instance.currentUser?.id;
     if (nextUserId == _activeUserId) return;
     _activeUserId = nextUserId;
@@ -44,7 +45,8 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   Future<void> _load({bool showLoading = true}) async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     final generation = ++_loadGeneration;
     if (userId == null) {
       if (mounted) setState(() { _items = []; _loading = false; });
@@ -54,7 +56,7 @@ class _CartScreenState extends State<CartScreen> {
     try {
       final items = await _repository.fetchCart();
       if (!mounted || generation != _loadGeneration ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(session)) return;
       setState(() { _items = items; _loading = false; });
     } catch (_) {
       if (!mounted || generation != _loadGeneration ||
@@ -65,7 +67,6 @@ class _CartScreenState extends State<CartScreen> {
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
     _loadGeneration++;
     super.dispose();
   }
@@ -75,7 +76,8 @@ class _CartScreenState extends State<CartScreen> {
     int? quantity,
     bool remove = false,
   }) async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null || _busyItemIds.contains(item.id)) return;
     setState(() => _busyItemIds.add(item.id));
     try {
@@ -84,7 +86,7 @@ class _CartScreenState extends State<CartScreen> {
       } else if (quantity != null) {
         await _repository.setQuantity(item.id, quantity);
       }
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _load(showLoading: false);
     } catch (_) {
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
@@ -95,7 +97,9 @@ class _CartScreenState extends State<CartScreen> {
             : (zh ? '更新购物车失败，请重试' : 'Could not update cart. Try again.')),
       ));
     } finally {
-      if (mounted) setState(() => _busyItemIds.remove(item.id));
+      if (mounted && isCurrentAuthSession(session)) {
+        setState(() => _busyItemIds.remove(item.id));
+      }
     }
   }
 
