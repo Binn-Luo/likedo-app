@@ -153,6 +153,7 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> with AuthSessionAwa
             : (zh ? '售后申请' : 'My after-sales')),
       ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
+        key: ValueKey(AuthService.instance.currentUser?.id),
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
