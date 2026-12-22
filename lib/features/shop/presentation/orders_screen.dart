@@ -90,6 +90,44 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
 
+  String _shipmentStatus(String status, bool zh) {
+    const zhMap = {
+      'preparing': '备货中',
+      'shipped': '已发货',
+      'delivered': '已送达',
+      'exception': '物流异常',
+    };
+    const enMap = {
+      'preparing': 'Preparing',
+      'shipped': 'Shipped',
+      'delivered': 'Delivered',
+      'exception': 'Shipment exception',
+    };
+    return (zh ? zhMap : enMap)[status] ?? status;
+  }
+
+  String _refundStatus(String status, bool zh) {
+    const zhMap = {
+      'requested': '已申请',
+      'approved': '已批准',
+      'processing': '处理中',
+      'succeeded': '退款成功',
+      'failed': '退款失败',
+      'cancelled': '已取消',
+      'rejected': '已拒绝',
+    };
+    const enMap = {
+      'requested': 'Requested',
+      'approved': 'Approved',
+      'processing': 'Processing',
+      'succeeded': 'Refunded',
+      'failed': 'Failed',
+      'cancelled': 'Cancelled',
+      'rejected': 'Rejected',
+    };
+    return (zh ? zhMap : enMap)[status] ?? status;
+  }
+
   Future<void> _requestRefund(
     Map<String, dynamic> order,
     Map<String, dynamic> payment,
@@ -481,7 +519,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                               child: Text([
                                 carrier,
                                 tracking,
-                                shipmentStatus,
+                                _shipmentStatus(shipmentStatus, s.isZh),
                               ].where((value) => value.isNotEmpty).join(' · ')),
                             );
                           }),
@@ -496,7 +534,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             return Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: Text(
-                                '${formatCurrencyAmount((refund['amount'] as num?) ?? 0, refund['currency']?.toString() ?? '', locale: Localizations.localeOf(context).toString())} · ${refund['refund_status']}',
+                                '${formatCurrencyAmount((refund['amount'] as num?) ?? 0, refund['currency']?.toString() ?? '', locale: Localizations.localeOf(context).toString())} · ${_refundStatus(refund['refund_status']?.toString() ?? '', s.isZh)}',
                               ),
                             );
                           }),
