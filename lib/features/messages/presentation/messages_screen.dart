@@ -115,6 +115,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
   }
 
   Future<void> _showDirectDialog(BuildContext context) async {
+    final session = AuthService.instance.sessionSnapshot;
+    if (session.userId == null) return;
     final controller = TextEditingController();
     final isZh = AppStrings.of(context).isZh;
     final username = await showDialog<String>(context: context, builder: (dialogContext) => AlertDialog(
@@ -126,13 +128,14 @@ class _MessagesScreenState extends State<MessagesScreen> {
       ],
     ));
     controller.dispose();
-    if (username == null || username.isEmpty || !context.mounted) return;
+    if (username == null || username.isEmpty || !context.mounted || !AuthService.instance.isCurrentSession(session)) return;
     try {
       final repository = MessagesRepository();
       final profile = await repository.findUserByUsername(username);
+      if (!AuthService.instance.isCurrentSession(session)) return;
       if (profile == null) throw StateError(isZh ? '没有找到该用户。' : 'User not found.');
       final id = await repository.findOrCreateDirectConversation(profile['id'] as String);
-      if (!context.mounted) return;
+      if (!context.mounted || !AuthService.instance.isCurrentSession(session)) return;
       final display = (profile['display_name'] as String?)?.trim();
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ConversationScreen(
         conversationId: id,
@@ -140,11 +143,13 @@ class _MessagesScreenState extends State<MessagesScreen> {
         isGroup: false,
       )));
     } catch (error) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+      if (context.mounted && AuthService.instance.isCurrentSession(session)) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
     }
   }
 
   Future<void> _showGroupDialog(BuildContext context) async {
+    final session = AuthService.instance.sessionSnapshot;
+    if (session.userId == null) return;
     final title = TextEditingController();
     final members = TextEditingController();
     final isZh = AppStrings.of(context).isZh;
@@ -161,7 +166,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     ));
     title.dispose();
     members.dispose();
-    if (values == null || !context.mounted) return;
+    if (values == null || !context.mounted || !AuthService.instance.isCurrentSession(session)) return;
     final groupTitle = values.$1;
     final usernames = values.$2.split(',').map((v) => v.trim().replaceFirst(RegExp(r'^@'), '')).where((v) => v.isNotEmpty).toSet().toList();
     if (groupTitle.isEmpty || usernames.isEmpty) return;
@@ -170,14 +175,15 @@ class _MessagesScreenState extends State<MessagesScreen> {
       final profiles = <Map<String, dynamic>>[];
       for (final username in usernames) {
         final profile = await repository.findUserByUsername(username);
-        if (profile == null) throw StateError(isZh ? '没有找到用户：@$username' : 'User not found: @$username');
+        if (!AuthService.instance.isCurrentSession(session)) return;
+      if (profile == null) throw StateError(isZh ? '没有找到用户：@$username' : 'User not found: @$username');
         profiles.add(profile);
       }
       final id = await repository.createGroupConversation(memberIds: profiles.map((p) => p['id'] as String).toList(), title: groupTitle);
-      if (!context.mounted) return;
+      if (!context.mounted || !AuthService.instance.isCurrentSession(session)) return;
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ConversationScreen(conversationId: id, title: groupTitle, isGroup: true)));
     } catch (error) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+      if (context.mounted && AuthService.instance.isCurrentSession(session)) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
     }
   }
 }
