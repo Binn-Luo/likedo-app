@@ -424,12 +424,13 @@ class _NotificationsTabState extends State<_NotificationsTab> with AuthSessionAw
   }
 
   Future<void> _load() async {
+    final session = AuthService.instance.sessionSnapshot;
     final generation = ++_loadGeneration;
-    if (!AuthService.instance.isSignedIn) {
+    if (session.userId == null) {
       if (mounted) setState(() { _notifications = []; _loading = false; _error = null; });
       return;
     }
-    final requestedUserId = AuthService.instance.currentUser?.id;
+    final requestedUserId = session.userId;
     if (requestedUserId == null) {
       if (mounted) setState(() { _notifications = []; _loading = false; _error = null; });
       return;
