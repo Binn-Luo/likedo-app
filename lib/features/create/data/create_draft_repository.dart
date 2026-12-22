@@ -97,12 +97,6 @@ class PostDraft {
 class CreateDraftRepository {
   SupabaseClient get _client => Supabase.instance.client;
 
-  String get _userId {
-    final user = AuthService.instance.currentUser;
-    if (user == null) throw StateError('Sign in to manage drafts.');
-    return user.id;
-  }
-
   void _ensureSameUser(AuthSessionSnapshot expectedSession) {
     if (!AuthService.instance.isCurrentSession(expectedSession)) {
       throw StateError('The signed-in account changed while managing this draft.');
