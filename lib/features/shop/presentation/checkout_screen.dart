@@ -180,6 +180,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> _payForOrder(Map<String, dynamic> order, bool zh) async {
     if (!AppConfig.airwallexCheckoutEnabled || _payingOrderId != null) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
+    final generation = _requestGeneration;
+    final idempotencyKey = _idempotencyKey;
     final orderId = order['id']?.toString() ?? '';
     CustomerAddress? address;
     for (final item in _items) {
@@ -198,9 +202,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     try {
       final payment = await _orders.createAirwallexPaymentIntent(
         orderId: orderId,
-        idempotencyKey: '$_idempotencyKey:$orderId',
+        idempotencyKey: '$idempotencyKey:$orderId',
       );
-      if (!mounted) return;
+      // Account changes invalidate this payment attempt. Never present a
+      // previous account's payment session in the newly active account.
+      if (!mounted || generation != _requestGeneration ||
+          AuthService.instance.currentUser?.id != userId) return;
       final session = OneOffSession(
         paymentIntentId: payment['payment_intent_id'] as String,
         clientSecret: payment['client_secret'] as String,
@@ -213,7 +220,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         isEmailRequired: false,
       );
       final result = await Airwallex().presentEntirePaymentFlow(session);
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration ||
+          AuthService.instance.currentUser?.id != userId) return;
       setState(() {
         _paymentNotice = switch (result.status) {
           'success' => zh ? '支付已提交，正在等待 LikeDo 服务器验证。订单状态以服务器确认为准。' : 'Payment submitted. LikeDo is waiting for server verification; the server remains authoritative for order status.',
@@ -223,16 +231,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         };
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _requestGeneration ||
+          AuthService.instance.currentUser?.id != userId) return;
       final raw = error.toString();
       final message = raw.contains('AIRWALLEX_CREDENTIALS_NOT_CONFIGURED') || raw.contains('FUNCTION_NOT_FOUND') || raw.contains('404')
           ? (zh ? '支付服务尚未完成服务器配置，当前不会扣款。' : 'The payment service is not configured on the server yet. No charge was made.')
           : (zh ? '暂时无法发起支付，请稍后重试。' : 'Could not start payment. Please try again later.');
       setState(() => _paymentNotice = message);
     } finally {
-      if (mounted) setState(() => _payingOrderId = null);
+      if (mounted && generation == _requestGeneration &&
+          AuthService.instance.currentUser?.id == userId) {
+        setState(() => _payingOrderId = null);
+      }
     }
   }
+
   String _pricingMessage(String raw, bool zh) {
     if (raw.contains('CURRENCY_METADATA_NOT_CONFIGURED')) {
       return zh ? '该币种的精度配置尚未完成，暂时无法确认最终金额。' : 'Currency precision is not configured yet; the final total is unavailable.';
