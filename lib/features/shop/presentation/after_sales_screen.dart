@@ -81,7 +81,8 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> with AuthSessionAwa
 
   Future<void> _decide(Map<String, dynamic> request, bool accept) async {
     final zh = AppStrings.of(context).isZh;
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null) return;
     final id = request['id']?.toString() ?? '';
     if (id.isEmpty || _busy.contains(id)) return;
@@ -112,19 +113,19 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> with AuthSessionAwa
         ),
       );
       if (confirmed != true || !mounted ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(session)) return;
 
       await _repository.decideAsSeller(requestId: id, accept: accept);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _refresh();
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(zh ? '更新售后申请失败' : 'Could not update request')),
         );
       }
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         setState(() => _busy.remove(id));
       }
     }
