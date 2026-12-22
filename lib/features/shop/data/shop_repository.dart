@@ -138,13 +138,24 @@ class ShopCartItem {
 class ShopRepository {
   SupabaseClient get _client => Supabase.instance.client;
 
-  Future<List<ShopProduct>> fetchProducts({String? categoryId}) async {
+  static const int defaultCatalogPageSize = 24;
+
+  Future<List<ShopProduct>> fetchProducts({
+    String? categoryId,
+    int offset = 0,
+    int limit = defaultCatalogPageSize,
+  }) async {
     if (!AppConfig.supabaseConfigured) return [];
+    if (offset < 0 || limit < 1) {
+      throw ArgumentError('Catalog offset must be non-negative and limit positive.');
+    }
     var query = _client.from('products')
         .select('id,title,description,currency,price,stock_quantity,cover_image_url,image_urls,category:product_categories(name_zh,name_en),product_variants(id,title,sku,price,stock_quantity,is_active)')
         .eq('status', 'active');
     if (categoryId != null) query = query.eq('category_id', categoryId);
-    final rows = await query.order('created_at', ascending: false).limit(40);
+    final rows = await query
+        .order('created_at', ascending: false)
+        .range(offset, offset + limit - 1);
     return rows.map(ShopProduct.fromMap).toList(growable: false);
   }
 
