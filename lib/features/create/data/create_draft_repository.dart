@@ -103,22 +103,24 @@ class CreateDraftRepository {
     return user.id;
   }
 
-  void _ensureSameUser(String expectedUserId) {
-    if (AuthService.instance.currentUser?.id != expectedUserId) {
+  void _ensureSameUser(AuthSessionSnapshot expectedSession) {
+    if (!AuthService.instance.isCurrentSession(expectedSession)) {
       throw StateError('The signed-in account changed while managing this draft.');
     }
   }
 
   Future<List<PostDraft>> fetchDrafts() async {
     if (!AppConfig.supabaseConfigured) return [];
-    final userId = _userId;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
+    if (userId == null) throw StateError('Sign in to manage drafts.');
     final rows = await _client
         .from('post_drafts')
         .select('*, media:post_draft_media(object_path, mime_type, file_size_bytes, sort_order, is_primary)')
         .eq('author_id', userId)
         .order('updated_at', ascending: false)
         .limit(100);
-    _ensureSameUser(userId);
+    _ensureSameUser(session);
     return rows.map((row) => PostDraft.fromMap(row)).toList(growable: false);
   }
 
@@ -139,7 +141,9 @@ class CreateDraftRepository {
     required String mimeType,
     required int? mediaSizeBytes,
   }) async {
-    final userId = _userId;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
+    if (userId == null) throw StateError('Sign in to manage drafts.');
     final uploadedPaths = <String>[];
     final insertedMediaIds = <String>[];
     String? createdDraftId;
@@ -158,7 +162,7 @@ class CreateDraftRepository {
           final path = '$userId/${const Uuid().v4()}.$extension';
           final detectedMime = _imageMime(image);
           final size = await File(image.path).length();
-          _ensureSameUser(userId);
+          _ensureSameUser(session);
           if (size <= 0 || size > 45 * 1024 * 1024) {
             throw StateError('Selected image is empty or exceeds 45 MB.');
           }
@@ -167,7 +171,7 @@ class CreateDraftRepository {
                 File(image.path),
                 fileOptions: FileOptions(contentType: detectedMime, upsert: false),
               );
-          _ensureSameUser(userId);
+          _ensureSameUser(session);
           uploadedPaths.add(path);
           newMedia.add({
             'object_path': path,
@@ -192,7 +196,7 @@ class CreateDraftRepository {
             : '';
         final path = '$userId/${const Uuid().v4()}.$extension';
         final actualSize = await File(media.path).length();
-        _ensureSameUser(userId);
+        _ensureSameUser(session);
         final size = mediaSizeBytes ?? actualSize;
         if (actualSize <= 0 ||
             actualSize > MediaUploadPolicy.maxFileSizeBytes ||
@@ -256,14 +260,14 @@ class CreateDraftRepository {
               .select('id, object_path')
               .eq('draft_id', id)
               .eq('author_id', userId);
-      _ensureSameUser(userId);
+      _ensureSameUser(session);
       if (id == null) {
         final inserted = await _client
             .from('post_drafts')
             .insert(values)
             .select('id')
             .single();
-        _ensureSameUser(userId);
+        _ensureSameUser(session);
         draftId = inserted['id'] as String;
         createdDraftId = draftId;
       } else {
@@ -273,7 +277,7 @@ class CreateDraftRepository {
             .eq('id', id)
             .eq('author_id', userId)
             .maybeSingle();
-        _ensureSameUser(userId);
+        _ensureSameUser(session);
         if (existing == null) {
           throw StateError('Draft no longer exists or is not owned by this account.');
         }
@@ -287,7 +291,7 @@ class CreateDraftRepository {
                 .map((item) => {...item, 'draft_id': draftId, 'author_id': userId})
                 .toList(growable: false))
             .select('id');
-        _ensureSameUser(userId);
+        _ensureSameUser(session);
         insertedMediaIds.addAll(
           insertedMedia.map((row) => row['id'] as String),
         );
@@ -301,7 +305,7 @@ class CreateDraftRepository {
             .eq('author_id', userId)
             .select('id')
             .maybeSingle();
-        _ensureSameUser(userId);
+        _ensureSameUser(session);
         if (updated == null) {
           throw StateError('Draft no longer exists or is not owned by this account.');
         }
@@ -321,7 +325,7 @@ class CreateDraftRepository {
               .eq('draft_id', draftId)
               .eq('author_id', userId)
               .inFilter('id', oldIds);
-          _ensureSameUser(userId);
+          _ensureSameUser(session);
           oldRowsRemoved = true;
         } catch (_) {
           // Keep the old rows and objects if replacement cleanup is incomplete.
@@ -374,9 +378,11 @@ class CreateDraftRepository {
   }
 
   Future<void> delete(PostDraft draft) async {
-    final userId = _userId;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
+    if (userId == null) throw StateError('Sign in to manage drafts.');
     await _client.from('post_drafts').delete().eq('id', draft.id).eq('author_id', userId);
-    _ensureSameUser(userId);
+    _ensureSameUser(session);
     final paths = draft.mediaItems.map((item) => item.objectPath).toList();
     if (paths.isEmpty && draft.mediaObjectPath != null) paths.add(draft.mediaObjectPath!);
     if (paths.isNotEmpty) {
@@ -390,13 +396,15 @@ class CreateDraftRepository {
     String id, {
     List<String> keepMediaPaths = const [],
   }) async {
-    final userId = _userId;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
+    if (userId == null) throw StateError('Sign in to manage drafts.');
     final rows = await _client
         .from('post_draft_media')
         .select('object_path')
         .eq('draft_id', id)
         .eq('author_id', userId);
-    _ensureSameUser(userId);
+    _ensureSameUser(session);
     final oldPaths = rows.map((row) => row['object_path'] as String).toList();
     if (oldPaths.isEmpty) {
       final legacy = await _client
@@ -405,12 +413,12 @@ class CreateDraftRepository {
           .eq('id', id)
           .eq('author_id', userId)
           .maybeSingle();
-      _ensureSameUser(userId);
+      _ensureSameUser(session);
       final path = legacy?['media_object_path'] as String?;
       if (path != null) oldPaths.add(path);
     }
     await _client.from('post_drafts').delete().eq('id', id).eq('author_id', userId);
-    _ensureSameUser(userId);
+    _ensureSameUser(session);
     final cleanup = oldPaths.where((path) => !keepMediaPaths.contains(path)).toList();
     if (cleanup.isNotEmpty) {
       try {
