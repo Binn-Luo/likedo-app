@@ -4,6 +4,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/seller_order_repository.dart';
+import 'order_status_labels.dart';
 
 class SellerOrdersScreen extends StatefulWidget {
   const SellerOrdersScreen({super.key});
@@ -256,7 +257,7 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
                               style: const TextStyle(fontWeight: FontWeight.w700),
                             ),
                           ),
-                          Chip(label: Text(status)),
+                          Chip(label: Text(OrderStatusLabels.order(status, zh: zh))),
                         ]),
                         const SizedBox(height: 8),
                         ...items.map((raw) {
@@ -283,7 +284,7 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
                         if (shipment != null) ...[
                           const SizedBox(height: 8),
                           Text(
-                            '${shipment['carrier'] ?? ''} · ${shipment['tracking_number'] ?? ''} · ${shipment['shipment_status'] ?? ''}',
+                            '${shipment['carrier'] ?? ''} · ${shipment['tracking_number'] ?? ''} · ${OrderStatusLabels.shipment(shipmentStatus, zh: zh)}',
                           ),
                         ],
                         const SizedBox(height: 8),
