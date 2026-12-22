@@ -101,6 +101,12 @@ class AuthService extends ChangeNotifier {
         currentRevision: _sessionRevision,
       );
 
+  /// Checks identity/revision for both signed-in and guest public reads.
+  /// Use [isCurrentSession] for private account-owned operations.
+  bool isCurrentIdentity(AuthSessionSnapshot snapshot) =>
+      snapshot.userId == currentUser?.id &&
+      snapshot.revision == _sessionRevision;
+
   /// Registers a single global account-lifecycle listener.
   ///
   /// The returned callback unregisters it. Listeners are invoked synchronously
