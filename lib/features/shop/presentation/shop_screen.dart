@@ -15,27 +15,92 @@ class ShopScreen extends StatefulWidget {
 
 class _ShopScreenState extends State<ShopScreen> {
   final _repository = ShopRepository();
+  final _scrollController = ScrollController();
+  final _requestGuard = ShopCatalogRequestGuard();
   List<Map<String, dynamic>> _categories = [];
   List<ShopProduct> _products = [];
   String? _selectedCategory;
   bool _loading = true;
+  bool _loadingMore = false;
+  bool _hasMore = true;
+  bool _loadMoreError = false;
   String? _error;
-  final _requestGuard = ShopCatalogRequestGuard();
+  int _activeRequestVersion = 0;
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_handleScroll);
+    _load();
+  }
+
+  void _handleScroll() {
+    if (_scrollController.hasClients &&
+        _scrollController.position.extentAfter < 500) {
+      _loadMore();
+    }
+  }
 
   Future<void> _load({String? categoryId}) async {
     final requestVersion = _requestGuard.start();
-    setState(() { _loading = true; _error = null; _selectedCategory = categoryId; });
+    _activeRequestVersion = requestVersion;
+    setState(() {
+      _loading = true;
+      _loadingMore = false;
+      _hasMore = true;
+      _loadMoreError = false;
+      _error = null;
+      _selectedCategory = categoryId;
+      _products = [];
+    });
     try {
       final categories = await _repository.fetchCategories();
-      final products = await _repository.fetchProducts(categoryId: categoryId);
+      final products = await _repository.fetchProducts(
+        categoryId: categoryId,
+        offset: 0,
+      );
       if (!mounted || !_requestGuard.isCurrent(requestVersion)) return;
-      setState(() { _categories = categories; _products = products; _loading = false; });
+      setState(() {
+        _categories = categories;
+        _products = products;
+        _hasMore = products.length == ShopRepository.defaultCatalogPageSize;
+        _loading = false;
+      });
     } catch (error) {
       if (!mounted || !_requestGuard.isCurrent(requestVersion)) return;
-      setState(() { _error = error.toString(); _loading = false; });
+      setState(() {
+        _error = error.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    if (_loading || _loadingMore || !_hasMore || _error != null) return;
+    final requestVersion = _activeRequestVersion;
+    final categoryId = _selectedCategory;
+    final offset = _products.length;
+    setState(() {
+      _loadingMore = true;
+      _loadMoreError = false;
+    });
+    try {
+      final nextPage = await _repository.fetchProducts(
+        categoryId: categoryId,
+        offset: offset,
+      );
+      if (!mounted || !_requestGuard.isCurrent(requestVersion)) return;
+      setState(() {
+        _products = [..._products, ...nextPage];
+        _hasMore = nextPage.length == ShopRepository.defaultCatalogPageSize;
+        _loadingMore = false;
+      });
+    } catch (_) {
+      if (!mounted || !_requestGuard.isCurrent(requestVersion)) return;
+      setState(() {
+        _loadingMore = false;
+        _loadMoreError = true;
+      });
     }
   }
 
@@ -60,6 +125,14 @@ class _ShopScreenState extends State<ShopScreen> {
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.isZh ? '添加失败，请稍后重试' : 'Could not add this item. Try again.')));
     }
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_handleScroll)
+      ..dispose();
+    super.dispose();
   }
 
   @override
@@ -98,11 +171,21 @@ class _ShopScreenState extends State<ShopScreen> {
                 Center(child: Text(s.isZh ? '商品上架后会显示在这里。' : 'Published products will appear here.')),
               ])
             : GridView.builder(
+                controller: _scrollController,
                 padding: const EdgeInsets.all(12),
                 physics: const AlwaysScrollableScrollPhysics(),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: .68),
-                itemCount: _products.length,
+                itemCount: _products.length + (_hasMore || _loadingMore || _loadMoreError ? 1 : 0),
                 itemBuilder: (context, index) {
+                  if (index == _products.length) {
+                    return Center(
+                      child: _loadMoreError
+                          ? TextButton(onPressed: _loadMore, child: Text(s.isZh ? '加载失败，点击重试' : 'Load failed. Tap to retry'))
+                          : _loadingMore
+                              ? const CircularProgressIndicator()
+                              : const SizedBox.shrink(),
+                    );
+                  }
                   final product = _products[index];
                   return Card(clipBehavior: Clip.antiAlias, child: InkWell(onTap: () => context.push('/shop/product/' + product.id), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Expanded(child: SizedBox(width: double.infinity, child: product.coverImageUrl == null
