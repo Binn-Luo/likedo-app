@@ -19,6 +19,7 @@ class _CartScreenState extends State<CartScreen> {
   bool _loading = true;
   int _loadGeneration = 0;
   String? _activeUserId;
+  final Set<String> _mutatingItemIds = <String>{};
 
   @override
   void initState() {
@@ -70,7 +71,8 @@ class _CartScreenState extends State<CartScreen> {
 
   Future<void> _change(ShopCartItem item, int quantity) async {
     final userId = AuthService.instance.currentUser?.id;
-    if (userId == null) return;
+    if (userId == null || !_mutatingItemIds.add(item.id)) return;
+    if (mounted) setState(() {});
     try {
       await _repository.setQuantity(item.id, quantity);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
@@ -81,12 +83,16 @@ class _CartScreenState extends State<CartScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(zh ? '更新购物车失败，请重试' : 'Could not update cart. Try again.'),
       ));
+    } finally {
+      _mutatingItemIds.remove(item.id);
+      if (mounted) setState(() {});
     }
   }
 
   Future<void> _remove(ShopCartItem item) async {
     final userId = AuthService.instance.currentUser?.id;
-    if (userId == null) return;
+    if (userId == null || !_mutatingItemIds.add(item.id)) return;
+    if (mounted) setState(() {});
     try {
       await _repository.removeFromCart(item.id);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
@@ -97,6 +103,9 @@ class _CartScreenState extends State<CartScreen> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(zh ? '移除商品失败，请重试' : 'Could not remove item. Try again.'),
       ));
+    } finally {
+      _mutatingItemIds.remove(item.id);
+      if (mounted) setState(() {});
     }
   }
 
@@ -122,6 +131,7 @@ class _CartScreenState extends State<CartScreen> {
             separatorBuilder: (_, __) => const Divider(height: 1),
             itemBuilder: (context, index) {
               final item = _items[index];
+              final isMutating = _mutatingItemIds.contains(item.id);
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(vertical: 6),
                 leading: SizedBox(width: 60, height: 60, child: item.product.coverImageUrl == null
@@ -135,10 +145,10 @@ class _CartScreenState extends State<CartScreen> {
                   if (item.variantUnavailable) s.isZh ? '商品或规格已下架，请移除' : 'Product or SKU unavailable, remove it',
                 ].join(' · ')),
                 trailing: SizedBox(width: 150, child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  IconButton(visualDensity: VisualDensity.compact, onPressed: () => _change(item, item.quantity - 1), icon: const Icon(Icons.remove_circle_outline)),
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: isMutating ? null : () => _change(item, item.quantity - 1), icon: const Icon(Icons.remove_circle_outline)),
                   Text('${item.quantity}'),
-                  IconButton(visualDensity: VisualDensity.compact, onPressed: item.quantity < item.stockQuantity ? () => _change(item, item.quantity + 1) : null, icon: const Icon(Icons.add_circle_outline)),
-                  IconButton(visualDensity: VisualDensity.compact, tooltip: s.isZh ? '移除' : 'Remove', onPressed: () => _remove(item), icon: const Icon(Icons.delete_outline)),
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: !isMutating && item.quantity < item.stockQuantity ? () => _change(item, item.quantity + 1) : null, icon: const Icon(Icons.add_circle_outline)),
+                  IconButton(visualDensity: VisualDensity.compact, tooltip: s.isZh ? '移除' : 'Remove', onPressed: isMutating ? null : () => _remove(item), icon: const Icon(Icons.delete_outline)),
                 ])),
               );
             },
