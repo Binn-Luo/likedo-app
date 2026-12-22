@@ -5,8 +5,51 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
 
+/// Immutable identity/version pair captured when an account-scoped operation
+/// starts. A result may update UI or local state only while this snapshot is
+/// still current.
+@immutable
+class AuthSessionSnapshot {
+  const AuthSessionSnapshot({
+    required this.userId,
+    required this.revision,
+  });
+
+  final String? userId;
+  final int revision;
+
+  bool matches({
+    required String? currentUserId,
+    required int currentRevision,
+  }) =>
+      userId != null &&
+      userId == currentUserId &&
+      revision == currentRevision;
+}
+
+/// Emitted only when the authenticated user identity changes. Token refreshes
+/// for the same user do not invalidate account-scoped work.
+@immutable
+class AuthSessionChange {
+  const AuthSessionChange({
+    required this.previousUserId,
+    required this.currentUserId,
+    required this.revision,
+  });
+
+  final String? previousUserId;
+  final String? currentUserId;
+  final int revision;
+
+  bool get signedOut => currentUserId == null;
+  bool get signedIn => currentUserId != null;
+}
+
+typedef AuthSessionListener = void Function(AuthSessionChange change);
+
 class AuthService extends ChangeNotifier {
   AuthService._() {
+    _observedUserId = currentUser?.id;
     if (AppConfig.supabaseConfigured) {
       _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
         (state) {
@@ -15,6 +58,7 @@ class AuthService extends ChangeNotifier {
           } else if (state.event == AuthChangeEvent.signedOut) {
             _passwordRecoveryPending = false;
           }
+          _syncSessionIdentity();
           notifyListeners();
         },
         onError: (Object error, StackTrace stackTrace) {
@@ -28,6 +72,10 @@ class AuthService extends ChangeNotifier {
 
   StreamSubscription<AuthState>? _authSubscription;
   bool _passwordRecoveryPending = false;
+  String? _observedUserId;
+  int _sessionRevision = 0;
+  int _nextSessionListenerId = 0;
+  final Map<int, AuthSessionListener> _sessionListeners = {};
 
   bool get isPasswordRecoveryPending => _passwordRecoveryPending;
 
@@ -38,12 +86,64 @@ class AuthService extends ChangeNotifier {
 
   bool get isSignedIn => currentUser != null;
 
+  /// Monotonically increases whenever the signed-in user ID changes.
+  int get sessionRevision => _sessionRevision;
+
+  /// Captures the current identity and revision for safe async work.
+  AuthSessionSnapshot get sessionSnapshot => AuthSessionSnapshot(
+        userId: currentUser?.id,
+        revision: _sessionRevision,
+      );
+
+  bool isCurrentSession(AuthSessionSnapshot snapshot) =>
+      snapshot.matches(
+        currentUserId: currentUser?.id,
+        currentRevision: _sessionRevision,
+      );
+
+  /// Registers a single global account-lifecycle listener.
+  ///
+  /// The returned callback unregisters it. Listeners are invoked synchronously
+  /// on identity changes so feature state can be invalidated before a new
+  /// account's UI is rendered. Keep listeners lightweight and do not perform
+  /// network requests inside them.
+  VoidCallback addSessionListener(AuthSessionListener listener) {
+    final id = _nextSessionListenerId++;
+    _sessionListeners[id] = listener;
+    return () => _sessionListeners.remove(id);
+  }
+
+  void _syncSessionIdentity() {
+    final nextUserId = currentUser?.id;
+    if (nextUserId == _observedUserId) return;
+
+    final previousUserId = _observedUserId;
+    _observedUserId = nextUserId;
+    _sessionRevision++;
+
+    final change = AuthSessionChange(
+      previousUserId: previousUserId,
+      currentUserId: nextUserId,
+      revision: _sessionRevision,
+    );
+    // Iterate over a copy so listeners may safely unregister themselves.
+    for (final listener in List<AuthSessionListener>.of(_sessionListeners.values)) {
+      try {
+        listener(change);
+      } catch (error, stackTrace) {
+        debugPrint('Auth session listener failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    }
+  }
+
   Future<void> signInWithPassword(String email, String password) async {
     _requireConfiguration();
     await Supabase.instance.client.auth.signInWithPassword(
       email: email,
       password: password,
     );
+    _syncSessionIdentity();
   }
 
   Future<AuthResponse> signUp(String email, String password) async {
@@ -79,6 +179,8 @@ class AuthService extends ChangeNotifier {
   Future<void> signOut() async {
     _requireConfiguration();
     await Supabase.instance.client.auth.signOut();
+    // Do not depend on stream scheduling for local state invalidation.
+    _syncSessionIdentity();
   }
 
   void _requireConfiguration() {
@@ -90,6 +192,7 @@ class AuthService extends ChangeNotifier {
   @override
   void dispose() {
     _authSubscription?.cancel();
+    _sessionListeners.clear();
     super.dispose();
   }
 }
