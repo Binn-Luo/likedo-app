@@ -16,6 +16,8 @@ void main() {
       const snapshot = AuthSessionSnapshot(userId: null, revision: 0);
 
       expect(snapshot.matches(currentUserId: null, currentRevision: 0), isFalse);
+      expect(snapshot.matchesIdentity(currentUserId: null, currentRevision: 0), isTrue);
+      expect(snapshot.matchesIdentity(currentUserId: 'account-a', currentRevision: 1), isFalse);
       expect(snapshot.matches(currentUserId: 'account-a', currentRevision: 1), isFalse);
     });
 
