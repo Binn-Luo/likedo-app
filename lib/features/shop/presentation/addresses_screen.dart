@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/address_repository.dart';
@@ -10,7 +11,7 @@ class AddressesScreen extends StatefulWidget {
   State<AddressesScreen> createState() => _AddressesScreenState();
 }
 
-class _AddressesScreenState extends State<AddressesScreen> {
+class _AddressesScreenState extends State<AddressesScreen> with AuthSessionAwareState<AddressesScreen> {
   final _repository = AddressRepository();
   late Future<List<CustomerAddress>> _future;
   bool _busy = false;
@@ -21,11 +22,11 @@ class _AddressesScreenState extends State<AddressesScreen> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
-    AuthService.instance.addListener(_handleAuthChanged);
     _future = _loadAddresses();
   }
 
-  void _handleAuthChanged() {
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
     final nextUserId = AuthService.instance.currentUser?.id;
     if (nextUserId == _activeUserId) return;
     _activeUserId = nextUserId;
@@ -38,12 +39,13 @@ class _AddressesScreenState extends State<AddressesScreen> {
   }
 
   Future<List<CustomerAddress>> _loadAddresses() async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     final generation = ++_requestGeneration;
     if (userId == null) return [];
     final rows = await _repository.fetchAddresses();
     if (!mounted || generation != _requestGeneration ||
-        AuthService.instance.currentUser?.id != userId) return [];
+        !isCurrentAuthSession(session)) return [];
     return rows;
   }
 
@@ -55,7 +57,6 @@ class _AddressesScreenState extends State<AddressesScreen> {
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
     _requestGeneration++;
     super.dispose();
   }
