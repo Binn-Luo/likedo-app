@@ -206,6 +206,7 @@ class _SellerProductsScreenState extends State<SellerProductsScreen> with AuthSe
       ),
       floatingActionButton:FloatingActionButton.extended(onPressed:()=>_edit(),icon:const Icon(Icons.add),label:Text(zh?'新增商品':'Add product')),
       body:FutureBuilder<List<SellerProduct>>(
+        key: ValueKey(AuthService.instance.currentUser?.id),
         future:_future,
         builder:(context,snapshot){
           if(snapshot.connectionState==ConnectionState.waiting)return const Center(child:CircularProgressIndicator());
