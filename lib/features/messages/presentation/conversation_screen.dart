@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/chat_models.dart';
@@ -18,7 +19,7 @@ class ConversationScreen extends StatefulWidget {
   State<ConversationScreen> createState() => _ConversationScreenState();
 }
 
-class _ConversationScreenState extends State<ConversationScreen> {
+class _ConversationScreenState extends State<ConversationScreen> with AuthSessionAwareState<ConversationScreen> {
   final _repository = MessagesRepository();
   final _composer = TextEditingController();
   final _scroll = ScrollController();
@@ -34,7 +35,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
-    AuthService.instance.addListener(_handleAuthChanged);
     if (AuthService.instance.isSignedIn) {
       _load(markRead: true);
       _subscribe();
@@ -43,9 +43,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
   }
 
-  void _handleAuthChanged() {
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
     if (!mounted) return;
-    final currentUserId = AuthService.instance.currentUser?.id;
+    final currentUserId = change.currentUserId;
     final accountChanged = currentUserId != _activeUserId;
     if (accountChanged) {
       _loadGeneration++;
@@ -78,13 +79,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   void _subscribe() {
     if (!AuthService.instance.isConfigured || !AuthService.instance.isSignedIn || _channel != null) return;
+    final session = AuthService.instance.sessionSnapshot;
     _channel = Supabase.instance.client.channel('conversation:${widget.conversationId}')
       .onPostgresChanges(
         event: PostgresChangeEvent.insert,
         schema: 'public',
         table: 'messages',
         filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'conversation_id', value: widget.conversationId),
-        callback: (_) => _load(markRead: true),
+        callback: (_) {
+          if (isCurrentAuthSession(session)) _load(markRead: true);
+        },
       )
       .onPostgresChanges(
         event: PostgresChangeEvent.update,
@@ -95,27 +99,30 @@ class _ConversationScreenState extends State<ConversationScreen> {
           column: 'conversation_id',
           value: widget.conversationId,
         ),
-        callback: (_) => _load(markRead: false),
+        callback: (_) {
+          if (isCurrentAuthSession(session)) _load(markRead: false);
+        },
       ).subscribe();
   }
 
   Future<void> _load({bool markRead = false}) async {
+    final session = AuthService.instance.sessionSnapshot;
     final generation = ++_loadGeneration;
-    if (!AuthService.instance.isSignedIn) {
+    if (session.userId == null) {
       if (mounted) setState(() { _messages = []; _loading = false; _error = null; });
       return;
     }
-    final requestedUserId = AuthService.instance.currentUser?.id;
+    final requestedUserId = session.userId;
     if (requestedUserId == null) {
       if (mounted) setState(() { _messages = []; _loading = false; _error = null; });
       return;
     }
     try {
       final rows = await _repository.fetchMessages(widget.conversationId);
-      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || !isCurrentAuthSession(session)) return;
       setState(() { _messages = rows; _loading = false; _error = null; });
       if (markRead && rows.isNotEmpty) {
-        if (generation == _loadGeneration && AuthService.instance.currentUser?.id == requestedUserId) {
+        if (generation == _loadGeneration && isCurrentAuthSession(session)) {
           await _repository.markConversationRead(widget.conversationId);
         }
       }
@@ -129,7 +136,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   }
 
   Future<void> _send() async {
-    final requestedUserId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final requestedUserId = session.userId;
     final value = _composer.text.trim();
     if (requestedUserId == null || requestedUserId != _activeUserId ||
         value.isEmpty || _sending) return;
@@ -153,7 +161,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
   @override
   void dispose() {
     _loadGeneration++;
-    AuthService.instance.removeListener(_handleAuthChanged);
     _composer.dispose();
     _scroll.dispose();
     final channel = _channel;
