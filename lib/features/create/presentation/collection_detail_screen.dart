@@ -56,6 +56,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> with Au
         title: Text(zh ? '合集' : 'Collection'),
         actions: [
           FutureBuilder<PostCollection>(
+            key: ValueKey(AuthService.instance.currentUser?.id),
             future: _future,
             builder: (context, snapshot) {
               final userId = AuthService.instance.currentUser?.id;
@@ -72,6 +73,7 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> with Au
         ],
       ),
       body: FutureBuilder<PostCollection>(
+        key: ValueKey(AuthService.instance.currentUser?.id),
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
