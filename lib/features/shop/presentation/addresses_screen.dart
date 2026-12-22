@@ -62,7 +62,8 @@ class _AddressesScreenState extends State<AddressesScreen> with AuthSessionAware
   }
 
   Future<void> _edit({CustomerAddress? address}) async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null || _busy) return;
     final s = AppStrings.of(context);
     final zh = s.isZh;
@@ -149,9 +150,9 @@ class _AddressesScreenState extends State<AddressesScreen> with AuthSessionAware
         ),
       );
       if (result != true || !mounted ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(session)) return;
       final existingAddresses = await _repository.fetchAddresses();
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _repository.saveAddress(
         id: address?.id,
         values: {
@@ -168,16 +169,16 @@ class _AddressesScreenState extends State<AddressesScreen> with AuthSessionAware
         },
         makeDefault: makeDefault || (address == null && existingAddresses.isEmpty),
       );
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _reload();
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(zh ? '保存失败，请检查地址信息' : 'Could not save address')),
         );
       }
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         setState(() => _busy = false);
       }
       for (final controller in [
@@ -197,28 +198,30 @@ class _AddressesScreenState extends State<AddressesScreen> with AuthSessionAware
     ));
 
   Future<void> _setDefault(CustomerAddress address) async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null || _busy) return;
     setState(() => _busy = true);
     try {
       await _repository.setDefault(address.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _reload();
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(AppStrings.of(context).isZh ? '设置默认地址失败' : 'Could not set default address')),
         );
       }
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         setState(() => _busy = false);
       }
     }
   }
 
   Future<void> _delete(CustomerAddress address) async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null || _busy) return;
     final s = AppStrings.of(context);
     setState(() => _busy = true);
@@ -235,18 +238,18 @@ class _AddressesScreenState extends State<AddressesScreen> with AuthSessionAware
         ),
       );
       if (confirm != true || !mounted ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(session)) return;
       await _repository.deleteAddress(address.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _reload();
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(s.isZh ? '删除失败' : 'Could not delete address')),
         );
       }
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         setState(() => _busy = false);
       }
     }
