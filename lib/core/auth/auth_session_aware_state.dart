@@ -26,6 +26,7 @@ mixin AuthSessionAwareState<T extends StatefulWidget> on State<T> {
   }
 
   void _handleAuthSessionChanged(AuthSessionChange change) {
+    if (!mounted) return;
     _authSessionSnapshot = AuthService.instance.sessionSnapshot;
     onAuthSessionChanged(change);
   }
