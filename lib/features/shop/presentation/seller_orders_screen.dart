@@ -211,6 +211,7 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> with AuthSessio
         ],
       ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
+        key: ValueKey(AuthService.instance.currentUser?.id),
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
