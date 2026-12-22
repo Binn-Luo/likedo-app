@@ -83,30 +83,36 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> {
     final userId = AuthService.instance.currentUser?.id;
     if (userId == null) return;
     final id = request['id']?.toString() ?? '';
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(accept
-            ? (zh ? '同意售后申请？' : 'Accept after-sales request?')
-            : (zh ? '拒绝售后申请？' : 'Reject after-sales request?')),
-        content: Text(accept
-            ? (zh ? '同意申请不代表已经退款，后续退货和退款仍需完成。' : 'Acceptance does not issue a refund. Return and refund steps remain.')
-            : (zh ? '拒绝后，买家会看到申请被拒绝。' : 'The buyer will see that the request was rejected.')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(zh ? '返回' : 'Back'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(zh ? '确认' : 'Confirm'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted || AuthService.instance.currentUser?.id != userId) return;
+    if (id.isEmpty || _busy.contains(id)) return;
+
+    // Lock before opening the confirmation dialog. This prevents rapid taps
+    // from stacking multiple dialogs for the same request.
     setState(() => _busy.add(id));
     try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(accept
+              ? (zh ? '同意售后申请？' : 'Accept after-sales request?')
+              : (zh ? '拒绝售后申请？' : 'Reject after-sales request?')),
+          content: Text(accept
+              ? (zh ? '同意申请不代表已经退款，后续退货和退款仍需完成。' : 'Acceptance does not issue a refund. Return and refund steps remain.')
+              : (zh ? '拒绝后，买家会看到申请被拒绝。' : 'The buyer will see that the request was rejected.')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(zh ? '返回' : 'Back'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(zh ? '确认' : 'Confirm'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted ||
+          AuthService.instance.currentUser?.id != userId) return;
+
       await _repository.decideAsSeller(requestId: id, accept: accept);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       await _refresh();
@@ -117,7 +123,9 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> {
         );
       }
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) setState(() => _busy.remove(id));
+      if (mounted && AuthService.instance.currentUser?.id == userId) {
+        setState(() => _busy.remove(id));
+      }
     }
   }
 
