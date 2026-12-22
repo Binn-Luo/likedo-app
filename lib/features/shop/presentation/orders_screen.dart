@@ -333,6 +333,7 @@ class _OrdersScreenState extends State<OrdersScreen> with AuthSessionAwareState<
         ],
       ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
+        key: ValueKey(AuthService.instance.currentUser?.id),
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
