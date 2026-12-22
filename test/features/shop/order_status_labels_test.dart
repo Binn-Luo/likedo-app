@@ -39,4 +39,22 @@ void main() {
       expect(OrderStatusLabels.refund('under_manual_review', zh: true), 'under_manual_review');
     });
   });
+
+  group('OrderStatusLabels.afterSales', () {
+    test('localizes after-sales states in Chinese and English', () {
+      expect(OrderStatusLabels.afterSales('submitted', zh: true), '待商家审核');
+      expect(OrderStatusLabels.afterSales('submitted', zh: false), 'Awaiting seller review');
+      expect(OrderStatusLabels.afterSales('seller_accepted', zh: true), '商家已同意');
+      expect(OrderStatusLabels.afterSales('return_in_transit', zh: false), 'Return in transit');
+      expect(OrderStatusLabels.afterSales('refund_pending', zh: true), '退款处理中');
+      expect(OrderStatusLabels.afterSales('refunded', zh: false), 'Refunded');
+    });
+
+    test('preserves unknown after-sales states', () {
+      expect(
+        OrderStatusLabels.afterSales('awaiting_carrier_scan', zh: true),
+        'awaiting_carrier_scan',
+      );
+    });
+  });
 }
