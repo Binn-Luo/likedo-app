@@ -56,14 +56,9 @@ class _CreateScreenState extends State<CreateScreen> {
         contentType: 'video',
       ),
       _CreateOption(
-        label: strings.isZh ? '图文' : 'Image & text',
-        icon: Icons.photo_library_outlined,
-        contentType: 'image_text',
-      ),
-      _CreateOption(
-        label: strings.isZh ? '文字动态' : 'Text post',
-        icon: Icons.edit_note,
-        contentType: 'text',
+        label: strings.isZh ? '动态' : 'Dynamic',
+        icon: Icons.dynamic_feed_outlined,
+        isDynamic: true,
       ),
       _CreateOption(
         label: strings.isZh ? '作品集 / 视频合集' : 'Collections',
@@ -123,6 +118,59 @@ class _CreateScreenState extends State<CreateScreen> {
       );
       return;
     }
+    if (option.isDynamic) {
+      final format = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) {
+          final isZh = strings.isZh;
+          return SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.edit_note_outlined),
+                  title: Text(isZh ? '文字' : 'Text'),
+                  onTap: () => Navigator.pop(sheetContext, 'text'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.image_outlined),
+                  title: Text(isZh ? '图片' : 'Photo'),
+                  onTap: () => Navigator.pop(sheetContext, 'image'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: Text(isZh ? '图文' : 'Image & text'),
+                  onTap: () => Navigator.pop(sheetContext, 'image_text'),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          );
+        },
+      );
+      if (format == null || !context.mounted) return;
+      final signedIn = await requireSignIn(context, reason: 'create');
+      if (!signedIn || !context.mounted) return;
+      final imageOnly = format == 'image';
+      final contentType = format == 'text' ? 'text' : 'image_text';
+      final published = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => _CreatePostEditor(
+            contentType: contentType,
+            imageOnly: imageOnly,
+          ),
+        ),
+      );
+      if (published == true && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(strings.isZh ? '发布成功' : 'Published successfully'),
+          ),
+        );
+      }
+      return;
+    }
     final contentType = option.contentType;
     if (contentType == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -162,6 +210,7 @@ class _CreateOption {
     this.contentType,
     this.isDrafts = false,
     this.isCollection = false,
+    this.isDynamic = false,
   });
 
   final String label;
@@ -169,13 +218,19 @@ class _CreateOption {
   final String? contentType;
   final bool isDrafts;
   final bool isCollection;
+  final bool isDynamic;
 }
 
 class _CreatePostEditor extends StatefulWidget {
-  const _CreatePostEditor({required this.contentType, this.draft});
+  const _CreatePostEditor({
+    required this.contentType,
+    this.draft,
+    this.imageOnly = false,
+  });
 
   final String contentType;
   final PostDraft? draft;
+  final bool imageOnly;
 
   @override
   State<_CreatePostEditor> createState() => _CreatePostEditorState();
@@ -253,7 +308,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       if (widget.contentType == 'image_text') {
         final picked = await _picker.pickMultiImage(
           imageQuality: 88,
-          limit: 10,
+          limit: widget.imageOnly ? 1 : 10,
         );
         if (picked.isNotEmpty && mounted) {
           setState(() {
@@ -387,7 +442,11 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
     final strings = AppStrings.of(context);
     final title = _titleController.text.trim();
     final body = _bodyController.text.trim();
-    if (title.isEmpty && body.isEmpty) {
+    final hasSelectedImage = _images.isNotEmpty ||
+        _draftMediaItems.isNotEmpty ||
+        _draftMediaPath != null;
+    if (title.isEmpty && body.isEmpty &&
+        !(widget.imageOnly && hasSelectedImage)) {
       setState(() => _error = strings.isZh
           ? '请填写标题或正文。'
           : 'Add a title or some text before publishing.');
