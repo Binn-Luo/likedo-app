@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/auth/auth_service.dart';
 
 class ProfileRepository {
   SupabaseClient get _client {
@@ -18,15 +19,20 @@ class ProfileRepository {
   }
 
   Future<Map<String, dynamic>?> fetchProfile() async {
+    final session = AuthService.instance.sessionSnapshot;
     final user = _user;
-    return await _client.from('profiles')
+    final row = await _client.from('profiles')
         .select('id, username, display_name, avatar_url, bio, created_at')
         .eq('id', user.id).maybeSingle();
+    if (!AuthService.instance.isCurrentSession(session)) return null;
+    return row;
   }
 
   Future<Map<String, dynamic>> fetchStats() async {
+    final session = AuthService.instance.sessionSnapshot;
     final user = _user;
     final result = await _client.rpc('get_profile_social_stats', params: {'target_user_id': user.id});
+    if (!AuthService.instance.isCurrentSession(session)) return {'followers': 0, 'following': 0, 'mutual': 0, 'likes': 0};
     final row = result is List && result.isNotEmpty
         ? Map<String, dynamic>.from(result.first as Map)
         : <String, dynamic>{};
@@ -53,6 +59,7 @@ class ProfileRepository {
       final followingIds = following.map((item) => item['following_id'] as String).toSet();
       mutualCount = followerIds.intersection(followingIds).length;
     }
+    if (!AuthService.instance.isCurrentSession(session)) return {'followers': 0, 'following': 0, 'mutual': 0, 'likes': 0};
     return {
       'followers': row['followers_count'] ?? 0,
       'following': row['following_count'] ?? 0,
@@ -66,8 +73,9 @@ class ProfileRepository {
     required String displayName,
     required String bio,
   }) async {
+    final session = AuthService.instance.sessionSnapshot;
     final user = _user;
-    if (user.id != expectedUserId) {
+    if (user.id != expectedUserId || session.userId != expectedUserId) {
       throw StateError('The signed-in account changed. Please reopen profile editing.');
     }
     final name = displayName.trim();
@@ -87,7 +95,7 @@ class ProfileRepository {
     if (updated == null) {
       throw StateError('Profile update was not applied for the expected account.');
     }
-    if (_client.auth.currentUser?.id != expectedUserId) {
+    if (!AuthService.instance.isCurrentSession(session)) {
       throw StateError('The signed-in account changed while saving the profile.');
     }
   }
@@ -98,8 +106,9 @@ class ProfileRepository {
     required String extension,
     required String contentType,
   }) async {
+    final session = AuthService.instance.sessionSnapshot;
     final user = _user;
-    if (user.id != expectedUserId) {
+    if (user.id != expectedUserId || session.userId != expectedUserId) {
       throw StateError('The signed-in account changed. Please retry.');
     }
     if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) {
@@ -132,7 +141,7 @@ class ProfileRepository {
     );
 
     try {
-      if (_client.auth.currentUser?.id != expectedUserId) {
+      if (!AuthService.instance.isCurrentSession(session)) {
         throw StateError('The signed-in account changed during avatar upload.');
       }
       final publicUrl = storage.getPublicUrl(objectPath);
@@ -145,7 +154,7 @@ class ProfileRepository {
       if (updated == null) {
         throw StateError('Avatar update was not applied to the expected account.');
       }
-      if (_client.auth.currentUser?.id != expectedUserId) {
+      if (!AuthService.instance.isCurrentSession(session)) {
         throw StateError('The signed-in account changed while saving the avatar.');
       }
       return publicUrl;
