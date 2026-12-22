@@ -1,4 +1,4 @@
-/// Localized labels for order, shipment, and refund lifecycle states.
+/// Localized labels for order, shipment, refund, and after-sales lifecycle states.
 class OrderStatusLabels {
   OrderStatusLabels._();
 
@@ -60,6 +60,34 @@ class OrderStatusLabels {
     'rejected': 'Rejected',
   };
 
+  static const _afterSalesZh = {
+    'submitted': '待商家审核',
+    'seller_accepted': '商家已同意',
+    'seller_rejected': '商家已拒绝',
+    'return_in_transit': '退货运输中',
+    'return_received': '商家已收货',
+    'approved': '退款已批准',
+    'rejected': '申请已拒绝',
+    'refund_pending': '退款处理中',
+    'refunded': '已退款',
+    'closed': '已关闭',
+    'cancelled': '已取消',
+  };
+
+  static const _afterSalesEn = {
+    'submitted': 'Awaiting seller review',
+    'seller_accepted': 'Accepted by seller',
+    'seller_rejected': 'Rejected by seller',
+    'return_in_transit': 'Return in transit',
+    'return_received': 'Return received',
+    'approved': 'Refund approved',
+    'rejected': 'Request rejected',
+    'refund_pending': 'Refund pending',
+    'refunded': 'Refunded',
+    'closed': 'Closed',
+    'cancelled': 'Cancelled',
+  };
+
   static String order(String status, {required bool zh}) =>
       (zh ? _orderZh : _orderEn)[status] ?? status;
 
@@ -68,4 +96,7 @@ class OrderStatusLabels {
 
   static String refund(String status, {required bool zh}) =>
       (zh ? _refundZh : _refundEn)[status] ?? status;
+
+  static String afterSales(String status, {required bool zh}) =>
+      (zh ? _afterSalesZh : _afterSalesEn)[status] ?? status;
 }

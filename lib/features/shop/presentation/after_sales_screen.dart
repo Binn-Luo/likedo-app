@@ -4,6 +4,7 @@ import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/after_sales_repository.dart';
+import 'order_status_labels.dart';
 
 class AfterSalesScreen extends StatefulWidget {
   const AfterSalesScreen({super.key, this.sellerMode = false});
@@ -62,23 +63,6 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> {
     AuthService.instance.removeListener(_handleAuthChanged);
     _requestGeneration++;
     super.dispose();
-  }
-
-  String _status(String status, bool zh) {
-    const labels = {
-      'submitted': ['待商家审核', 'Awaiting seller review'],
-      'seller_accepted': ['商家已同意', 'Accepted by seller'],
-      'seller_rejected': ['商家已拒绝', 'Rejected by seller'],
-      'return_in_transit': ['退货运输中', 'Return in transit'],
-      'return_received': ['商家已收货', 'Return received'],
-      'approved': ['退款已批准', 'Refund approved'],
-      'rejected': ['申请已拒绝', 'Request rejected'],
-      'refund_pending': ['退款处理中', 'Refund pending'],
-      'refunded': ['已退款', 'Refunded'],
-      'closed': ['已关闭', 'Closed'],
-      'cancelled': ['已取消', 'Cancelled'],
-    };
-    return labels[status]?[zh ? 0 : 1] ?? status;
   }
 
   String _reason(String reason, bool zh) {
@@ -208,7 +192,7 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> {
                                 style: const TextStyle(fontWeight: FontWeight.w700),
                               ),
                             ),
-                            Chip(label: Text(_status(status, zh))),
+                            Chip(label: Text(OrderStatusLabels.afterSales(status, zh: zh))),
                           ],
                         ),
                         const SizedBox(height: 6),
