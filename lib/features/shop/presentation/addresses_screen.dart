@@ -77,6 +77,7 @@ class _AddressesScreenState extends State<AddressesScreen> {
     final notes = TextEditingController(text: address?.deliveryNotes ?? '');
     bool makeDefault = address?.isDefault ?? false;
     final formKey = GlobalKey<FormState>();
+    setState(() => _busy = true);
     try {
       final result = await showDialog<bool>(
         context: context,
@@ -148,7 +149,6 @@ class _AddressesScreenState extends State<AddressesScreen> {
       );
       if (result != true || !mounted ||
           AuthService.instance.currentUser?.id != userId) return;
-      setState(() => _busy = true);
       final existingAddresses = await _repository.fetchAddresses();
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       await _repository.saveAddress(
@@ -220,21 +220,21 @@ class _AddressesScreenState extends State<AddressesScreen> {
     final userId = AuthService.instance.currentUser?.id;
     if (userId == null || _busy) return;
     final s = AppStrings.of(context);
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(s.isZh ? '删除地址？' : 'Delete address?'),
-        content: Text(s.isZh ? '删除后无法用于新的订单配送。' : 'This address will no longer be available for new deliveries.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.isZh ? '取消' : 'Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(s.isZh ? '删除' : 'Delete')),
-        ],
-      ),
-    );
-    if (confirm != true || !mounted ||
-        AuthService.instance.currentUser?.id != userId) return;
     setState(() => _busy = true);
     try {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(s.isZh ? '删除地址？' : 'Delete address?'),
+          content: Text(s.isZh ? '删除后无法用于新的订单配送。' : 'This address will no longer be available for new deliveries.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(s.isZh ? '取消' : 'Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(s.isZh ? '删除' : 'Delete')),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted ||
+          AuthService.instance.currentUser?.id != userId) return;
       await _repository.deleteAddress(address.id);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       await _reload();
