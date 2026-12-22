@@ -27,6 +27,7 @@ class AppStrings {
   String get audio => isZh ? '音频' : 'Audio';
   String get nearby => isZh ? '附近' : 'Nearby';
   String get marketplace => isZh ? '商城' : 'Shop';
+  String get dynamic => isZh ? '动态' : 'Dynamic';
   String get all => isZh ? '全部' : 'All';
 
   String get login => isZh ? '登录 / 注册' : 'Log in / Sign up';
