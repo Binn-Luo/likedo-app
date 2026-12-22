@@ -375,7 +375,6 @@ class _NotificationsTabState extends State<_NotificationsTab> with AuthSessionAw
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
     TabRefreshController.listenable(3).addListener(_handleTabReselected);
-    AuthService.instance.addListener(_handleAuthChanged);
     if (AuthService.instance.isSignedIn) {
       _load();
     } else {
@@ -385,7 +384,6 @@ class _NotificationsTabState extends State<_NotificationsTab> with AuthSessionAw
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
     TabRefreshController.listenable(3).removeListener(_handleTabReselected);
     super.dispose();
   }
@@ -394,9 +392,10 @@ class _NotificationsTabState extends State<_NotificationsTab> with AuthSessionAw
     if (mounted) _load();
   }
 
-  void _handleAuthChanged() {
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
     if (!mounted) return;
-    final currentUserId = AuthService.instance.currentUser?.id;
+    final currentUserId = change.currentUserId;
     if (currentUserId != _activeUserId) {
       _loadGeneration++;
       _activeUserId = currentUserId;
