@@ -212,15 +212,12 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
   void onAuthSessionChanged(AuthSessionChange change) {
     if (!mounted) return;
 
-    if (change.currentUserId == null) {
-      setState(() {
-        _isLiked = false;
-        _isBookmarked = false;
-      });
-      return;
-    }
-
-    _loadEngagementState();
+    setState(() {
+      _isLiked = false;
+      _isBookmarked = false;
+      _interactionBusy = false;
+    });
+    if (change.currentUserId != null) _loadEngagementState();
   }
 
   Future<void> _loadEngagementState() async {
@@ -348,7 +345,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
         if (counts != null) _commentCount = counts.commentCount;
       });
     } catch (_) {
-      _showActionError();
+      if (mounted && isCurrentAuthSession(session)) _showActionError();
     } finally {
       if (mounted && isCurrentAuthSession(session)) setState(() => _interactionBusy = false);
     }
