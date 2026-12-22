@@ -18,6 +18,7 @@ class _CartScreenState extends State<CartScreen> {
   List<ShopCartItem> _items = [];
   bool _loading = true;
   int _loadGeneration = 0;
+  final Set<String> _busyItemIds = <String>{};
   String? _activeUserId;
 
   @override
@@ -36,19 +37,20 @@ class _CartScreenState extends State<CartScreen> {
     if (!mounted) return;
     setState(() {
       _items = [];
+      _busyItemIds.clear();
       _loading = nextUserId != null;
     });
     if (nextUserId != null) _load();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool showLoading = true}) async {
     final userId = AuthService.instance.currentUser?.id;
     final generation = ++_loadGeneration;
     if (userId == null) {
       if (mounted) setState(() { _items = []; _loading = false; });
       return;
     }
-    if (mounted) setState(() => _loading = true);
+    if (showLoading && mounted) setState(() => _loading = true);
     try {
       final items = await _repository.fetchCart();
       if (!mounted || generation != _loadGeneration ||
@@ -68,37 +70,40 @@ class _CartScreenState extends State<CartScreen> {
     super.dispose();
   }
 
-  Future<void> _change(ShopCartItem item, int quantity) async {
+  Future<void> _mutateItem(
+    ShopCartItem item, {
+    int? quantity,
+    bool remove = false,
+  }) async {
     final userId = AuthService.instance.currentUser?.id;
-    if (userId == null) return;
+    if (userId == null || _busyItemIds.contains(item.id)) return;
+    setState(() => _busyItemIds.add(item.id));
     try {
-      await _repository.setQuantity(item.id, quantity);
+      if (remove) {
+        await _repository.removeFromCart(item.id);
+      } else if (quantity != null) {
+        await _repository.setQuantity(item.id, quantity);
+      }
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
-      await _load();
+      await _load(showLoading: false);
     } catch (_) {
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       final zh = AppStrings.of(context).isZh;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(zh ? '更新购物车失败，请重试' : 'Could not update cart. Try again.'),
+        content: Text(remove
+            ? (zh ? '移除商品失败，请重试' : 'Could not remove item. Try again.')
+            : (zh ? '更新购物车失败，请重试' : 'Could not update cart. Try again.')),
       ));
+    } finally {
+      if (mounted) setState(() => _busyItemIds.remove(item.id));
     }
   }
 
-  Future<void> _remove(ShopCartItem item) async {
-    final userId = AuthService.instance.currentUser?.id;
-    if (userId == null) return;
-    try {
-      await _repository.removeFromCart(item.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
-      await _load();
-    } catch (_) {
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
-      final zh = AppStrings.of(context).isZh;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(zh ? '移除商品失败，请重试' : 'Could not remove item. Try again.'),
-      ));
-    }
-  }
+  Future<void> _change(ShopCartItem item, int quantity) =>
+      _mutateItem(item, quantity: quantity);
+
+  Future<void> _remove(ShopCartItem item) =>
+      _mutateItem(item, remove: true);
 
   @override
   Widget build(BuildContext context) {
@@ -122,6 +127,7 @@ class _CartScreenState extends State<CartScreen> {
             separatorBuilder: (_, __) => const Divider(height: 1),
             itemBuilder: (context, index) {
               final item = _items[index];
+              final itemBusy = _busyItemIds.contains(item.id);
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(vertical: 6),
                 leading: SizedBox(width: 60, height: 60, child: item.product.coverImageUrl == null
@@ -135,10 +141,10 @@ class _CartScreenState extends State<CartScreen> {
                   if (item.variantUnavailable) s.isZh ? '商品或规格已下架，请移除' : 'Product or SKU unavailable, remove it',
                 ].join(' · ')),
                 trailing: SizedBox(width: 150, child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  IconButton(visualDensity: VisualDensity.compact, onPressed: () => _change(item, item.quantity - 1), icon: const Icon(Icons.remove_circle_outline)),
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: itemBusy ? null : () => _change(item, item.quantity - 1), icon: const Icon(Icons.remove_circle_outline)),
                   Text('${item.quantity}'),
-                  IconButton(visualDensity: VisualDensity.compact, onPressed: item.quantity < item.stockQuantity ? () => _change(item, item.quantity + 1) : null, icon: const Icon(Icons.add_circle_outline)),
-                  IconButton(visualDensity: VisualDensity.compact, tooltip: s.isZh ? '移除' : 'Remove', onPressed: () => _remove(item), icon: const Icon(Icons.delete_outline)),
+                  IconButton(visualDensity: VisualDensity.compact, onPressed: !itemBusy && item.quantity < item.stockQuantity ? () => _change(item, item.quantity + 1) : null, icon: const Icon(Icons.add_circle_outline)),
+                  IconButton(visualDensity: VisualDensity.compact, tooltip: s.isZh ? '移除' : 'Remove', onPressed: itemBusy ? null : () => _remove(item), icon: const Icon(Icons.delete_outline)),
                 ])),
               );
             },
