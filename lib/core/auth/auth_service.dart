@@ -18,13 +18,20 @@ class AuthSessionSnapshot {
   final String? userId;
   final int revision;
 
+  bool matchesIdentity({
+    required String? currentUserId,
+    required int currentRevision,
+  }) =>
+      userId == currentUserId && revision == currentRevision;
+
   bool matches({
     required String? currentUserId,
     required int currentRevision,
   }) =>
-      userId != null &&
-      userId == currentUserId &&
-      revision == currentRevision;
+      userId != null && matchesIdentity(
+        currentUserId: currentUserId,
+        currentRevision: currentRevision,
+      );
 }
 
 /// Emitted only when the authenticated user identity changes. Token refreshes
@@ -104,8 +111,10 @@ class AuthService extends ChangeNotifier {
   /// Checks identity/revision for both signed-in and guest public reads.
   /// Use [isCurrentSession] for private account-owned operations.
   bool isCurrentIdentity(AuthSessionSnapshot snapshot) =>
-      snapshot.userId == currentUser?.id &&
-      snapshot.revision == _sessionRevision;
+      snapshot.matchesIdentity(
+        currentUserId: currentUser?.id,
+        currentRevision: _sessionRevision,
+      );
 
   /// Registers a single global account-lifecycle listener.
   ///
