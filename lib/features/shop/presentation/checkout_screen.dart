@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
@@ -19,7 +20,7 @@ class CheckoutScreen extends StatefulWidget {
   State<CheckoutScreen> createState() => _CheckoutScreenState();
 }
 
-class _CheckoutScreenState extends State<CheckoutScreen> {
+class _CheckoutScreenState extends State<CheckoutScreen> with AuthSessionAwareState<CheckoutScreen> {
   final _addresses = AddressRepository();
   final _orders = OrderRepository();
   String _idempotencyKey = const Uuid().v4();
@@ -38,11 +39,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
-    AuthService.instance.addListener(_handleAuthChanged);
     _loadAddresses();
   }
 
-  void _handleAuthChanged() {
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
     final nextUserId = AuthService.instance.currentUser?.id;
     if (nextUserId == _activeUserId) return;
     _activeUserId = nextUserId;
@@ -63,7 +64,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Future<void> _loadAddresses() async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     final generation = ++_requestGeneration;
     if (userId == null) {
       if (mounted) setState(() { _items = []; _loading = false; });
@@ -76,7 +78,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     try {
       final rows = await _addresses.fetchAddresses();
       if (!mounted || generation != _requestGeneration ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(session)) return;
       setState(() {
         _items = rows;
         if (_selectedAddressId == null && rows.isNotEmpty) {
@@ -98,7 +100,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
     _requestGeneration++;
     super.dispose();
   }
@@ -111,7 +112,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Future<void> _placeOrder() async {
     final s = AppStrings.of(context);
     final addressId = _selectedAddressId;
-    final userId = AuthService.instance.currentUser?.id;
+    final sessionSnapshot = AuthService.instance.sessionSnapshot;
+    final userId = sessionSnapshot.userId;
     if (addressId == null || userId == null) return;
     final generation = ++_requestGeneration;
     setState(() {
@@ -124,7 +126,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         idempotencyKey: _idempotencyKey,
       );
       if (!mounted || generation != _requestGeneration ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(sessionSnapshot)) return;
       final pricedOrders = <Map<String, dynamic>>[];
       for (final rawOrder in result) {
         final order = Map<String, dynamic>.from(rawOrder);
@@ -133,7 +135,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           try {
             final quote = await _orders.finalizeOrderPricing(orderId: orderId);
             if (!mounted || generation != _requestGeneration ||
-                AuthService.instance.currentUser?.id != userId) return;
+                !isCurrentAuthSession(sessionSnapshot)) return;
             order.addAll({
               'pricing_status': 'finalized',
               'subtotal': quote['subtotal'],
@@ -149,14 +151,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         pricedOrders.add(order);
       }
       if (!mounted || generation != _requestGeneration ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(sessionSnapshot)) return;
       setState(() {
         _createdOrders = pricedOrders;
         _submitting = false;
       });
     } catch (error) {
       if (!mounted || generation != _requestGeneration ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(sessionSnapshot)) return;
       final raw = error.toString();
       final message = raw.contains('INSUFFICIENT_STOCK') || raw.contains('INSUFFICIENT_VARIANT_STOCK')
           ? (s.isZh ? '部分商品库存不足，请返回购物车调整数量。' : 'Some items are out of stock. Please update your cart.')
@@ -180,7 +182,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> _payForOrder(Map<String, dynamic> order, bool zh) async {
     if (!AppConfig.airwallexCheckoutEnabled || _payingOrderId != null) return;
-    final userId = AuthService.instance.currentUser?.id;
+    final sessionSnapshot = AuthService.instance.sessionSnapshot;
+    final userId = sessionSnapshot.userId;
     if (userId == null) return;
     final generation = _requestGeneration;
     final idempotencyKey = _idempotencyKey;
@@ -207,7 +210,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       // Account changes invalidate this payment attempt. Never present a
       // previous account's payment session in the newly active account.
       if (!mounted || generation != _requestGeneration ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(sessionSnapshot)) return;
       final session = OneOffSession(
         paymentIntentId: payment['payment_intent_id'] as String,
         clientSecret: payment['client_secret'] as String,
@@ -221,7 +224,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       );
       final result = await Airwallex().presentEntirePaymentFlow(session);
       if (!mounted || generation != _requestGeneration ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(sessionSnapshot)) return;
       setState(() {
         _paymentNotice = switch (result.status) {
           'success' => zh ? '支付已提交，正在等待 LikeDo 服务器验证。订单状态以服务器确认为准。' : 'Payment submitted. LikeDo is waiting for server verification; the server remains authoritative for order status.',
@@ -232,7 +235,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       });
     } catch (error) {
       if (!mounted || generation != _requestGeneration ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(sessionSnapshot)) return;
       final raw = error.toString();
       final message = raw.contains('AIRWALLEX_CREDENTIALS_NOT_CONFIGURED') || raw.contains('FUNCTION_NOT_FOUND') || raw.contains('404')
           ? (zh ? '支付服务尚未完成服务器配置，当前不会扣款。' : 'The payment service is not configured on the server yet. No charge was made.')
@@ -240,7 +243,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       setState(() => _paymentNotice = message);
     } finally {
       if (mounted && generation == _requestGeneration &&
-          AuthService.instance.currentUser?.id == userId) {
+          isCurrentAuthSession(sessionSnapshot)) {
         setState(() => _payingOrderId = null);
       }
     }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/address_repository.dart';
@@ -10,7 +11,7 @@ class AddressesScreen extends StatefulWidget {
   State<AddressesScreen> createState() => _AddressesScreenState();
 }
 
-class _AddressesScreenState extends State<AddressesScreen> {
+class _AddressesScreenState extends State<AddressesScreen> with AuthSessionAwareState<AddressesScreen> {
   final _repository = AddressRepository();
   late Future<List<CustomerAddress>> _future;
   bool _busy = false;
@@ -21,11 +22,11 @@ class _AddressesScreenState extends State<AddressesScreen> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
-    AuthService.instance.addListener(_handleAuthChanged);
     _future = _loadAddresses();
   }
 
-  void _handleAuthChanged() {
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
     final nextUserId = AuthService.instance.currentUser?.id;
     if (nextUserId == _activeUserId) return;
     _activeUserId = nextUserId;
@@ -38,12 +39,13 @@ class _AddressesScreenState extends State<AddressesScreen> {
   }
 
   Future<List<CustomerAddress>> _loadAddresses() async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     final generation = ++_requestGeneration;
     if (userId == null) return [];
     final rows = await _repository.fetchAddresses();
     if (!mounted || generation != _requestGeneration ||
-        AuthService.instance.currentUser?.id != userId) return [];
+        !isCurrentAuthSession(session)) return [];
     return rows;
   }
 
@@ -55,13 +57,13 @@ class _AddressesScreenState extends State<AddressesScreen> {
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
     _requestGeneration++;
     super.dispose();
   }
 
   Future<void> _edit({CustomerAddress? address}) async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null || _busy) return;
     final s = AppStrings.of(context);
     final zh = s.isZh;
@@ -148,9 +150,9 @@ class _AddressesScreenState extends State<AddressesScreen> {
         ),
       );
       if (result != true || !mounted ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(session)) return;
       final existingAddresses = await _repository.fetchAddresses();
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _repository.saveAddress(
         id: address?.id,
         values: {
@@ -167,16 +169,16 @@ class _AddressesScreenState extends State<AddressesScreen> {
         },
         makeDefault: makeDefault || (address == null && existingAddresses.isEmpty),
       );
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _reload();
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(zh ? '保存失败，请检查地址信息' : 'Could not save address')),
         );
       }
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         setState(() => _busy = false);
       }
       for (final controller in [
@@ -196,28 +198,30 @@ class _AddressesScreenState extends State<AddressesScreen> {
     ));
 
   Future<void> _setDefault(CustomerAddress address) async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null || _busy) return;
     setState(() => _busy = true);
     try {
       await _repository.setDefault(address.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _reload();
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(AppStrings.of(context).isZh ? '设置默认地址失败' : 'Could not set default address')),
         );
       }
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         setState(() => _busy = false);
       }
     }
   }
 
   Future<void> _delete(CustomerAddress address) async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null || _busy) return;
     final s = AppStrings.of(context);
     setState(() => _busy = true);
@@ -234,18 +238,18 @@ class _AddressesScreenState extends State<AddressesScreen> {
         ),
       );
       if (confirm != true || !mounted ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(session)) return;
       await _repository.deleteAddress(address.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _reload();
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(s.isZh ? '删除失败' : 'Could not delete address')),
         );
       }
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         setState(() => _busy = false);
       }
     }
@@ -265,6 +269,7 @@ class _AddressesScreenState extends State<AddressesScreen> {
         icon: const Icon(Icons.add), label: Text(s.isZh ? '新增地址' : 'Add address'),
       ),
       body: FutureBuilder<List<CustomerAddress>>(
+        key: ValueKey(AuthService.instance.currentUser?.id),
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());

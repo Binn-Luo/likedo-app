@@ -59,20 +59,29 @@ class PostCollection {
 class PostCollectionRepository {
   SupabaseClient get _client => Supabase.instance.client;
 
-  String get _userId {
-    final id = AuthService.instance.currentUser?.id;
+  void _ensureIdentity(AuthSessionSnapshot snapshot) {
+    if (!AuthService.instance.isCurrentIdentity(snapshot)) {
+      throw StateError('The active account changed while loading this collection.');
+    }
+  }
+
+  String _requireUserId(AuthSessionSnapshot snapshot) {
+    final id = snapshot.userId;
     if (id == null) throw StateError('Sign in is required.');
     return id;
   }
 
   Future<List<CollectionPost>> fetchEligiblePosts(String type) async {
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = _requireUserId(session);
     final rows = await _client
         .from('posts')
         .select('id, title, content_type, visibility, description')
-        .eq('author_id', _userId)
+        .eq('author_id', userId)
         .neq('content_type', 'collection')
         .order('created_at', ascending: false)
         .limit(200);
+    _ensureIdentity(session);
     final eligible = rows.where((row) {
       final contentType = row['content_type'] as String? ?? '';
       if (type == 'videos') {
@@ -93,6 +102,8 @@ class PostCollectionRepository {
     required List<String> itemIds,
     String? coverPostId,
   }) async {
+    final session = AuthService.instance.sessionSnapshot;
+    _requireUserId(session);
     final result = await _client.rpc('save_post_collection', params: {
       'p_collection_id': collectionId,
       'p_title': title,
@@ -102,27 +113,33 @@ class PostCollectionRepository {
       'p_item_ids': itemIds,
       'p_cover_post_id': coverPostId ?? itemIds.first,
     });
+    _ensureIdentity(session);
     return result as String;
   }
 
   Future<PostCollection> fetch(String id) async {
+    final session = AuthService.instance.sessionSnapshot;
     final parent = await _client
         .from('posts')
         .select('id, author_id, title, description, visibility')
         .eq('id', id)
         .eq('content_type', 'collection')
         .single();
+    _ensureIdentity(session);
     final meta = await _client
         .from('post_collections')
         .select('collection_type, cover_post_id')
         .eq('post_id', id)
         .single();
+    _ensureIdentity(session);
     final links = await _client
         .from('post_collection_items')
         .select('item_post_id, sort_order')
         .eq('collection_id', id)
         .order('sort_order');
+    _ensureIdentity(session);
     final ids = links.map((row) => row['item_post_id'] as String).toList();
+    _ensureIdentity(session);
     final rawItems = ids.isEmpty
         ? <Map<String, dynamic>>[]
         : (await _client
@@ -131,6 +148,8 @@ class PostCollectionRepository {
                 .inFilter('id', ids))
             .map((row) => Map<String, dynamic>.from(row))
             .toList();
+    _ensureIdentity(session);
+    _ensureIdentity(session);
     final mediaRows = ids.isEmpty
         ? <Map<String, dynamic>>[]
         : (await _client
@@ -165,13 +184,16 @@ class PostCollectionRepository {
       final thumbnailPath = row['thumbnail_url'] as String? ??
           (isVideo ? null : primaryMedia?['object_path'] as String? ?? row['media_url'] as String?);
       final url = await resolve(mediaPath);
+      _ensureIdentity(session);
       final thumbnailUrl = await resolve(thumbnailPath);
+      _ensureIdentity(session);
       items.add(CollectionPost.fromMap({
         ...row,
         'resolved_media_url': url,
         'resolved_thumbnail_url': thumbnailUrl,
       }));
     }
+    _ensureIdentity(session);
     final byId = {for (final item in items) item.id: item};
     final coverId = meta['cover_post_id'] as String?;
     final coverUrl = coverId == null ? null : byId[coverId]?.thumbnailUrl;

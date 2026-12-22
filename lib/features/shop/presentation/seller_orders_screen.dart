@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/seller_order_repository.dart';
@@ -13,7 +14,7 @@ class SellerOrdersScreen extends StatefulWidget {
   State<SellerOrdersScreen> createState() => _SellerOrdersScreenState();
 }
 
-class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
+class _SellerOrdersScreenState extends State<SellerOrdersScreen> with AuthSessionAwareState<SellerOrdersScreen> {
   final _repository = SellerOrderRepository();
   late Future<List<Map<String, dynamic>>> _future;
   final Set<String> _busy = {};
@@ -24,12 +25,12 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
-    AuthService.instance.addListener(_handleAuthChanged);
     _future = _loadOrders();
   }
 
-  void _handleAuthChanged() {
-    final nextUserId = AuthService.instance.currentUser?.id;
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
+    final nextUserId = change.currentUserId;
     if (nextUserId == _activeUserId) return;
     _activeUserId = nextUserId;
     _requestGeneration++;
@@ -39,12 +40,13 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
   }
 
   Future<List<Map<String, dynamic>>> _loadOrders() async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     final generation = ++_requestGeneration;
     if (userId == null) return [];
     final rows = await _repository.fetchMine();
     if (!mounted || generation != _requestGeneration ||
-        AuthService.instance.currentUser?.id != userId) return [];
+        !isCurrentAuthSession(session)) return [];
     return rows;
   }
 
@@ -56,34 +58,35 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
     _requestGeneration++;
     super.dispose();
   }
 
   Future<void> _markProcessing(String id) async {
     final zh = AppStrings.of(context).isZh;
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null) return;
     setState(() => _busy.add(id));
     try {
       await _repository.markProcessing(id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _reload();
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(zh ? '更新订单失败' : 'Could not update order')),
         );
       }
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) setState(() => _busy.remove(id));
+      if (mounted && isCurrentAuthSession(session)) setState(() => _busy.remove(id));
     }
   }
 
   Future<void> _markShipped(String id) async {
     final zh = AppStrings.of(context).isZh;
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null) return;
     final carrier = TextEditingController();
     final tracking = TextEditingController();
@@ -129,7 +132,7 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted || AuthService.instance.currentUser?.id != userId) {
+    if (confirmed != true || !mounted || !isCurrentAuthSession(session)) {
       carrier.dispose();
       tracking.dispose();
       return;
@@ -141,10 +144,10 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
         carrier: carrier.text.trim(),
         trackingNumber: tracking.text.trim(),
       );
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       await _reload();
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && isCurrentAuthSession(session)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(zh ? '发货失败，请确认订单已付款' : 'Could not ship. Confirm the order is paid.')),
         );
@@ -152,7 +155,7 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
     } finally {
       carrier.dispose();
       tracking.dispose();
-      if (mounted && AuthService.instance.currentUser?.id == userId) setState(() => _busy.remove(id));
+      if (mounted && isCurrentAuthSession(session)) setState(() => _busy.remove(id));
     }
   }
 
@@ -208,6 +211,7 @@ class _SellerOrdersScreenState extends State<SellerOrdersScreen> {
         ],
       ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
+        key: ValueKey(AuthService.instance.currentUser?.id),
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
