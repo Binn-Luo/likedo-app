@@ -66,7 +66,6 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> with Au
   Future<void> _load() async {
     final session = AuthService.instance.sessionSnapshot;
     final generation = ++_loadGeneration;
-    final userId = session.userId;
     setState(() { _loading = true; _error = null; });
     try {
       final existing = widget.collectionId == null || !_initialLoad
@@ -97,7 +96,7 @@ class _CreateCollectionScreenState extends State<CreateCollectionScreen> with Au
         _initialLoad = false;
       });
     } catch (_) {
-      if (mounted && generation == _loadGeneration && userId == AuthService.instance.currentUser?.id) {
+      if (mounted && generation == _loadGeneration && AuthService.instance.isCurrentIdentity(session)) {
         setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '作品加载失败，请重试。' : 'Could not load your posts.'; });
       }
     }
