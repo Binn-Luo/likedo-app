@@ -95,7 +95,11 @@ class _CartScreenState extends State<CartScreen> {
             : (zh ? '更新购物车失败，请重试' : 'Could not update cart. Try again.')),
       ));
     } finally {
-      if (mounted) setState(() => _busyItemIds.remove(item.id));
+      // An old account's mutation must not clear a same-ID lock owned by
+      // the newly active account after an account switch.
+      if (mounted && AuthService.instance.currentUser?.id == userId) {
+        setState(() => _busyItemIds.remove(item.id));
+      }
     }
   }
 
