@@ -129,7 +129,7 @@ class _CreateScreenState extends State<CreateScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 ListTile(
-                  leading: const Icon(Icons.edit_note_outlined),
+                  leading: const Icon(Icons.edit_note),
                   title: Text(isZh ? '文字' : 'Text'),
                   onTap: () => Navigator.pop(sheetContext, 'text'),
                 ),
