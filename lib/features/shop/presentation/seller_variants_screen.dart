@@ -157,6 +157,7 @@ class _SellerVariantsScreenState extends State<SellerVariantsScreen> with AuthSe
       appBar: AppBar(title: Text(zh ? '商品规格管理' : 'Manage variants')),
       floatingActionButton: FloatingActionButton.extended(onPressed: () => _edit(), icon: const Icon(Icons.add), label: Text(zh ? '新增规格' : 'Add variant')),
       body: FutureBuilder<List<SellerProductVariant>>(
+        key: ValueKey(AuthService.instance.currentUser?.id),
         future: _future,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
