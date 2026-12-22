@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/post_collection_repository.dart';
 
@@ -14,7 +15,7 @@ class CollectionDetailScreen extends StatefulWidget {
   State<CollectionDetailScreen> createState() => _CollectionDetailScreenState();
 }
 
-class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
+class _CollectionDetailScreenState extends State<CollectionDetailScreen> with AuthSessionAwareState<CollectionDetailScreen> {
   late Future<PostCollection> _future;
   String? _activeUserId;
 
@@ -22,13 +23,13 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
-    AuthService.instance.addListener(_handleAuthChanged);
     _future = PostCollectionRepository().fetch(widget.collectionId);
   }
 
-  void _handleAuthChanged() {
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
     if (!mounted) return;
-    final currentUserId = AuthService.instance.currentUser?.id;
+    final currentUserId = change.currentUserId;
     if (currentUserId == _activeUserId) return;
     _activeUserId = currentUserId;
     // Re-run the collection and every member read under the new identity.
@@ -38,7 +39,6 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
     super.dispose();
   }
 
