@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../app/tab_refresh_controller.dart';
@@ -172,7 +173,7 @@ class _ShortVideoPage extends StatefulWidget {
 }
 
 class _ShortVideoPageState extends State<_ShortVideoPage>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, AuthSessionAwareState<_ShortVideoPage> {
   final _repository = FeedRepository();
   VideoPlayerController? _controller;
   bool _ready = false;
@@ -191,7 +192,6 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    AuthService.instance.addListener(_handleAuthStateChanged);
     _appIsResumed =
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
     _likeCount = widget.post.likeCount;
@@ -208,10 +208,11 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     }
   }
 
-  void _handleAuthStateChanged() {
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
     if (!mounted) return;
 
-    if (!AuthService.instance.isSignedIn) {
+    if (change.currentUserId == null) {
       setState(() {
         _isLiked = false;
         _isBookmarked = false;
@@ -223,7 +224,8 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
   }
 
   Future<void> _loadEngagementState() async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null) {
       if (mounted) {
         setState(() {
@@ -239,7 +241,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
         _repository.hasLiked(widget.post.id),
         _repository.hasBookmarked(widget.post.id),
       ]);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() {
         _isLiked = results[0];
         _isBookmarked = results[1];
@@ -293,7 +295,6 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthStateChanged);
     WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     super.dispose();
@@ -330,15 +331,16 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
   Future<void> _toggleLike() async {
     if (_interactionBusy || !await _ensureSignedIn('like')) return;
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null) return;
 
     setState(() => _interactionBusy = true);
     try {
       final liked = await _repository.toggleLike(widget.post.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       final counts = await _repository.fetchPostCounts(widget.post.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() {
         _isLiked = liked;
         _likeCount = counts?.likeCount ??
@@ -348,24 +350,25 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     } catch (_) {
       _showActionError();
     } finally {
-      if (mounted) setState(() => _interactionBusy = false);
+      if (mounted && isCurrentAuthSession(session)) setState(() => _interactionBusy = false);
     }
   }
 
   Future<void> _toggleBookmark() async {
     if (_interactionBusy || !await _ensureSignedIn('bookmark')) return;
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null) return;
 
     setState(() => _interactionBusy = true);
     try {
       final bookmarked = await _repository.toggleBookmark(widget.post.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() => _isBookmarked = bookmarked);
     } catch (_) {
       _showActionError();
     } finally {
-      if (mounted) setState(() => _interactionBusy = false);
+      if (mounted && isCurrentAuthSession(session)) setState(() => _interactionBusy = false);
     }
   }
 
