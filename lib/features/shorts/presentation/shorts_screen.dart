@@ -363,7 +363,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
       if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() => _isBookmarked = bookmarked);
     } catch (_) {
-      _showActionError();
+      if (mounted && isCurrentAuthSession(session)) _showActionError();
     } finally {
       if (mounted && isCurrentAuthSession(session)) setState(() => _interactionBusy = false);
     }
