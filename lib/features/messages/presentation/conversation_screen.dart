@@ -126,11 +126,11 @@ class _ConversationScreenState extends State<ConversationScreen> with AuthSessio
           await _repository.markConversationRead(widget.conversationId);
         }
       }
-      if (mounted && generation == _loadGeneration && AuthService.instance.currentUser?.id == requestedUserId && _scroll.hasClients) {
+      if (mounted && generation == _loadGeneration && isCurrentAuthSession(session) && _scroll.hasClients) {
         _scroll.jumpTo(_scroll.position.maxScrollExtent);
       }
     } catch (_) {
-      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || !isCurrentAuthSession(session)) return;
       setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '消息加载失败，请检查网络后重试。' : 'Could not load messages. Check your connection and retry.'; });
     }
   }
@@ -144,15 +144,15 @@ class _ConversationScreenState extends State<ConversationScreen> with AuthSessio
     setState(() => _sending = true);
     try {
       await _repository.sendMessage(widget.conversationId, value);
-      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       _composer.clear();
       await _load(markRead: true);
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == requestedUserId) {
+      if (mounted && isCurrentAuthSession(session)) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppStrings.of(context).isZh ? '发送失败，请稍后重试。' : 'Message could not be sent. Try again.')));
       }
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == requestedUserId) {
+      if (mounted && isCurrentAuthSession(session)) {
         setState(() => _sending = false);
       }
     }
