@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/after_sales_repository.dart';
@@ -15,7 +16,7 @@ class AfterSalesScreen extends StatefulWidget {
   State<AfterSalesScreen> createState() => _AfterSalesScreenState();
 }
 
-class _AfterSalesScreenState extends State<AfterSalesScreen> {
+class _AfterSalesScreenState extends State<AfterSalesScreen> with AuthSessionAwareState<AfterSalesScreen> {
   final _repository = AfterSalesRepository();
   late Future<List<Map<String, dynamic>>> _future;
   final Set<String> _busy = {};
@@ -26,11 +27,11 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> {
   void initState() {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
-    AuthService.instance.addListener(_handleAuthChanged);
     _future = _load();
   }
 
-  void _handleAuthChanged() {
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
     final nextUserId = AuthService.instance.currentUser?.id;
     if (nextUserId == _activeUserId) return;
     _activeUserId = nextUserId;
@@ -41,14 +42,15 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> {
   }
 
   Future<List<Map<String, dynamic>>> _load() async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     final generation = ++_requestGeneration;
     if (userId == null) return [];
     final rows = widget.sellerMode
         ? await _repository.fetchSellerRequests()
         : await _repository.fetchCustomerRequests();
     if (!mounted || generation != _requestGeneration ||
-        AuthService.instance.currentUser?.id != userId) return [];
+        !isCurrentAuthSession(session)) return [];
     return rows;
   }
 
@@ -60,7 +62,6 @@ class _AfterSalesScreenState extends State<AfterSalesScreen> {
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
     _requestGeneration++;
     super.dispose();
   }
