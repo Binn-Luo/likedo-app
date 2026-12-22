@@ -166,28 +166,33 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final s = AppStrings.of(context);
     final zh = s.isZh;
     final id = order['id'] as String;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(zh ? '取消订单？' : 'Cancel order?'),
-        content: Text(zh
-            ? '取消后会释放本订单预留的库存。'
-            : 'Cancelling releases the inventory reserved for this order.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(zh ? '返回' : 'Keep order'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(zh ? '确认取消' : 'Cancel order'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted || AuthService.instance.currentUser?.id != userId) return;
+    if (id.isEmpty || _cancelling.contains(id)) return;
+
+    // Lock before confirmation so rapid taps cannot stack dialogs.
     setState(() => _cancelling.add(id));
     try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(zh ? '取消订单？' : 'Cancel order?'),
+          content: Text(zh
+              ? '取消后会释放本订单预留的库存。'
+              : 'Cancelling releases the inventory reserved for this order.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(zh ? '返回' : 'Keep order'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(zh ? '确认取消' : 'Cancel order'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted ||
+          AuthService.instance.currentUser?.id != userId) return;
+
       final cancelled = await _repository.cancelOrder(id);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -205,7 +210,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
         );
       }
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) setState(() => _cancelling.remove(id));
+      if (mounted && AuthService.instance.currentUser?.id == userId) {
+        setState(() => _cancelling.remove(id));
+      }
     }
   }
 
