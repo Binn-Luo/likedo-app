@@ -60,7 +60,7 @@ class _CartScreenState extends State<CartScreen> with AuthSessionAwareState<Cart
       setState(() { _items = items; _loading = false; });
     } catch (_) {
       if (!mounted || generation != _loadGeneration ||
-          AuthService.instance.currentUser?.id != userId) return;
+          !isCurrentAuthSession(session)) return;
       setState(() => _loading = false);
     }
   }
