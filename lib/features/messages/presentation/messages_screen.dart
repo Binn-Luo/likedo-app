@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
@@ -187,7 +188,7 @@ class _ConversationsTab extends StatefulWidget {
   State<_ConversationsTab> createState() => _ConversationsTabState();
 }
 
-class _ConversationsTabState extends State<_ConversationsTab> {
+class _ConversationsTabState extends State<_ConversationsTab> with AuthSessionAwareState<_ConversationsTab> {
   final _repository = MessagesRepository();
   List<ConversationSummary> _items = [];
   bool _loading = true;
@@ -201,7 +202,6 @@ class _ConversationsTabState extends State<_ConversationsTab> {
     super.initState();
     _activeUserId = AuthService.instance.currentUser?.id;
     TabRefreshController.listenable(3).addListener(_handleTabReselected);
-    AuthService.instance.addListener(_handleAuthChanged);
     if (AuthService.instance.isSignedIn) {
       _subscribeToMessages();
       _load();
@@ -212,14 +212,14 @@ class _ConversationsTabState extends State<_ConversationsTab> {
 
   @override
   void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
     TabRefreshController.listenable(3).removeListener(_handleTabReselected);
     _removeMessageSubscription();
     super.dispose();
   }
 
   void _subscribeToMessages() {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (!AuthService.instance.isConfigured ||
         userId == null ||
         _channel != null) return;
@@ -230,7 +230,7 @@ class _ConversationsTabState extends State<_ConversationsTab> {
           schema: 'public',
           table: 'messages',
           callback: (_) {
-            if (mounted && AuthService.instance.currentUser?.id == userId) {
+            if (mounted && isCurrentAuthSession(session)) {
               _load();
             }
           },
@@ -250,9 +250,10 @@ class _ConversationsTabState extends State<_ConversationsTab> {
     if (mounted) _load();
   }
 
-  void _handleAuthChanged() {
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
     if (!mounted) return;
-    final currentUserId = AuthService.instance.currentUser?.id;
+    final currentUserId = change.currentUserId;
     if (currentUserId != _activeUserId) {
       _loadGeneration++;
       _activeUserId = currentUserId;
@@ -276,12 +277,13 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   }
 
   Future<void> _load() async {
+    final session = AuthService.instance.sessionSnapshot;
     final generation = ++_loadGeneration;
-    if (!AuthService.instance.isSignedIn) {
+    if (session.userId == null) {
       if (mounted) setState(() { _items = []; _loading = false; _error = null; });
       return;
     }
-    final requestedUserId = AuthService.instance.currentUser?.id;
+    final requestedUserId = session.userId;
     if (requestedUserId == null) {
       if (mounted) setState(() { _items = []; _loading = false; _error = null; });
       return;
@@ -289,10 +291,10 @@ class _ConversationsTabState extends State<_ConversationsTab> {
     setState(() { _loading = true; _error = null; });
     try {
       final rows = await _repository.fetchConversations();
-      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || !isCurrentAuthSession(session)) return;
       setState(() { _items = rows; _loading = false; });
     } catch (_) {
-      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || !isCurrentAuthSession(session)) return;
       setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '会话暂时无法加载。' : 'Conversations could not be loaded.'; });
     }
   }
@@ -358,7 +360,7 @@ class _NotificationsTab extends StatefulWidget {
   State<_NotificationsTab> createState() => _NotificationsTabState();
 }
 
-class _NotificationsTabState extends State<_NotificationsTab> {
+class _NotificationsTabState extends State<_NotificationsTab> with AuthSessionAwareState<_NotificationsTab> {
   final _repository = MessagesRepository();
   List<AppNotification> _notifications = [];
   List<AppNotification> get _visibleNotifications => _notifications.where((item) => notificationCategoryForKind(item.kind) == widget.category).toList(growable: false);
@@ -430,41 +432,43 @@ class _NotificationsTabState extends State<_NotificationsTab> {
     setState(() { _loading = true; _error = null; });
     try {
       final rows = await _repository.fetchNotifications();
-      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || !isCurrentAuthSession(session)) return;
       setState(() { _notifications = rows; _loading = false; });
     } catch (_) {
-      if (!mounted || generation != _loadGeneration || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || generation != _loadGeneration || !isCurrentAuthSession(session)) return;
       setState(() { _loading = false; _error = AppStrings.of(context).isZh ? '通知暂时无法加载。' : 'Notifications could not be loaded.'; });
     }
   }
 
   Future<void> _markAllRead() async {
-    final requestedUserId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final requestedUserId = session.userId;
     if (requestedUserId == null || requestedUserId != _activeUserId ||
         _busy || !_notifications.any((item) => !item.isRead)) return;
     setState(() => _busy = true);
     try {
       await _repository.markAllNotificationsRead();
-      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() { _notifications = _notifications.map((item) => item.copyWith(isRead: true)).toList(growable: false); });
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == requestedUserId) _showError();
+      if (mounted && isCurrentAuthSession(session)) _showError();
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == requestedUserId) {
+      if (mounted && isCurrentAuthSession(session)) {
         setState(() => _busy = false);
       }
     }
   }
 
   Future<void> _markRead(AppNotification item) async {
-    final requestedUserId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final requestedUserId = session.userId;
     if (item.isRead || requestedUserId == null || requestedUserId != _activeUserId) return;
     try {
       await _repository.markNotificationRead(item.id);
-      if (!mounted || AuthService.instance.currentUser?.id != requestedUserId) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() { _notifications = _notifications.map((n) => n.id == item.id ? n.copyWith(isRead: true) : n).toList(growable: false); });
     } catch (_) {
-      if (mounted && AuthService.instance.currentUser?.id == requestedUserId) _showError();
+      if (mounted && isCurrentAuthSession(session)) _showError();
     }
   }
 
