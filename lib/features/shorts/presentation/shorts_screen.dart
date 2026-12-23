@@ -501,15 +501,19 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircleAvatar(
-                    radius: 23,
-                    backgroundColor: Colors.white24,
-                    backgroundImage: post.avatarUrl == null
-                        ? null
-                        : NetworkImage(post.avatarUrl!),
-                    child: post.avatarUrl == null
-                        ? const Icon(Icons.person_outline, color: Colors.white)
-                        : null,
+                  InkWell(
+                    onTap: () => context.push('/users/${post.authorId}'),
+                    customBorder: const CircleBorder(),
+                    child: CircleAvatar(
+                      radius: 23,
+                      backgroundColor: Colors.white24,
+                      backgroundImage: post.avatarUrl == null
+                          ? null
+                          : NetworkImage(post.avatarUrl!),
+                      child: post.avatarUrl == null
+                          ? const Icon(Icons.person_outline, color: Colors.white)
+                          : null,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   _ShortsAction(
