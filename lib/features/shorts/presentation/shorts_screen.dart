@@ -602,13 +602,15 @@ class _ShortsCommentsSheet extends StatefulWidget {
   State<_ShortsCommentsSheet> createState() => _ShortsCommentsSheetState();
 }
 
-class _ShortsCommentsSheetState extends State<_ShortsCommentsSheet> {
+class _ShortsCommentsSheetState extends State<_ShortsCommentsSheet>
+    with AuthSessionAwareState<_ShortsCommentsSheet> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
   List<ShortsComment> _comments = [];
   bool _loading = true;
   bool _sending = false;
   String? _error;
+  int _requestToken = 0;
 
   @override
   void initState() {
@@ -623,16 +625,31 @@ class _ShortsCommentsSheetState extends State<_ShortsCommentsSheet> {
     super.dispose();
   }
 
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
+    _requestToken++;
+    if (!mounted) return;
+    // A comment draft belongs to the identity that typed it. Never let it
+    // remain in the composer after an account switch.
+    _controller.clear();
+    setState(() {
+      _sending = false;
+      _loading = false;
+      _error = null;
+    });
+  }
+
   Future<void> _loadComments() async {
+    final requestToken = _requestToken;
     try {
       final comments = await widget.repository.fetchShortsComments(widget.postId);
-      if (!mounted) return;
+      if (!mounted || requestToken != _requestToken) return;
       setState(() {
         _comments = comments;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestToken != _requestToken) return;
       setState(() {
         _loading = false;
         _error = AppStrings.of(context).isZh
@@ -643,20 +660,39 @@ class _ShortsCommentsSheetState extends State<_ShortsCommentsSheet> {
   }
 
   Future<void> _sendComment() async {
-    final text = _controller.text.trim();
-    if (text.isEmpty || _sending) return;
-
+    if (_sending) return;
     if (!AuthService.instance.isSignedIn) {
       final allowed = await requireSignIn(context, reason: 'comment');
       if (!allowed || !mounted) return;
     }
 
+    // Read the draft only after the auth prompt has closed. If the identity
+    // changed while the prompt was open, the session listener has cleared it.
+    final text = _controller.text.trim();
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
+    if (text.isEmpty || userId == null) return;
+
+    final requestToken = _requestToken;
     setState(() => _sending = true);
     try {
-      await widget.repository.addShortsComment(widget.postId, text);
-      if (mounted) Navigator.of(context).pop(true);
+      await widget.repository.addShortsComment(
+        widget.postId,
+        text,
+        expectedUserId: userId,
+      );
+      if (!mounted ||
+          requestToken != _requestToken ||
+          !isCurrentAuthSession(session)) {
+        return;
+      }
+      Navigator.of(context).pop(true);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted ||
+          requestToken != _requestToken ||
+          !isCurrentAuthSession(session)) {
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -667,7 +703,9 @@ class _ShortsCommentsSheetState extends State<_ShortsCommentsSheet> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted && requestToken == _requestToken) {
+        setState(() => _sending = false);
+      }
     }
   }
 
