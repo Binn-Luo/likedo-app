@@ -191,14 +191,8 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
 
-    if (index == 2 && !AuthService.instance.isSignedIn) {
-      final signedIn = await requireSignIn(
-        context,
-        reason: 'view_following_feed',
-      );
-      if (!signedIn || !mounted) return;
-    }
-
+    // Guests can open Following and see its sign-in prompt. Only
+    // account-specific actions require authentication.
     if (index == 0 && _channel != 0) {
       // The first tap on All both selects the feed and opens its category row.
       setState(() {
