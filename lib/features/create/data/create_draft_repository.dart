@@ -105,7 +105,8 @@ class CreateDraftRepository {
 
   Future<List<PostDraft>> fetchDrafts() async {
     if (!AppConfig.supabaseConfigured) return [];
-    final session = AuthService.instance.sessionSnapshot;
+    final session = expectedSession ?? AuthService.instance.sessionSnapshot;
+    _ensureSameUser(session);
     final userId = session.userId;
     if (userId == null) throw StateError('Sign in to manage drafts.');
     final rows = await _client
@@ -120,6 +121,7 @@ class CreateDraftRepository {
 
   Future<void> save({
     String? id,
+    AuthSessionSnapshot? expectedSession,
     required String contentType,
     required String title,
     required String description,
