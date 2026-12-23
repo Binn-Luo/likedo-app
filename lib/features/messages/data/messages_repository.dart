@@ -27,6 +27,31 @@ class MessagesRepository {
     return rows.map(AppNotification.fromMap).toList(growable: false);
   }
 
+  Future<Map<String, int>> fetchUnreadNotificationCounts({
+    required String expectedUserId,
+  }) async {
+    if (!AppConfig.supabaseConfigured) return const {};
+    final client = Supabase.instance.client;
+    final session = AuthService.instance.sessionSnapshot;
+    final user = client.auth.currentUser;
+    if (user == null) throw StateError('Sign in is required.');
+    _ensureExpectedUser(session, user, expectedUserId);
+    final rows = await client
+        .from('notifications')
+        .select('kind')
+        .eq('recipient_id', expectedUserId)
+        .eq('is_read', false)
+        .order('created_at', ascending: false)
+        .limit(1000);
+    _ensureCurrentSession(session);
+    final counts = <String, int>{};
+    for (final row in rows) {
+      final category = notificationCategoryForKind(row['kind'] as String? ?? 'system');
+      counts.update(category, (value) => value + 1, ifAbsent: () => 1);
+    }
+    return counts;
+  }
+
   Future<List<ConversationSummary>> fetchConversations({
     required String expectedUserId,
   }) async {
