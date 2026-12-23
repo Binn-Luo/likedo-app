@@ -627,16 +627,22 @@ class _ShortsCommentsSheetState extends State<_ShortsCommentsSheet>
 
   @override
   void onAuthSessionChanged(AuthSessionChange change) {
+    // Invalidate every request started under the previous session revision.
     _requestToken++;
     if (!mounted) return;
     // A comment draft belongs to the identity that typed it. Never let it
     // remain in the composer after an account switch.
     _controller.clear();
+    _focusNode.unfocus();
     setState(() {
+      _comments = [];
       _sending = false;
-      _loading = false;
+      _loading = true;
       _error = null;
     });
+    // Comments are public, so reload them for the new session, including
+    // when the user has switched to guest browsing.
+    _loadComments();
   }
 
   Future<void> _loadComments() async {
