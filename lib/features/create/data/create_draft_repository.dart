@@ -105,8 +105,7 @@ class CreateDraftRepository {
 
   Future<List<PostDraft>> fetchDrafts() async {
     if (!AppConfig.supabaseConfigured) return [];
-    final session = expectedSession ?? AuthService.instance.sessionSnapshot;
-    _ensureSameUser(session);
+    final session = AuthService.instance.sessionSnapshot;
     final userId = session.userId;
     if (userId == null) throw StateError('Sign in to manage drafts.');
     final rows = await _client
@@ -137,7 +136,8 @@ class CreateDraftRepository {
     required String mimeType,
     required int? mediaSizeBytes,
   }) async {
-    final session = AuthService.instance.sessionSnapshot;
+    final session = expectedSession ?? AuthService.instance.sessionSnapshot;
+    _ensureSameUser(session);
     final userId = session.userId;
     if (userId == null) throw StateError('Sign in to manage drafts.');
     final uploadedPaths = <String>[];
