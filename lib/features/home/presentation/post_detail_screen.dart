@@ -225,8 +225,8 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     }
     try {
       final values = await Future.wait([
-        _repository.hasLiked(widget.postId),
-        _repository.hasBookmarked(widget.postId),
+        _repository.hasLiked(widget.postId, expectedUserId: userId),
+        _repository.hasBookmarked(widget.postId, expectedUserId: userId),
       ]);
       if (!mounted || AuthService.instance.currentUser?.id != userId ||
           (generation != null && generation != _loadGeneration)) return;

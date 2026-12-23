@@ -1120,9 +1120,9 @@ class _InteractiveFeedPostCardState
     if (userId == null || !AppConfig.supabaseConfigured) return;
     try {
       final results = await Future.wait([
-        widget.repository.hasLiked(widget.post.id),
-        widget.repository.hasBookmarked(widget.post.id),
-        widget.repository.hasFollowed(widget.post.authorId),
+        widget.repository.hasLiked(widget.post.id, expectedUserId: userId),
+        widget.repository.hasBookmarked(widget.post.id, expectedUserId: userId),
+        widget.repository.hasFollowed(widget.post.authorId, expectedUserId: userId),
       ]);
       if (!mounted ||
           requestToken != _requestToken ||

@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/auth/auth_service.dart';
 import '../../shorts/data/shorts_comment.dart';
 import 'feed_post.dart';
 
@@ -222,17 +223,41 @@ class FeedRepository {
     }
   }
 
-  Future<bool> hasFollowed(String authorId) async {
+  Future<bool> hasFollowed(
+    String authorId, {
+    required String expectedUserId,
+  }) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
+    _ensureExpectedReadUser(session, user, expectedUserId);
     if (user.id == authorId) return false;
     final row = await client
         .from('follows')
         .select('following_id')
-        .eq('follower_id', user.id)
+        .eq('follower_id', expectedUserId)
         .eq('following_id', authorId)
         .maybeSingle();
+    _ensureCurrentReadSession(session);
     return row != null;
+  }
+
+
+  void _ensureExpectedReadUser(
+    AuthSessionSnapshot session,
+    User user,
+    String expectedUserId,
+  ) {
+    if (user.id != expectedUserId || session.userId != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
+    _ensureCurrentReadSession(session);
+  }
+
+  void _ensureCurrentReadSession(AuthSessionSnapshot session) {
+    if (!AuthService.instance.isCurrentSession(session)) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
   }
 
   Future<bool> toggleFollow(String authorId, {required String expectedUserId}) async {
@@ -336,27 +361,39 @@ class FeedRepository {
     return _resolvePostsMedia(client, selected);
   }
 
-  Future<bool> hasLiked(String postId) async {
+  Future<bool> hasLiked(
+    String postId, {
+    required String expectedUserId,
+  }) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
+    _ensureExpectedReadUser(session, user, expectedUserId);
     final row = await client
         .from('post_likes')
         .select('post_id')
         .eq('post_id', postId)
-        .eq('user_id', user.id)
+        .eq('user_id', expectedUserId)
         .maybeSingle();
+    _ensureCurrentReadSession(session);
     return row != null;
   }
 
-  Future<bool> hasBookmarked(String postId) async {
+  Future<bool> hasBookmarked(
+    String postId, {
+    required String expectedUserId,
+  }) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
+    _ensureExpectedReadUser(session, user, expectedUserId);
     final row = await client
         .from('bookmarks')
         .select('post_id')
         .eq('post_id', postId)
-        .eq('user_id', user.id)
+        .eq('user_id', expectedUserId)
         .maybeSingle();
+    _ensureCurrentReadSession(session);
     return row != null;
   }
 
