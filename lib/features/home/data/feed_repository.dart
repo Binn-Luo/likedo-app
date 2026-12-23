@@ -16,6 +16,7 @@ enum FeedChannel {
 
 class FeedRepository {
   static const _pageSize = 10;
+  static const nearbyPageSize = _pageSize;
 
   static const _postColumns = '''
     id,
