@@ -21,13 +21,11 @@ class _WatchHistoryScreenState extends State<WatchHistoryScreen>
   bool _loading = true;
   bool _clearing = false;
   String? _error;
-  String? _activeUserId;
   int _generation = 0;
 
   @override
   void initState() {
     super.initState();
-    _activeUserId = AuthService.instance.currentUser?.id;
     _load();
   }
 
@@ -35,7 +33,6 @@ class _WatchHistoryScreenState extends State<WatchHistoryScreen>
   void onAuthSessionChanged(AuthSessionChange change) {
     if (!mounted) return;
     _generation++;
-    _activeUserId = change.currentUserId;
     setState(() {
       _items = [];
       _loading = change.currentUserId != null;
