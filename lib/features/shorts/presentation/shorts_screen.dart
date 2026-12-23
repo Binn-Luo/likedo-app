@@ -182,6 +182,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
   bool _muted = false;
   bool _isLiked = false;
   bool _isBookmarked = false;
+  bool _isFollowing = false;
   bool _interactionBusy = false;
   bool _userPaused = false;
   bool _detailsOpen = false;
@@ -215,6 +216,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     setState(() {
       _isLiked = false;
       _isBookmarked = false;
+      _isFollowing = false;
       _interactionBusy = false;
     });
     if (change.currentUserId != null) _loadEngagementState();
@@ -228,6 +230,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
         setState(() {
           _isLiked = false;
           _isBookmarked = false;
+          _isFollowing = false;
         });
       }
       return;
@@ -237,11 +240,13 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
       final results = await Future.wait([
         _repository.hasLiked(widget.post.id, expectedUserId: userId),
         _repository.hasBookmarked(widget.post.id, expectedUserId: userId),
+        _repository.hasFollowed(widget.post.authorId, expectedUserId: userId),
       ]);
       if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() {
         _isLiked = results[0];
         _isBookmarked = results[1];
+        _isFollowing = results[2];
       });
     } catch (_) {
       // Reading engagement state must not block video playback.
@@ -324,6 +329,29 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
         content: Text(isZh ? '操作失败，请稍后重试。' : 'Could not complete the action. Try again.'),
       ),
     );
+  }
+
+  Future<void> _toggleFollow() async {
+    if (_interactionBusy || !await _ensureSignedIn('follow')) return;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
+    if (userId == null || userId == widget.post.authorId) return;
+
+    setState(() => _interactionBusy = true);
+    try {
+      final following = await _repository.toggleFollow(
+        widget.post.authorId,
+        expectedUserId: userId,
+      );
+      if (!mounted || !isCurrentAuthSession(session)) return;
+      setState(() => _isFollowing = following);
+    } catch (_) {
+      if (mounted && isCurrentAuthSession(session)) _showActionError();
+    } finally {
+      if (mounted && isCurrentAuthSession(session)) {
+        setState(() => _interactionBusy = false);
+      }
+    }
   }
 
   Future<void> _toggleLike() async {
@@ -512,6 +540,19 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
                         : null,
                   ),
                   const SizedBox(height: 16),
+                  if (AuthService.instance.currentUser?.id != post.authorId) ...[
+                    _ShortsAction(
+                      icon: _isFollowing
+                          ? Icons.person
+                          : Icons.person_add_alt_1,
+                      label: _isFollowing
+                          ? (AppStrings.of(context).isZh ? '已关注' : 'Following')
+                          : (AppStrings.of(context).isZh ? '关注' : 'Follow'),
+                      color: _isFollowing ? Colors.white70 : Colors.white,
+                      onPressed: _interactionBusy ? null : _toggleFollow,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   _ShortsAction(
                     icon: _isLiked ? Icons.favorite : Icons.favorite_border,
                     label: _likeCount.toString(),
