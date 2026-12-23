@@ -262,7 +262,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     if (userId == null) return;
     setState(() => _busy = true);
     try {
-      final value = await _repository.toggleLike(widget.postId);
+      final value = await _repository.toggleLike(widget.postId, expectedUserId: userId);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       final counts = await _repository.fetchPostCounts(widget.postId);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
