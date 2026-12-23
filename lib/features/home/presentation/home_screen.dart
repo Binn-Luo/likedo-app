@@ -740,37 +740,45 @@ class _FeedPostCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                CircleAvatar(
-                  radius: 17,
-                  backgroundImage: post.avatarUrl == null
-                      ? null
-                      : NetworkImage(post.avatarUrl!),
-                  child: post.avatarUrl == null
-                      ? const Icon(Icons.person_outline, size: 19)
-                      : null,
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                InkWell(
+                  onTap: () => context.push('/users/${post.authorId}'),
+                  borderRadius: BorderRadius.circular(24),
+                  child: Row(
                     children: [
-                      Text(
-                        post.authorName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                      CircleAvatar(
+                        radius: 17,
+                        backgroundImage: post.avatarUrl == null
+                            ? null
+                            : NetworkImage(post.avatarUrl!),
+                        child: post.avatarUrl == null
+                            ? const Icon(Icons.person_outline, size: 19)
+                            : null,
                       ),
-                      Text(
-                        '@${post.username}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
+                      const SizedBox(width: 9),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            post.authorName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '@${post.username}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(width: 9),
+                const Spacer(),
                 if (trailingAction != null) ...[
                   trailingAction!,
                   const SizedBox(width: 8),
