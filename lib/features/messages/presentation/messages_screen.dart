@@ -131,7 +131,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     if (username == null || username.isEmpty || !context.mounted || !AuthService.instance.isCurrentSession(session)) return;
     try {
       final repository = MessagesRepository();
-      final profile = await repository.findUserByUsername(username);
+      final profile = await repository.findUserByUsername(username, expectedUserId: session.userId!);
       if (!AuthService.instance.isCurrentSession(session)) return;
       if (profile == null) throw StateError(isZh ? '没有找到该用户。' : 'User not found.');
       final id = await repository.findOrCreateDirectConversation(
@@ -177,7 +177,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       final repository = MessagesRepository();
       final profiles = <Map<String, dynamic>>[];
       for (final username in usernames) {
-        final profile = await repository.findUserByUsername(username);
+        final profile = await repository.findUserByUsername(username, expectedUserId: session.userId!);
         if (!AuthService.instance.isCurrentSession(session)) return;
       if (profile == null) throw StateError(isZh ? '没有找到用户：@$username' : 'User not found: @$username');
         profiles.add(profile);
@@ -303,7 +303,7 @@ class _ConversationsTabState extends State<_ConversationsTab> with AuthSessionAw
     }
     setState(() { _loading = true; _error = null; });
     try {
-      final rows = await _repository.fetchConversations();
+      final rows = await _repository.fetchConversations(expectedUserId: requestedUserId);
       if (!mounted || generation != _loadGeneration || !isCurrentAuthSession(session)) return;
       setState(() { _items = rows; _loading = false; });
     } catch (_) {
@@ -444,7 +444,7 @@ class _NotificationsTabState extends State<_NotificationsTab> with AuthSessionAw
     }
     setState(() { _loading = true; _error = null; });
     try {
-      final rows = await _repository.fetchNotifications();
+      final rows = await _repository.fetchNotifications(expectedUserId: requestedUserId);
       if (!mounted || generation != _loadGeneration || !isCurrentAuthSession(session)) return;
       setState(() { _notifications = rows; _loading = false; });
     } catch (_) {

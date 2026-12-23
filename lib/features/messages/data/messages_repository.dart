@@ -1,30 +1,42 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../core/auth/auth_service.dart';
 import 'app_notification.dart';
 import 'chat_models.dart';
 
 class MessagesRepository {
   bool _perMemberReadReceiptsAvailable = false;
 
-  Future<List<AppNotification>> fetchNotifications({int limit = 50}) async {
+  Future<List<AppNotification>> fetchNotifications({
+    int limit = 50,
+    required String expectedUserId,
+  }) async {
     if (!AppConfig.supabaseConfigured) return [];
     final client = Supabase.instance.client;
+    final session = AuthService.instance.sessionSnapshot;
     final user = client.auth.currentUser;
-    if (user == null) return [];
+    if (user == null) throw StateError('Sign in is required.');
+    _ensureExpectedUser(session, user, expectedUserId);
     final rows = await client.from('notifications').select('''
       id, recipient_id, actor_id, kind, post_id, comment_id, is_read, created_at,
       actor:profiles!notifications_actor_id_fkey(username, display_name, avatar_url),
       post:posts!notifications_post_id_fkey(title)
     ''').eq('recipient_id', user.id).order('created_at', ascending: false).limit(limit);
+    _ensureCurrentSession(session);
     return rows.map(AppNotification.fromMap).toList(growable: false);
   }
 
-  Future<List<ConversationSummary>> fetchConversations() async {
+  Future<List<ConversationSummary>> fetchConversations({
+    required String expectedUserId,
+  }) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
+    _ensureExpectedUser(session, user, expectedUserId);
     try {
       final rows = await client.rpc('get_conversation_summaries') as List<dynamic>;
+      _ensureCurrentSession(session);
       return rows.map((value) {
         final row = Map<String, dynamic>.from(value as Map);
         final rawMembers = row['other_members'];
@@ -68,26 +80,31 @@ class MessagesRepository {
           error.code == 'PGRST202' ||
           error.message.toLowerCase().contains('get_conversation_summaries');
       if (!missingRpc) rethrow;
-      return _fetchConversationsLegacy(client, user);
+      _ensureCurrentSession(session);
+      return _fetchConversationsLegacy(client, user, session);
     }
   }
 
   Future<List<ConversationSummary>> _fetchConversationsLegacy(
     SupabaseClient client,
     User user,
+    AuthSessionSnapshot session,
   ) async {
     final memberships = await client.from('conversation_members')
         .select('conversation_id').eq('user_id', user.id);
+    _ensureCurrentSession(session);
     final ids = memberships.map((row) => row['conversation_id'] as String)
         .toSet().toList(growable: false);
     if (ids.isEmpty) return [];
 
     final conversations = await client.from('conversations')
         .select('id, is_group, title, updated_at').inFilter('id', ids);
+    _ensureCurrentSession(session);
     final members = await client.from('conversation_members').select('''
       conversation_id, user_id,
       profile:profiles!conversation_members_user_id_fkey(username, display_name, avatar_url)
     ''').inFilter('conversation_id', ids);
+    _ensureCurrentSession(session);
     final latestRows = await Future.wait(ids.map((conversationId) async {
       return await client.from('messages')
           .select('conversation_id, content, created_at')
@@ -96,6 +113,7 @@ class MessagesRepository {
           .limit(1)
           .maybeSingle();
     }));
+    _ensureCurrentSession(session);
     final recentMessages = latestRows.whereType<Map<String, dynamic>>();
 
     final membersByConversation = <String, List<Map<String, dynamic>>>{};
@@ -139,14 +157,21 @@ class MessagesRepository {
     return result;
   }
 
-  Future<Map<String, dynamic>?> findUserByUsername(String value) async {
+  Future<Map<String, dynamic>?> findUserByUsername(
+    String value, {
+    required String expectedUserId,
+  }) async {
     final client = _requireClient();
-    _requireUser(client);
+    final session = AuthService.instance.sessionSnapshot;
+    final user = _requireUser(client);
+    _ensureExpectedUser(session, user, expectedUserId);
     final username = value.trim().replaceFirst(RegExp(r'^@'), '');
     if (username.isEmpty) return null;
-    return await client.from('profiles')
+    final profile = await client.from('profiles')
         .select('id, username, display_name, avatar_url')
         .eq('username', username).maybeSingle();
+    _ensureCurrentSession(session);
+    return profile;
   }
 
   Future<String> findOrCreateDirectConversation(
@@ -178,9 +203,15 @@ class MessagesRepository {
     }) as String;
   }
 
-  Future<List<ChatMessage>> fetchMessages(String conversationId, {int limit = 200}) async {
+  Future<List<ChatMessage>> fetchMessages(
+    String conversationId, {
+    int limit = 200,
+    required String expectedUserId,
+  }) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
+    _ensureExpectedUser(session, user, expectedUserId);
     final rows = await client.from('messages').select('''
       id, conversation_id, sender_id, content, created_at, read_at,
       sender:profiles!messages_sender_id_fkey(username, display_name)
@@ -188,11 +219,13 @@ class MessagesRepository {
         // Fetch the newest page first. Ascending + LIMIT 200 returned the
         // oldest messages and silently hid the latest part of long chats.
         .order('created_at', ascending: false).limit(limit);
+    _ensureCurrentSession(session);
     final messages = chatMessagesFromNewestFirst(rows);
     try {
       final memberships = await client.from('conversation_members')
           .select('user_id, last_read_at, joined_at')
           .eq('conversation_id', conversationId);
+      _ensureCurrentSession(session);
       _perMemberReadReceiptsAvailable = true;
       return applyConversationReadPositions(
         messages: messages,
@@ -206,6 +239,7 @@ class MessagesRepository {
           error.code == 'PGRST204' ||
           error.message.toLowerCase().contains('last_read_at');
       if (!missingColumn) rethrow;
+      _ensureCurrentSession(session);
       _perMemberReadReceiptsAvailable = false;
       return messages.map((message) => message.withReadCounts(
         readCount: 0,
@@ -269,6 +303,23 @@ class MessagesRepository {
     }
     await client.from('notifications').update({'is_read': true})
         .eq('recipient_id', user.id).eq('is_read', false);
+  }
+
+  void _ensureExpectedUser(
+    AuthSessionSnapshot session,
+    User user,
+    String expectedUserId,
+  ) {
+    if (user.id != expectedUserId || session.userId != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
+    _ensureCurrentSession(session);
+  }
+
+  void _ensureCurrentSession(AuthSessionSnapshot session) {
+    if (!AuthService.instance.isCurrentSession(session)) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
   }
 
   SupabaseClient _requireClient() {
