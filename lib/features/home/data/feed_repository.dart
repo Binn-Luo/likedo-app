@@ -66,6 +66,9 @@ class FeedRepository {
     if (!AppConfig.supabaseConfigured) return [];
 
     final client = Supabase.instance.client;
+    final followingSession = channel == FeedChannel.following
+        ? AuthService.instance.sessionSnapshot
+        : null;
     // Commerce belongs in the dedicated Shop tab, never in the Home feed.
     var query = client
         .from('posts')
@@ -90,11 +93,15 @@ class FeedRepository {
       case FeedChannel.following:
         final user = client.auth.currentUser;
         if (user == null) return [];
+        if (followingSession == null || followingSession.userId != user.id) {
+          throw StateError('The signed-in account changed. Please retry.');
+        }
 
         final followRows = await client
             .from('follows')
             .select('following_id')
-            .eq('follower_id', user.id);
+            .eq('follower_id', followingSession.userId!);
+        _ensureCurrentReadSession(followingSession);
         final followedIds = followRows
             .map((row) => row['following_id'] as String)
             .toList(growable: false);
@@ -124,7 +131,14 @@ class FeedRepository {
             .order('id', ascending: false);
     try {
       final rows = await orderedQuery.range(offset, offset + _pageSize - 1);
-      return await _resolvePostsMedia(client, rows);
+      if (followingSession != null) {
+        _ensureCurrentReadSession(followingSession);
+      }
+      final posts = await _resolvePostsMedia(client, rows);
+      if (followingSession != null) {
+        _ensureCurrentReadSession(followingSession);
+      }
+      return posts;
     } on PostgrestException catch (error) {
       if (category != null &&
           (error.code == '42703' || error.code == 'PGRST204')) {
