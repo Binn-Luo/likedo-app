@@ -551,7 +551,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
         mediaFileSize = await File(_media!.path).length();
       }
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !isCurrentAuthSession(ownerSession)) return;
       setState(() {
         _error = strings.isZh
             ? '无法读取所选文件，请重新选择。'
@@ -790,6 +790,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
         size = await File(_media!.path).length();
         if (!mounted || !isCurrentAuthSession(ownerSession)) return;
       } catch (_) {
+        if (!mounted || !isCurrentAuthSession(ownerSession)) return;
         setState(() => _error = strings.isZh ? '无法读取媒体文件。' : 'Could not read media file.');
         return;
       }
