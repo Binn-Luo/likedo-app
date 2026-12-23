@@ -409,8 +409,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // Keep the main feed vertical like YouTube mobile Home. Shorts are
-  // grouped into their own four-item shelf between regular feed posts.
+  // Keep the main feed vertical. Shorts appear as two-column portrait cards
+  // between regular posts, sized for a phone screen rather than a four-across strip.
   List<Object> _buildFeedEntries() {
     final regularPosts = _posts
         .where((post) => post.contentType != 'short_video')
@@ -424,14 +424,14 @@ class _HomeScreenState extends State<HomeScreen> {
     for (var index = 0; index < regularPosts.length; index++) {
       entries.add(regularPosts[index]);
       if ((index + 1) % 3 == 0 && shortOffset < shortPosts.length) {
-        final end = (shortOffset + 4).clamp(0, shortPosts.length).toInt();
+        final end = (shortOffset + 2).clamp(0, shortPosts.length).toInt();
         entries.add(shortPosts.sublist(shortOffset, end));
         shortOffset = end;
       }
     }
 
     while (shortOffset < shortPosts.length) {
-      final end = (shortOffset + 4).clamp(0, shortPosts.length).toInt();
+      final end = (shortOffset + 2).clamp(0, shortPosts.length).toInt();
       entries.add(shortPosts.sublist(shortOffset, end));
       shortOffset = end;
     }
@@ -582,13 +582,18 @@ class _ShortsShelf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (posts.isEmpty) return const SizedBox.shrink();
+    final rows = <List<FeedPost>>[];
+    for (var index = 0; index < posts.length; index += 2) {
+      rows.add(posts.skip(index).take(2).toList(growable: false));
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 18, bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
             child: Row(
               children: [
                 const Icon(Icons.play_arrow_rounded, size: 19),
@@ -602,65 +607,85 @@ class _ShortsShelf extends StatelessWidget {
               ],
             ),
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: posts.map((post) {
-              final imageUrl = post.thumbnailUrl ?? post.mediaUrl;
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: InkWell(
-                    onTap: () => onPostTap(post),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(7),
-                          child: AspectRatio(
-                            aspectRatio: 9 / 16,
-                            child: imageUrl == null || imageUrl.isEmpty
-                                ? ColoredBox(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .surfaceContainerHighest,
-                                    child: const Center(
-                                      child: Icon(Icons.play_arrow_rounded),
-                                    ),
-                                  )
-                                : Image.network(
-                                    imageUrl,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) => ColoredBox(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .surfaceContainerHighest,
-                                      child: const Center(
-                                        child: Icon(Icons.broken_image_outlined),
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 3),
-                          child: Text(
-                            post.title.trim().isEmpty
-                                ? post.authorName
-                                : post.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.labelSmall,
-                          ),
-                        ),
-                      ],
+          for (final row in rows)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var index = 0; index < row.length; index++) ...[
+                    if (index > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: _ShortsGridCard(
+                        post: row[index],
+                        onTap: () => onPostTap(row[index]),
+                      ),
                     ),
-                  ),
-                ),
-              );
-            }).toList(growable: false),
-          ),
+                  ],
+                  if (row.length == 1) const Expanded(child: SizedBox()),
+                ],
+              ),
+            ),
         ],
+      ),
+    );
+  }
+}
+
+class _ShortsGridCard extends StatelessWidget {
+  const _ShortsGridCard({
+    required this.post,
+    required this.onTap,
+  });
+
+  final FeedPost post;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final imageUrl = post.thumbnailUrl ?? post.mediaUrl;
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 9 / 16,
+              child: imageUrl == null || imageUrl.isEmpty
+                  ? ColoredBox(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      child: const Center(
+                        child: Icon(Icons.play_arrow_rounded, size: 32),
+                      ),
+                    )
+                  : Image.network(
+                      imageUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => ColoredBox(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        child: const Center(
+                          child: Icon(Icons.broken_image_outlined),
+                        ),
+                      ),
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
+              child: Text(
+                post.title.trim().isEmpty ? post.authorName : post.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
