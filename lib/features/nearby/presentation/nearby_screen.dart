@@ -97,7 +97,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
       setState(() {
         if (reset) _posts = [];
         _posts = [..._posts, ...page];
-        _hasMore = page.length == 20;
+        _hasMore = page.length == FeedRepository.nearbyPageSize;
         _loading = false;
         _loadingMore = false;
         _error = null;
