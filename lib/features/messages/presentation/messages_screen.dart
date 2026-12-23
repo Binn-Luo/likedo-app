@@ -30,6 +30,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   String? _activeUserId;
   int _unreadGeneration = 0;
   RealtimeChannel? _notificationChannel;
+  AuthSessionSnapshot? _notificationSession;
 
   @override
   void initState() {
@@ -53,7 +54,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
   void _handleAuthChanged() {
     if (!mounted) return;
     final session = AuthService.instance.sessionSnapshot;
-    if (session.userId == _activeUserId) return;
+    if (session.userId == _activeUserId &&
+        _notificationSession != null &&
+        AuthService.instance.isCurrentSession(_notificationSession!)) {
+      return;
+    }
     _unreadGeneration++;
     _activeUserId = session.userId;
     _removeNotificationSubscription();
@@ -69,6 +74,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
     if (!AuthService.instance.isConfigured || _notificationChannel != null) return;
     final session = AuthService.instance.sessionSnapshot;
     if (session.userId != userId) return;
+    _notificationSession = session;
     void refresh() {
       if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
       unawaited(_loadUnreadCounts());
@@ -105,6 +111,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   void _removeNotificationSubscription() {
     final channel = _notificationChannel;
     _notificationChannel = null;
+    _notificationSession = null;
     if (channel != null && AuthService.instance.isConfigured) {
       unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
     }
