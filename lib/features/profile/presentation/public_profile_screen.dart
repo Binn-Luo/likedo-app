@@ -7,6 +7,8 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../../home/data/feed_post.dart';
 import '../../home/data/feed_repository.dart';
+import '../../messages/data/messages_repository.dart';
+import '../../messages/presentation/conversation_screen.dart';
 import '../data/profile_repository.dart';
 
 class PublicProfileScreen extends StatefulWidget {
@@ -147,6 +149,44 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     }
   }
 
+  Future<void> _messageUser() async {
+    if (!AuthService.instance.isSignedIn) {
+      final allowed = await requireSignIn(context, reason: 'messages');
+      if (!allowed || !mounted) return;
+    }
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
+    if (userId == null || userId == widget.userId) return;
+    try {
+      final conversationId = await MessagesRepository().findOrCreateDirectConversation(
+        widget.userId,
+        expectedUserId: userId,
+      );
+      if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
+      final displayName = (_profile?['display_name'] as String?)?.trim();
+      final username = _profile?['username'] as String? ?? '';
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ConversationScreen(
+          conversationId: conversationId,
+          title: displayName?.isNotEmpty == true ? displayName! : '@$username',
+          isGroup: false,
+        ),
+      ));
+    } catch (_) {
+      if (mounted && AuthService.instance.isCurrentSession(session)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppStrings.of(context).isZh
+                  ? '暂时无法发起私信，请稍后重试。'
+                  : 'Could not start this conversation. Please try again.',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final zh = AppStrings.of(context).isZh;
@@ -241,22 +281,33 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                       ],
                                       const SizedBox(height: 14),
                                       if (!_isOwnProfile)
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: FilledButton(
-                                            onPressed: _followingBusy ? null : _toggleFollow,
-                                            child: _followingBusy
-                                                ? const SizedBox(
-                                                    width: 18,
-                                                    height: 18,
-                                                    child: CircularProgressIndicator(strokeWidth: 2),
-                                                  )
-                                                : Text(
-                                                    following
-                                                        ? (zh ? '已关注' : 'Following')
-                                                        : (zh ? '关注' : 'Follow'),
-                                                  ),
-                                          ),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: FilledButton(
+                                                onPressed: _followingBusy ? null : _toggleFollow,
+                                                child: _followingBusy
+                                                    ? const SizedBox(
+                                                        width: 18,
+                                                        height: 18,
+                                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                                      )
+                                                    : Text(
+                                                        following
+                                                            ? (zh ? '已关注' : 'Following')
+                                                            : (zh ? '关注' : 'Follow'),
+                                                      ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: OutlinedButton.icon(
+                                                onPressed: _messageUser,
+                                                icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                                                label: Text(zh ? '私信' : 'Message'),
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       const SizedBox(height: 10),
                                       Row(
