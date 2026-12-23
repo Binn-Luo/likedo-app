@@ -168,8 +168,15 @@ class ProfileRepository {
     }
   }
 
-  Future<List<Map<String, dynamic>>> fetchPosts(ProfilePostCategory category) async {
+  Future<List<Map<String, dynamic>>> fetchPosts(
+    ProfilePostCategory category, {
+    required String expectedUserId,
+  }) async {
+    final session = AuthService.instance.sessionSnapshot;
     final user = _user;
+    if (user.id != expectedUserId || session.userId != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     List<Map<String, dynamic>> rows;
     switch (category) {
       case ProfilePostCategory.works:
@@ -208,12 +215,19 @@ class ProfileRepository {
             .map((row) => Map<String, dynamic>.from(row)).toList();
         break;
     }
-    return _resolvePostThumbnails(rows);
+    if (!AuthService.instance.isCurrentSession(session)) {
+      throw StateError('The signed-in account changed while loading profile posts.');
+    }
+    return _resolvePostThumbnails(rows, session);
   }
 
   Future<List<Map<String, dynamic>>> _resolvePostThumbnails(
     List<Map<String, dynamic>> rows,
+    AuthSessionSnapshot session,
   ) async {
+    if (!AuthService.instance.isCurrentSession(session)) {
+      throw StateError('The signed-in account changed while loading profile posts.');
+    }
     if (rows.isEmpty) return rows;
     final mediaByPost = <String, List<Map<String, dynamic>>>{};
 
@@ -224,6 +238,9 @@ class ProfileRepository {
           .inFilter('post_id', postIds)
           .order('sort_order', ascending: true)
           .order('id', ascending: true);
+      if (!AuthService.instance.isCurrentSession(session)) {
+        throw StateError('The signed-in account changed while loading profile media.');
+      }
       for (final media in mediaRows) {
         final id = media['post_id'] as String;
         mediaByPost.putIfAbsent(id, () => []).add(Map<String, dynamic>.from(media));
@@ -232,6 +249,9 @@ class ProfileRepository {
 
     final postIds = rows.map((row) => row['id'] as String).toList();
     await loadMediaFor(postIds);
+    if (!AuthService.instance.isCurrentSession(session)) {
+      throw StateError('The signed-in account changed while loading profile media.');
+    }
 
     final videoTypes = {'video', 'short_video'};
     final collectionRows = rows.where((row) => row['content_type'] == 'collection').toList();
@@ -242,6 +262,9 @@ class ProfileRepository {
           .select('post_id, cover_post_id')
           .inFilter('post_id', collectionRows.map((row) => row['id'] as String).toList());
       final coverIds = <String>[];
+      if (!AuthService.instance.isCurrentSession(session)) {
+        throw StateError('The signed-in account changed while loading collections.');
+      }
       for (final link in collectionLinks) {
         final collectionId = link['post_id'] as String;
         final coverId = link['cover_post_id'] as String?;
@@ -254,6 +277,9 @@ class ProfileRepository {
         final coverPosts = await _client.from('posts')
             .select('id, content_type, thumbnail_url, media_url')
             .inFilter('id', coverIds);
+        if (!AuthService.instance.isCurrentSession(session)) {
+          throw StateError('The signed-in account changed while loading collection covers.');
+        }
         for (final cover in coverPosts) {
           final coverId = cover['id'] as String;
           final coverType = cover['content_type'] as String? ?? 'post';
@@ -262,6 +288,9 @@ class ProfileRepository {
               : (cover['thumbnail_url'] as String?) ?? (cover['media_url'] as String?);
         }
         await loadMediaFor(coverIds);
+        if (!AuthService.instance.isCurrentSession(session)) {
+          throw StateError('The signed-in account changed while loading collection media.');
+        }
       }
     }
 
@@ -284,7 +313,7 @@ class ProfileRepository {
       }
       final trimmed = path?.trim();
       if (trimmed != null && trimmed.isNotEmpty) {
-        row['thumbnail_url'] = await _signedMediaUrl(trimmed);
+        row['thumbnail_url'] = await _signedMediaUrl(trimmed, session);
       } else {
         row['thumbnail_url'] = null;
       }
@@ -301,12 +330,22 @@ class ProfileRepository {
     return selected['object_path'] as String?;
   }
 
-  Future<String?> _signedMediaUrl(String path) async {
+  Future<String?> _signedMediaUrl(String path, AuthSessionSnapshot session) async {
+    if (!AuthService.instance.isCurrentSession(session)) {
+      throw StateError('The signed-in account changed while resolving media.');
+    }
     final uri = Uri.tryParse(path);
     if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) return path;
     try {
-      return await _client.storage.from('post-media').createSignedUrl(path, 60 * 60);
+      final url = await _client.storage.from('post-media').createSignedUrl(path, 60 * 60);
+      if (!AuthService.instance.isCurrentSession(session)) {
+        throw StateError('The signed-in account changed while resolving media.');
+      }
+      return url;
     } catch (_) {
+      if (!AuthService.instance.isCurrentSession(session)) {
+        throw StateError('The signed-in account changed while resolving media.');
+      }
       return null;
     }
   }

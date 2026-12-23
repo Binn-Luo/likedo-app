@@ -226,6 +226,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
         const SizedBox(height: 18),
         _MyWorksSection(
           signedIn: _signedIn,
+          userId: AuthService.instance.currentUser?.id,
           refreshEpoch: _worksRefreshEpoch,
         ),
         if (_signedIn) ...[
@@ -428,10 +429,12 @@ class _ProfileBodyState extends State<_ProfileBody> {
 class _MyWorksSection extends StatefulWidget {
   const _MyWorksSection({
     required this.signedIn,
+    required this.userId,
     required this.refreshEpoch,
   });
 
   final bool signedIn;
+  final String? userId;
   final int refreshEpoch;
 
   @override
@@ -478,6 +481,7 @@ class _MyWorksSectionState extends State<_MyWorksSection> {
             ),
             category: _selected,
             signedIn: widget.signedIn,
+            expectedUserId: widget.userId,
           ),
         ),
       ],
@@ -486,9 +490,15 @@ class _MyWorksSectionState extends State<_MyWorksSection> {
 }
 
 class _ProfilePostsTab extends StatefulWidget {
-  const _ProfilePostsTab({super.key, required this.category, required this.signedIn});
+  const _ProfilePostsTab({
+    super.key,
+    required this.category,
+    required this.signedIn,
+    required this.expectedUserId,
+  });
   final ProfilePostCategory category;
   final bool signedIn;
+  final String? expectedUserId;
   @override
   State<_ProfilePostsTab> createState() => _ProfilePostsTabState();
 }
@@ -503,8 +513,12 @@ class _ProfilePostsTabState extends State<_ProfilePostsTab> {
   }
 
   Future<List<Map<String, dynamic>>> _loadPosts() {
-    return widget.signedIn
-        ? ProfileRepository().fetchPosts(widget.category)
+    final userId = widget.expectedUserId;
+    return widget.signedIn && userId != null
+        ? ProfileRepository().fetchPosts(
+            widget.category,
+            expectedUserId: userId,
+          )
         : Future.value([]);
   }
 
