@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../app/tab_refresh_controller.dart';
@@ -1050,11 +1051,14 @@ class _InteractiveFeedPostCard extends StatefulWidget {
   State<_InteractiveFeedPostCard> createState() => _InteractiveFeedPostCardState();
 }
 
-class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
+class _InteractiveFeedPostCardState
+    extends State<_InteractiveFeedPostCard>
+    with AuthSessionAwareState<_InteractiveFeedPostCard> {
   bool _liked = false;
   bool _bookmarked = false;
   bool _following = false;
   bool _busy = false;
+  int _requestToken = 0;
   late int _likeCount;
   late int _commentCount;
 
@@ -1063,7 +1067,6 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
     super.initState();
     _likeCount = widget.post.likeCount;
     _commentCount = widget.post.commentCount;
-    AuthService.instance.addListener(_handleAuthChanged);
     _loadEngagement();
   }
 
@@ -1071,9 +1074,11 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
   void didUpdateWidget(covariant _InteractiveFeedPostCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.post.id != widget.post.id) {
+      _requestToken++;
       _liked = false;
       _bookmarked = false;
       _following = false;
+      _busy = false;
       _likeCount = widget.post.likeCount;
       _commentCount = widget.post.commentCount;
       _loadEngagement();
@@ -1081,23 +1086,22 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
   }
 
   @override
-  void dispose() {
-    AuthService.instance.removeListener(_handleAuthChanged);
-    super.dispose();
-  }
-
-  void _handleAuthChanged() {
+  void onAuthSessionChanged(AuthSessionChange change) {
+    _requestToken++;
     if (!mounted) return;
     setState(() {
       _liked = false;
       _bookmarked = false;
       _following = false;
+      _busy = false;
     });
-    _loadEngagement();
+    if (change.currentUserId != null) _loadEngagement();
   }
 
   Future<void> _loadEngagement() async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
+    final requestToken = _requestToken;
     if (userId == null || !AppConfig.supabaseConfigured) return;
     try {
       final results = await Future.wait([
@@ -1105,7 +1109,9 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
         widget.repository.hasBookmarked(widget.post.id),
         widget.repository.hasFollowed(widget.post.authorId),
       ]);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted ||
+          requestToken != _requestToken ||
+          !isCurrentAuthSession(session)) return;
       setState(() {
         _liked = results[0];
         _bookmarked = results[1];
@@ -1131,14 +1137,19 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
 
   Future<void> _toggleLike() async {
     if (_busy || !await _ensureSignedIn('like')) return;
-    final userId = AuthService.instance.currentUser?.id;
-    if (userId == null) return;
+    final session = AuthService.instance.sessionSnapshot;
+    if (session.userId == null) return;
+    final requestToken = _requestToken;
     setState(() => _busy = true);
     try {
       final liked = await widget.repository.toggleLike(widget.post.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted ||
+          requestToken != _requestToken ||
+          !isCurrentAuthSession(session)) return;
       final counts = await widget.repository.fetchPostCounts(widget.post.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted ||
+          requestToken != _requestToken ||
+          !isCurrentAuthSession(session)) return;
       setState(() {
         _liked = liked;
         _likeCount = counts?.likeCount ??
@@ -1146,9 +1157,13 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
         if (counts != null) _commentCount = counts.commentCount;
       });
     } catch (_) {
-      _showActionError();
+      if (mounted && requestToken == _requestToken && isCurrentAuthSession(session)) {
+        _showActionError();
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && requestToken == _requestToken && isCurrentAuthSession(session)) {
+        setState(() => _busy = false);
+      }
     }
   }
 
@@ -1157,39 +1172,54 @@ class _InteractiveFeedPostCardState extends State<_InteractiveFeedPostCard> {
       return;
     }
     if (!await _ensureSignedIn('follow')) return;
-    final userId = AuthService.instance.currentUser?.id;
-    if (userId == null) return;
+    final session = AuthService.instance.sessionSnapshot;
+    if (session.userId == null) return;
+    final requestToken = _requestToken;
     setState(() => _busy = true);
     try {
       final following = await widget.repository.toggleFollow(widget.post.authorId);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted ||
+          requestToken != _requestToken ||
+          !isCurrentAuthSession(session)) return;
       setState(() => _following = following);
     } catch (_) {
-      _showActionError();
+      if (mounted && requestToken == _requestToken && isCurrentAuthSession(session)) {
+        _showActionError();
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && requestToken == _requestToken && isCurrentAuthSession(session)) {
+        setState(() => _busy = false);
+      }
     }
   }
 
   Future<void> _toggleBookmark() async {
     if (_busy || !await _ensureSignedIn('bookmark')) return;
-    final userId = AuthService.instance.currentUser?.id;
-    if (userId == null) return;
+    final session = AuthService.instance.sessionSnapshot;
+    if (session.userId == null) return;
+    final requestToken = _requestToken;
     setState(() => _busy = true);
     try {
       final saved = await widget.repository.toggleBookmark(widget.post.id);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted ||
+          requestToken != _requestToken ||
+          !isCurrentAuthSession(session)) return;
       setState(() => _bookmarked = saved);
     } catch (_) {
-      _showActionError();
+      if (mounted && requestToken == _requestToken && isCurrentAuthSession(session)) {
+        _showActionError();
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && requestToken == _requestToken && isCurrentAuthSession(session)) {
+        setState(() => _busy = false);
+      }
     }
   }
 
   Future<void> _refreshCounts() async {
+    final session = AuthService.instance.sessionSnapshot;
     final counts = await widget.repository.fetchPostCounts(widget.post.id);
-    if (!mounted || counts == null) return;
+    if (!mounted || !AuthService.instance.isCurrentIdentity(session) || counts == null) return;
     setState(() {
       _likeCount = counts.likeCount;
       _commentCount = counts.commentCount;
@@ -1313,13 +1343,15 @@ class _HomeCommentsSheet extends StatefulWidget {
   State<_HomeCommentsSheet> createState() => _HomeCommentsSheetState();
 }
 
-class _HomeCommentsSheetState extends State<_HomeCommentsSheet> {
+class _HomeCommentsSheetState extends State<_HomeCommentsSheet>
+    with AuthSessionAwareState<_HomeCommentsSheet> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
   List<ShortsComment> _comments = [];
   bool _loading = true;
   bool _sending = false;
   String? _error;
+  int _requestToken = 0;
 
   @override
   void initState() {
@@ -1334,16 +1366,30 @@ class _HomeCommentsSheetState extends State<_HomeCommentsSheet> {
     super.dispose();
   }
 
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
+    _requestToken++;
+    if (!mounted) return;
+    _controller.clear();
+    setState(() {
+      _sending = false;
+      _loading = true;
+      _error = null;
+    });
+    _loadComments();
+  }
+
   Future<void> _loadComments() async {
+    final requestToken = _requestToken;
     try {
       final comments = await widget.repository.fetchShortsComments(widget.postId);
-      if (!mounted) return;
+      if (!mounted || requestToken != _requestToken) return;
       setState(() {
         _comments = comments;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestToken != _requestToken) return;
       setState(() {
         _loading = false;
         _error = AppStrings.of(context).isZh ? '评论暂时无法加载。' : 'Comments could not be loaded.';
@@ -1352,23 +1398,38 @@ class _HomeCommentsSheetState extends State<_HomeCommentsSheet> {
   }
 
   Future<void> _sendComment() async {
-    final text = _controller.text.trim();
-    if (text.isEmpty || _sending) return;
+    if (_sending) return;
     if (!AuthService.instance.isSignedIn) {
       final allowed = await requireSignIn(context, reason: 'comment');
       if (!allowed || !mounted) return;
     }
+    final text = _controller.text.trim();
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
+    if (text.isEmpty || userId == null) return;
+    final requestToken = _requestToken;
     setState(() => _sending = true);
     try {
-      await widget.repository.addShortsComment(widget.postId, text);
-      if (mounted) Navigator.of(context).pop(true);
+      await widget.repository.addShortsComment(
+        widget.postId,
+        text,
+        expectedUserId: userId,
+      );
+      if (!mounted ||
+          requestToken != _requestToken ||
+          !isCurrentAuthSession(session)) return;
+      Navigator.of(context).pop(true);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted ||
+          requestToken != _requestToken ||
+          !isCurrentAuthSession(session)) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppStrings.of(context).isZh ? '评论发送失败，请稍后重试。' : 'Comment could not be sent. Try again.')),
       );
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted && requestToken == _requestToken) {
+        setState(() => _sending = false);
+      }
     }
   }
 
