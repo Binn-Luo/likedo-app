@@ -235,8 +235,8 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
     try {
       final results = await Future.wait([
-        _repository.hasLiked(widget.post.id),
-        _repository.hasBookmarked(widget.post.id),
+        _repository.hasLiked(widget.post.id, expectedUserId: userId),
+        _repository.hasBookmarked(widget.post.id, expectedUserId: userId),
       ]);
       if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() {
