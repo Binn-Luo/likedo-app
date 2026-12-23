@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/auth_session_aware_state.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/media_upload_policy.dart';
@@ -236,7 +237,10 @@ class _CreatePostEditor extends StatefulWidget {
   State<_CreatePostEditor> createState() => _CreatePostEditorState();
 }
 
-class _CreatePostEditorState extends State<_CreatePostEditor> {
+class _CreatePostEditorState extends State<_CreatePostEditor>
+    with AuthSessionAwareState<_CreatePostEditor> {
+  late final AuthSessionSnapshot _ownerSession;
+  bool _sessionInvalidated = false;
   final _titleController = TextEditingController();
   final _bodyController = TextEditingController();
   final _picker = ImagePicker();
@@ -261,9 +265,33 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
 
   bool get _needsAudio => widget.contentType == 'audio';
 
+  bool get _hasValidOwnerSession =>
+      !_sessionInvalidated && isCurrentAuthSession(_ownerSession);
+
+  bool _ensureOwnerSession() {
+    if (_hasValidOwnerSession) return true;
+    if (mounted) {
+      setState(() {
+        _sessionInvalidated = true;
+        _busy = false;
+        _error = AppStrings.of(context).isZh
+            ? '账号已切换，请关闭此编辑页后重新创建内容。'
+            : 'The account changed. Close this editor and start a new post.';
+      });
+    }
+    return false;
+  }
+
+  void _throwIfOwnerSessionChanged() {
+    if (!_hasValidOwnerSession) {
+      throw StateError('CREATE_SESSION_CHANGED');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _ownerSession = AuthService.instance.sessionSnapshot;
     final draft = widget.draft;
     if (draft != null) {
       _draftId = draft.id;
@@ -280,6 +308,29 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
   }
 
   @override
+  void onAuthSessionChanged(AuthSessionChange change) {
+    _sessionInvalidated = true;
+    _titleController.clear();
+    _bodyController.clear();
+    _media = null;
+    _images.clear();
+    _draftMediaItems.clear();
+    _draftId = null;
+    _draftMediaPath = null;
+    _draftMediaMimeType = null;
+    _draftMediaSizeBytes = null;
+    _approximateLocation = null;
+    _shareApproximateLocation = false;
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = AppStrings.of(context).isZh
+          ? '账号已切换，请关闭此编辑页后重新创建内容。'
+          : 'The account changed. Close this editor and start a new post.';
+    });
+  }
+
+  @override
   void dispose() {
     _titleController.dispose();
     _bodyController.dispose();
@@ -287,6 +338,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
   }
 
   Future<void> _pickMedia() async {
+    if (!_ensureOwnerSession()) return;
+    final session = _ownerSession;
     try {
       if (_needsAudio) {
         final picked = await openFile(
@@ -297,7 +350,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
             ),
           ],
         );
-        if (picked != null && mounted) {
+        if (picked != null && mounted && isCurrentAuthSession(session)) {
           setState(() {
             _media = picked;
             _error = null;
@@ -310,7 +363,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           imageQuality: 88,
           limit: widget.imageOnly ? 1 : 10,
         );
-        if (picked.isNotEmpty && mounted) {
+        if (picked.isNotEmpty && mounted && isCurrentAuthSession(session)) {
           setState(() {
             _images = picked;
             _draftMediaItems = [];
@@ -321,14 +374,14 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         return;
       }
       final picked = await _picker.pickVideo(source: ImageSource.gallery);
-      if (picked != null && mounted) {
+      if (picked != null && mounted && isCurrentAuthSession(session)) {
         setState(() {
           _media = picked;
           _error = null;
         });
       }
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() {
         _error = AppStrings.of(context).isZh
             ? '无法读取所选媒体，请检查相册权限。'
@@ -412,6 +465,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
   }
 
   Future<void> _setShareApproximateLocation(bool enabled) async {
+    if (!_ensureOwnerSession()) return;
+    final session = _ownerSession;
     if (!enabled) {
       setState(() {
         _shareApproximateLocation = false;
@@ -420,7 +475,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       return;
     }
     final result = await const NearbyLocationService().requestApproximateLocation();
-    if (!mounted) return;
+    if (!mounted || !isCurrentAuthSession(session)) return;
     if (result.coordinates == null) {
       setState(() {
         _shareApproximateLocation = false;
@@ -439,6 +494,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
   }
 
   Future<void> _publish() async {
+    if (!_ensureOwnerSession()) return;
+    final ownerSession = _ownerSession;
     final strings = AppStrings.of(context);
     final title = _titleController.text.trim();
     final body = _bodyController.text.trim();
@@ -469,13 +526,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       return;
     }
 
-    final user = AuthService.instance.currentUser;
-    if (user == null) {
-      final signedIn = await requireSignIn(context, reason: 'publish');
-      if (!signedIn || !mounted) return;
-    }
     final currentUser = AuthService.instance.currentUser;
-    if (currentUser == null) return;
+    if (currentUser == null || currentUser.id != ownerSession.userId) return;
 
     final mediaMimeType = _media == null
         ? null
@@ -507,7 +559,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       });
       return;
     }
-    if (!mounted) return;
+    if (!mounted || !isCurrentAuthSession(ownerSession)) return;
     if (mediaFileSize != null && mediaFileSize <= 0) {
       setState(() {
         _error = strings.isZh
@@ -536,12 +588,14 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
     String? postId;
     final uploadedPaths = <String>[];
     try {
+      _throwIfOwnerSessionChanged();
       final mediaRecords = <Map<String, dynamic>>[];
       if (widget.contentType == 'image_text' && _images.isNotEmpty) {
         for (var index = 0; index < _images.length; index++) {
           final image = _images[index];
           final mime = _imageMimeType(image);
           final size = await File(image.path).length();
+          _throwIfOwnerSessionChanged();
           if (mime == null || size <= 0 ||
               size > MediaUploadPolicy.maxFileSizeBytes) {
             throw StateError('Unsupported, empty, or oversized image.');
@@ -554,6 +608,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
                 fileOptions: FileOptions(contentType: mime, upsert: false),
               );
           uploadedPaths.add(path);
+          _throwIfOwnerSessionChanged();
           objectPath ??= path;
           mediaRecords.add({
             'post_id': '',
@@ -582,6 +637,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
               ),
             );
         uploadedPaths.add(objectPath);
+        _throwIfOwnerSessionChanged();
         mediaRecords.add({
           'post_id': '',
           'owner_id': currentUser.id,
@@ -629,6 +685,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         }
       }
 
+      _throwIfOwnerSessionChanged();
       final inserted = await client
           .from('posts')
           .insert({
@@ -643,8 +700,10 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           .select('id')
           .single();
       postId = inserted['id'] as String;
+      _throwIfOwnerSessionChanged();
 
       if (_shareApproximateLocation && _approximateLocation != null) {
+        _throwIfOwnerSessionChanged();
         await client.from('post_locations').insert({
           'post_id': postId,
           'author_id': currentUser.id,
@@ -654,11 +713,13 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       }
 
       if (mediaRecords.isNotEmpty) {
+        _throwIfOwnerSessionChanged();
         await client.from('post_media').insert(
           mediaRecords.map((record) => {...record, 'post_id': postId}).toList(),
         );
       }
 
+      _throwIfOwnerSessionChanged();
       if (_draftId != null) {
         await CreateDraftRepository().removeAfterPublish(
           _draftId!,
@@ -667,7 +728,9 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
               .toList(),
         );
       }
-      if (mounted) Navigator.of(context).pop(true);
+      if (mounted && isCurrentAuthSession(ownerSession)) {
+        Navigator.of(context).pop(true);
+      }
     } catch (error) {
       if (postId != null) {
         try {
@@ -683,7 +746,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
           // Keep the original publish error visible.
         }
       }
-      if (mounted) {
+      if (mounted && isCurrentAuthSession(ownerSession)) {
         final categorySchemaMissing = _category != null &&
             error is PostgrestException &&
             (error.code == '42703' || error.code == 'PGRST204');
@@ -698,17 +761,18 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && isCurrentAuthSession(ownerSession)) {
+        setState(() => _busy = false);
+      }
     }
   }
 
   Future<void> _saveDraft() async {
+    if (!_ensureOwnerSession()) return;
+    final ownerSession = _ownerSession;
     final strings = AppStrings.of(context);
     final currentUser = AuthService.instance.currentUser;
-    if (currentUser == null) {
-      final signedIn = await requireSignIn(context, reason: 'publish');
-      if (!signedIn || !mounted) return;
-    }
+    if (currentUser == null || currentUser.id != ownerSession.userId) return;
     String mime = _draftMediaMimeType ?? '';
     int? size = _draftMediaSizeBytes;
     if (_media != null) {
@@ -724,6 +788,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
       }
       try {
         size = await File(_media!.path).length();
+        if (!mounted || !isCurrentAuthSession(ownerSession)) return;
       } catch (_) {
         setState(() => _error = strings.isZh ? '无法读取媒体文件。' : 'Could not read media file.');
         return;
@@ -749,12 +814,13 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         existingMediaPath: _draftMediaPath,
         existingMediaMimeType: _draftMediaMimeType,
         existingMediaSizeBytes: _draftMediaSizeBytes,
+        expectedSession: ownerSession,
         mimeType: mime,
         mediaSizeBytes: size,
       );
-      if (mounted) Navigator.of(context).pop();
+      if (mounted && isCurrentAuthSession(ownerSession)) Navigator.of(context).pop();
     } catch (error) {
-      if (mounted) {
+      if (mounted && isCurrentAuthSession(ownerSession)) {
         final categorySchemaMissing = _category != null &&
             error is PostgrestException &&
             (error.code == '42703' || error.code == 'PGRST204');
@@ -769,7 +835,9 @@ class _CreatePostEditorState extends State<_CreatePostEditor> {
         });
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && isCurrentAuthSession(ownerSession)) {
+        setState(() => _busy = false);
+      }
     }
   }
 
