@@ -55,5 +55,13 @@ void main() {
     await tester.tap(find.text('All').first);
     await tester.pumpAndSettle();
     expect(find.text('Learning'), findsOneWidget);
+
+    // Guests can select Following without being forced into the auth modal.
+    await tester.tap(find.text('Following').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Sign in to see creators you follow. Public content remains available without an account.'),
+      findsOneWidget,
+    );
   });
 }
