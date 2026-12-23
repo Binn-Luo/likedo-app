@@ -179,12 +179,15 @@ class MessagesRepository {
     required String expectedUserId,
   }) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
-    if (user.id != expectedUserId) {
-      throw StateError('The signed-in account changed. Please retry.');
-    }
-    return await client.rpc('find_or_create_direct_conversation',
-        params: {'other_user_id': otherUserId}) as String;
+    _ensureExpectedUser(session, user, expectedUserId);
+    final conversationId = await client.rpc(
+      'find_or_create_direct_conversation',
+      params: {'other_user_id': otherUserId},
+    ) as String;
+    _ensureCurrentSession(session);
+    return conversationId;
   }
 
   Future<String> createGroupConversation({
@@ -193,14 +196,15 @@ class MessagesRepository {
     required String expectedUserId,
   }) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
-    if (user.id != expectedUserId) {
-      throw StateError('The signed-in account changed. Please retry.');
-    }
-    return await client.rpc('create_group_conversation', params: {
+    _ensureExpectedUser(session, user, expectedUserId);
+    final conversationId = await client.rpc('create_group_conversation', params: {
       'member_ids': memberIds,
       'group_title': title.trim(),
     }) as String;
+    _ensureCurrentSession(session);
+    return conversationId;
   }
 
   Future<List<ChatMessage>> fetchMessages(
@@ -255,10 +259,9 @@ class MessagesRepository {
     required String expectedUserId,
   }) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
-    if (user.id != expectedUserId) {
-      throw StateError('The signed-in account changed. Please retry.');
-    }
+    _ensureExpectedUser(session, user, expectedUserId);
     final value = content.trim();
     if (value.isEmpty) return;
     if (value.length > 5000) throw ArgumentError('Messages cannot exceed 5000 characters.');
@@ -267,6 +270,7 @@ class MessagesRepository {
       'sender_id': expectedUserId,
       'content': value,
     });
+    _ensureCurrentSession(session);
   }
 
   Future<void> markConversationRead(
@@ -275,11 +279,11 @@ class MessagesRepository {
   }) async {
     if (!_perMemberReadReceiptsAvailable) return;
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
-    if (user.id != expectedUserId) {
-      throw StateError('The signed-in account changed. Please retry.');
-    }
+    _ensureExpectedUser(session, user, expectedUserId);
     await client.rpc('mark_conversation_read', params: {'target_conversation_id': conversationId});
+    _ensureCurrentSession(session);
   }
 
   Future<void> markNotificationRead(
@@ -287,22 +291,22 @@ class MessagesRepository {
     required String expectedUserId,
   }) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
-    if (user.id != expectedUserId) {
-      throw StateError('The signed-in account changed. Please retry.');
-    }
+    _ensureExpectedUser(session, user, expectedUserId);
     await client.from('notifications').update({'is_read': true})
-        .eq('id', notificationId).eq('recipient_id', user.id);
+        .eq('id', notificationId).eq('recipient_id', expectedUserId);
+    _ensureCurrentSession(session);
   }
 
   Future<void> markAllNotificationsRead({required String expectedUserId}) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
-    if (user.id != expectedUserId) {
-      throw StateError('The signed-in account changed. Please retry.');
-    }
+    _ensureExpectedUser(session, user, expectedUserId);
     await client.from('notifications').update({'is_read': true})
-        .eq('recipient_id', user.id).eq('is_read', false);
+        .eq('recipient_id', expectedUserId).eq('is_read', false);
+    _ensureCurrentSession(session);
   }
 
   void _ensureExpectedUser(
