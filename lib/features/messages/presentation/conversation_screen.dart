@@ -118,7 +118,10 @@ class _ConversationScreenState extends State<ConversationScreen> with AuthSessio
       return;
     }
     try {
-      final rows = await _repository.fetchMessages(widget.conversationId);
+      final rows = await _repository.fetchMessages(
+        widget.conversationId,
+        expectedUserId: requestedUserId,
+      );
       if (!mounted || generation != _loadGeneration || !isCurrentAuthSession(session)) return;
       setState(() { _messages = rows; _loading = false; _error = null; });
       if (markRead && rows.isNotEmpty) {
