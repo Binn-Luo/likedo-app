@@ -18,21 +18,27 @@ class ProfileRepository {
     return user;
   }
 
-  Future<Map<String, dynamic>?> fetchProfile() async {
+  Future<Map<String, dynamic>?> fetchProfile({
+    required String expectedUserId,
+  }) async {
     final session = AuthService.instance.sessionSnapshot;
     final user = _user;
+    _ensureExpectedUser(session, user, expectedUserId);
     final row = await _client.from('profiles')
         .select('id, username, display_name, avatar_url, bio, created_at')
-        .eq('id', user.id).maybeSingle();
-    if (!AuthService.instance.isCurrentSession(session)) return null;
+        .eq('id', expectedUserId).maybeSingle();
+    _ensureCurrentSession(session);
     return row;
   }
 
-  Future<Map<String, dynamic>> fetchStats() async {
+  Future<Map<String, dynamic>> fetchStats({
+    required String expectedUserId,
+  }) async {
     final session = AuthService.instance.sessionSnapshot;
     final user = _user;
-    final result = await _client.rpc('get_profile_social_stats', params: {'target_user_id': user.id});
-    if (!AuthService.instance.isCurrentSession(session)) return {'followers': 0, 'following': 0, 'mutual': 0, 'likes': 0};
+    _ensureExpectedUser(session, user, expectedUserId);
+    final result = await _client.rpc('get_profile_social_stats', params: {'target_user_id': expectedUserId});
+    _ensureCurrentSession(session);
     final row = result is List && result.isNotEmpty
         ? Map<String, dynamic>.from(result.first as Map)
         : <String, dynamic>{};
@@ -52,20 +58,40 @@ class ProfileRepository {
           error.message.toLowerCase().contains('get_profile_mutual_following_count');
       if (!functionMissing) rethrow;
       final followers = await _client.from('follows')
-          .select('follower_id').eq('following_id', user.id);
+          .select('follower_id').eq('following_id', expectedUserId);
+      _ensureCurrentSession(session);
       final following = await _client.from('follows')
-          .select('following_id').eq('follower_id', user.id);
+          .select('following_id').eq('follower_id', expectedUserId);
+      _ensureCurrentSession(session);
       final followerIds = followers.map((item) => item['follower_id'] as String).toSet();
       final followingIds = following.map((item) => item['following_id'] as String).toSet();
       mutualCount = followerIds.intersection(followingIds).length;
     }
-    if (!AuthService.instance.isCurrentSession(session)) return {'followers': 0, 'following': 0, 'mutual': 0, 'likes': 0};
+    _ensureCurrentSession(session);
     return {
       'followers': row['followers_count'] ?? 0,
       'following': row['following_count'] ?? 0,
       'mutual': mutualCount,
       'likes': row['public_likes_count'] ?? 0,
     };
+  }
+
+
+  void _ensureExpectedUser(
+    AuthSessionSnapshot session,
+    User user,
+    String expectedUserId,
+  ) {
+    if (user.id != expectedUserId || session.userId != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
+    _ensureCurrentSession(session);
+  }
+
+  void _ensureCurrentSession(AuthSessionSnapshot session) {
+    if (!AuthService.instance.isCurrentSession(session)) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
   }
 
   Future<void> updateProfile({
