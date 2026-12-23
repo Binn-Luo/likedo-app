@@ -152,10 +152,9 @@ class FeedRepository {
 
   Future<void> removeNearbyLocation(String postId, {required String expectedUserId}) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
-    if (user.id != expectedUserId) {
-      throw StateError('The signed-in account changed. Please retry.');
-    }
+    _ensureExpectedReadUser(session, user, expectedUserId);
     await client.rpc('remove_nearby_post_location', params: {
       'p_post_id': postId,
     });
@@ -262,31 +261,31 @@ class FeedRepository {
 
   Future<bool> toggleFollow(String authorId, {required String expectedUserId}) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
-    if (user.id != expectedUserId) {
-      throw StateError('The signed-in account changed. Please retry.');
-    }
+    _ensureExpectedReadUser(session, user, expectedUserId);
     if (user.id == authorId) {
       throw StateError('You cannot follow your own account.');
     }
     final existing = await client
         .from('follows')
         .select('following_id')
-        .eq('follower_id', user.id)
+        .eq('follower_id', expectedUserId)
         .eq('following_id', authorId)
         .maybeSingle();
+    _ensureCurrentReadSession(session);
 
     if (existing != null) {
       await client
           .from('follows')
           .delete()
-          .eq('follower_id', user.id)
+          .eq('follower_id', expectedUserId)
           .eq('following_id', authorId);
       return false;
     }
 
     await client.from('follows').insert({
-      'follower_id': user.id,
+      'follower_id': expectedUserId,
       'following_id': authorId,
     });
     return true;
@@ -399,58 +398,58 @@ class FeedRepository {
 
   Future<bool> toggleLike(String postId, {required String expectedUserId}) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
-    if (user.id != expectedUserId) {
-      throw StateError('The signed-in account changed. Please retry.');
-    }
+    _ensureExpectedReadUser(session, user, expectedUserId);
     final existing = await client
         .from('post_likes')
         .select('post_id')
         .eq('post_id', postId)
-        .eq('user_id', user.id)
+        .eq('user_id', expectedUserId)
         .maybeSingle();
+    _ensureCurrentReadSession(session);
 
     if (existing != null) {
       await client
           .from('post_likes')
           .delete()
           .eq('post_id', postId)
-          .eq('user_id', user.id);
+          .eq('user_id', expectedUserId);
       return false;
     }
 
     await client.from('post_likes').insert({
       'post_id': postId,
-      'user_id': user.id,
+      'user_id': expectedUserId,
     });
     return true;
   }
 
   Future<bool> toggleBookmark(String postId, {required String expectedUserId}) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
-    if (user.id != expectedUserId) {
-      throw StateError('The signed-in account changed. Please retry.');
-    }
+    _ensureExpectedReadUser(session, user, expectedUserId);
     final existing = await client
         .from('bookmarks')
         .select('post_id')
         .eq('post_id', postId)
-        .eq('user_id', user.id)
+        .eq('user_id', expectedUserId)
         .maybeSingle();
+    _ensureCurrentReadSession(session);
 
     if (existing != null) {
       await client
           .from('bookmarks')
           .delete()
           .eq('post_id', postId)
-          .eq('user_id', user.id);
+          .eq('user_id', expectedUserId);
       return false;
     }
 
     await client.from('bookmarks').insert({
       'post_id': postId,
-      'user_id': user.id,
+      'user_id': expectedUserId,
     });
     return true;
   }
@@ -481,13 +480,12 @@ class FeedRepository {
   Future<void> addShortsComment(
     String postId,
     String content, {
-    String? expectedUserId,
+    required String expectedUserId,
   }) async {
     final client = _requireClient();
+    final session = AuthService.instance.sessionSnapshot;
     final user = _requireUser(client);
-    if (expectedUserId != null && user.id != expectedUserId) {
-      throw StateError('The active account changed before the comment was sent.');
-    }
+    _ensureExpectedReadUser(session, user, expectedUserId);
     final trimmed = content.trim();
     if (trimmed.isEmpty || trimmed.length > 3000) {
       throw ArgumentError('Comment must contain 1 to 3000 characters.');
