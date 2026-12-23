@@ -183,14 +183,8 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
 
-    if (index == 2 && !AuthService.instance.isSignedIn) {
-      final signedIn = await requireSignIn(
-        context,
-        reason: 'view_following_feed',
-      );
-      if (!signedIn || !mounted) return;
-    }
-
+    // Guests can open Following and see its sign-in prompt. Only the
+    // account-specific feed request and protected actions require a session.
     if (_channel == index) {
       if (index == 0) {
         setState(() => _showCategories = !_showCategories);
