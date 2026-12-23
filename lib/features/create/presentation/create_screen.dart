@@ -319,6 +319,9 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
     _draftMediaPath = null;
     _draftMediaMimeType = null;
     _draftMediaSizeBytes = null;
+    _category = null;
+    _draftHadCategory = false;
+    _visibility = 'public';
     _approximateLocation = null;
     _shareApproximateLocation = false;
     if (!mounted) return;
