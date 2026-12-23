@@ -70,9 +70,12 @@ class _ProfileBodyState extends State<_ProfileBody> {
   }
 
   void _refresh() {
-    _profile = _signedIn ? _repo.fetchProfile() : Future.value(null);
-    _stats = _signedIn
-        ? _repo.fetchStats()
+    final userId = AuthService.instance.currentUser?.id;
+    _profile = userId != null
+        ? _repo.fetchProfile(expectedUserId: userId)
+        : Future.value(null);
+    _stats = userId != null
+        ? _repo.fetchStats(expectedUserId: userId)
         : Future.value({'likes': 0, 'following': 0, 'followers': 0, 'mutual': 0});
   }
 
