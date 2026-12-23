@@ -46,8 +46,9 @@ class ProfileRepository {
     try {
       final count = await _client.rpc(
         'get_profile_mutual_following_count',
-        params: {'target_user_id': user.id},
+        params: {'target_user_id': expectedUserId},
       );
+      _ensureCurrentSession(session);
       mutualCount = (count as num).toInt();
     } on PostgrestException catch (error) {
       // Keep older production schemas compatible until this forward migration
