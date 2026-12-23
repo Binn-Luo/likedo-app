@@ -35,7 +35,7 @@ class AllFeaturesScreen extends StatelessWidget {
         zh ? '账户与服务' : 'Account & services',
         [
           _Feature(zh ? '钱包与账单' : 'Wallet & statements', Icons.account_balance_wallet_outlined, null, auth: true),
-          _Feature(zh ? '浏览记录' : 'Watch history', Icons.history, null, auth: true),
+          _Feature(zh ? '浏览记录' : 'Watch history', Icons.history, '/history', auth: true),
           _Feature(zh ? '下载管理' : 'Downloads', Icons.download_outlined, null, auth: true),
           _Feature(zh ? '客服与帮助' : 'Help & support', Icons.support_agent, null),
           _Feature(zh ? '隐私与安全' : 'Privacy & security', Icons.shield_outlined, null, auth: true),
