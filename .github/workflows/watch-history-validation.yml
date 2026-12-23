@@ -1,0 +1,46 @@
+name: Watch history validation
+
+on:
+  pull_request:
+    paths:
+      - 'supabase/migrations/20261224120000_add_user_watch_history.sql'
+      - 'supabase/tests/watch_history_validation.sql'
+      - '.github/workflows/watch-history-validation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261224120000_add_user_watch_history.sql'
+      - 'supabase/tests/watch_history_validation.sql'
+      - '.github/workflows/watch-history-validation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  watch-history-postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: likedo_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d likedo_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Apply migration and verify account isolation
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d likedo_test -v ON_ERROR_STOP=1 \
+            -f supabase/tests/watch_history_validation.sql
