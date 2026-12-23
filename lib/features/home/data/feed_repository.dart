@@ -149,9 +149,12 @@ class FeedRepository {
     return _resolvePostsMedia(client, rows);
   }
 
-  Future<void> removeNearbyLocation(String postId) async {
+  Future<void> removeNearbyLocation(String postId, {required String expectedUserId}) async {
     final client = _requireClient();
-    _requireUser(client);
+    final user = _requireUser(client);
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     await client.rpc('remove_nearby_post_location', params: {
       'p_post_id': postId,
     });
