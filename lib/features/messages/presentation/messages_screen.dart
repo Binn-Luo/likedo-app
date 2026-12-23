@@ -26,6 +26,109 @@ class _MessagesScreenState extends State<MessagesScreen> {
     'live', 'shop', 'creator', 'system',
   ];
   int _selectedIndex = 0;
+  Map<String, int> _unreadCounts = {};
+  String? _activeUserId;
+  int _unreadGeneration = 0;
+  RealtimeChannel? _notificationChannel;
+
+  @override
+  void initState() {
+    super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
+    AuthService.instance.addListener(_handleAuthChanged);
+    final userId = _activeUserId;
+    if (userId != null) {
+      _subscribeToNotificationBadges(userId);
+      _loadUnreadCounts();
+    }
+  }
+
+  @override
+  void dispose() {
+    AuthService.instance.removeListener(_handleAuthChanged);
+    _removeNotificationSubscription();
+    super.dispose();
+  }
+
+  void _handleAuthChanged() {
+    if (!mounted) return;
+    final session = AuthService.instance.sessionSnapshot;
+    if (session.userId == _activeUserId) return;
+    _unreadGeneration++;
+    _activeUserId = session.userId;
+    _removeNotificationSubscription();
+    setState(() => _unreadCounts = {});
+    final userId = session.userId;
+    if (userId != null) {
+      _subscribeToNotificationBadges(userId);
+      _loadUnreadCounts();
+    }
+  }
+
+  void _subscribeToNotificationBadges(String userId) {
+    if (!AuthService.instance.isConfigured || _notificationChannel != null) return;
+    final session = AuthService.instance.sessionSnapshot;
+    if (session.userId != userId) return;
+    void refresh() {
+      if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
+      unawaited(_loadUnreadCounts());
+      TabRefreshController.refresh(3);
+    }
+
+    _notificationChannel = Supabase.instance.client
+        .channel('notification-badges:$userId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'notifications',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'recipient_id',
+            value: userId,
+          ),
+          callback: (_) => refresh(),
+        )
+        .onPostgresChanges(
+          event: PostgresChangeEvent.update,
+          schema: 'public',
+          table: 'notifications',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'recipient_id',
+            value: userId,
+          ),
+          callback: (_) => refresh(),
+        )
+        .subscribe();
+  }
+
+  void _removeNotificationSubscription() {
+    final channel = _notificationChannel;
+    _notificationChannel = null;
+    if (channel != null && AuthService.instance.isConfigured) {
+      unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
+    }
+  }
+
+  Future<void> _loadUnreadCounts() async {
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
+    final generation = ++_unreadGeneration;
+    if (userId == null || userId != _activeUserId) return;
+    try {
+      final counts = await MessagesRepository().fetchUnreadNotificationCounts(
+        expectedUserId: userId,
+      );
+      if (!mounted ||
+          generation != _unreadGeneration ||
+          !AuthService.instance.isCurrentSession(session)) {
+        return;
+      }
+      setState(() => _unreadCounts = counts);
+    } catch (_) {
+      // Keep the last known counts visible if a transient refresh fails.
+    }
+  }
 
   String _categoryLabel(String key, bool isZh) {
     const zh = {
@@ -87,12 +190,38 @@ class _MessagesScreenState extends State<MessagesScreen> {
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(20),
                             ),
-                            child: Text(
-                              _categoryLabel(_categoryKeys[index], isZh),
-                              style: TextStyle(
-                                fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                                color: Theme.of(context).colorScheme.onSurface,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _categoryLabel(_categoryKeys[index], isZh),
+                                  style: TextStyle(
+                                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                                    color: Theme.of(context).colorScheme.onSurface,
+                                  ),
+                                ),
+                                if ((_unreadCounts[_categoryKeys[index]] ?? 0) > 0) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    constraints: const BoxConstraints(minWidth: 18),
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: Theme.of(context).colorScheme.error,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      (_unreadCounts[_categoryKeys[index]] ?? 0) > 99
+                                          ? '99+'
+                                          : (_unreadCounts[_categoryKeys[index]] ?? 0).toString(),
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                            color: Theme.of(context).colorScheme.onError,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ),
