@@ -150,6 +150,28 @@ class FeedRepository {
 
   /// The Dynamic destination is a single public stream for text-only,
   /// image-only, and mixed image-text posts. Other content families stay out.
+  Future<List<FeedPost>> fetchPublicPostsByAuthor(
+    String authorId, {
+    int limit = 60,
+  }) async {
+    if (!AppConfig.supabaseConfigured) return [];
+    final client = Supabase.instance.client;
+    final session = AuthService.instance.sessionSnapshot;
+    final rows = await client
+        .from('posts')
+        .select(_postColumns)
+        .eq('author_id', authorId)
+        .eq('visibility', 'public')
+        .neq('content_type', 'product')
+        .order('created_at', ascending: false)
+        .order('id', ascending: false)
+        .limit(limit);
+    _ensureCurrentReadSession(session);
+    final posts = await _resolvePostsMedia(client, rows);
+    _ensureCurrentReadSession(session);
+    return posts;
+  }
+
   Future<List<FeedPost>> fetchDynamicPage({required int offset}) async {
     if (!AppConfig.supabaseConfigured) return [];
     final client = Supabase.instance.client;
