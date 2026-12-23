@@ -262,7 +262,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     if (userId == null) return;
     setState(() => _busy = true);
     try {
-      final value = await _repository.toggleLike(widget.postId);
+      final value = await _repository.toggleLike(widget.postId, expectedUserId: userId);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       final counts = await _repository.fetchPostCounts(widget.postId);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
@@ -287,7 +287,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     if (userId == null) return;
     setState(() => _busy = true);
     try {
-      final value = await _repository.toggleBookmark(widget.postId);
+      final value = await _repository.toggleBookmark(widget.postId, expectedUserId: userId);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       setState(() => _saved = value);
     } catch (_) {
@@ -326,7 +326,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     if (confirmed != true || !mounted ||
         AuthService.instance.currentUser?.id != userId) return;
     try {
-      await _repository.removeNearbyLocation(post.id);
+      await _repository.removeNearbyLocation(post.id, expectedUserId: userId);
       if (!mounted || AuthService.instance.currentUser?.id != userId) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(zh ? '已移除附近位置' : 'Nearby location removed')),

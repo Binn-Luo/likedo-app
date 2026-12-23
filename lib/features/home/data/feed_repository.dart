@@ -149,9 +149,12 @@ class FeedRepository {
     return _resolvePostsMedia(client, rows);
   }
 
-  Future<void> removeNearbyLocation(String postId) async {
+  Future<void> removeNearbyLocation(String postId, {required String expectedUserId}) async {
     final client = _requireClient();
-    _requireUser(client);
+    final user = _requireUser(client);
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     await client.rpc('remove_nearby_post_location', params: {
       'p_post_id': postId,
     });
@@ -232,9 +235,12 @@ class FeedRepository {
     return row != null;
   }
 
-  Future<bool> toggleFollow(String authorId) async {
+  Future<bool> toggleFollow(String authorId, {required String expectedUserId}) async {
     final client = _requireClient();
     final user = _requireUser(client);
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     if (user.id == authorId) {
       throw StateError('You cannot follow your own account.');
     }
@@ -354,9 +360,12 @@ class FeedRepository {
     return row != null;
   }
 
-  Future<bool> toggleLike(String postId) async {
+  Future<bool> toggleLike(String postId, {required String expectedUserId}) async {
     final client = _requireClient();
     final user = _requireUser(client);
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     final existing = await client
         .from('post_likes')
         .select('post_id')
@@ -380,9 +389,12 @@ class FeedRepository {
     return true;
   }
 
-  Future<bool> toggleBookmark(String postId) async {
+  Future<bool> toggleBookmark(String postId, {required String expectedUserId}) async {
     final client = _requireClient();
     final user = _requireUser(client);
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     final existing = await client
         .from('bookmarks')
         .select('post_id')

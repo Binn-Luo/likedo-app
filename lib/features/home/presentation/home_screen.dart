@@ -1157,7 +1157,7 @@ class _InteractiveFeedPostCardState
     final requestToken = _requestToken;
     setState(() => _busy = true);
     try {
-      final liked = await widget.repository.toggleLike(widget.post.id);
+      final liked = await widget.repository.toggleLike(widget.post.id, expectedUserId: session.userId!);
       if (!mounted ||
           requestToken != _requestToken ||
           !isCurrentAuthSession(session)) return;
@@ -1192,7 +1192,7 @@ class _InteractiveFeedPostCardState
     final requestToken = _requestToken;
     setState(() => _busy = true);
     try {
-      final following = await widget.repository.toggleFollow(widget.post.authorId);
+      final following = await widget.repository.toggleFollow(widget.post.authorId, expectedUserId: session.userId!);
       if (!mounted ||
           requestToken != _requestToken ||
           !isCurrentAuthSession(session)) return;
@@ -1215,7 +1215,7 @@ class _InteractiveFeedPostCardState
     final requestToken = _requestToken;
     setState(() => _busy = true);
     try {
-      final saved = await widget.repository.toggleBookmark(widget.post.id);
+      final saved = await widget.repository.toggleBookmark(widget.post.id, expectedUserId: session.userId!);
       if (!mounted ||
           requestToken != _requestToken ||
           !isCurrentAuthSession(session)) return;

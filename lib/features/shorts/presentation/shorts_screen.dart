@@ -334,7 +334,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
     setState(() => _interactionBusy = true);
     try {
-      final liked = await _repository.toggleLike(widget.post.id);
+      final liked = await _repository.toggleLike(widget.post.id, expectedUserId: userId);
       if (!mounted || !isCurrentAuthSession(session)) return;
       final counts = await _repository.fetchPostCounts(widget.post.id);
       if (!mounted || !isCurrentAuthSession(session)) return;
@@ -359,7 +359,7 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
 
     setState(() => _interactionBusy = true);
     try {
-      final bookmarked = await _repository.toggleBookmark(widget.post.id);
+      final bookmarked = await _repository.toggleBookmark(widget.post.id, expectedUserId: userId);
       if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() => _isBookmarked = bookmarked);
     } catch (_) {
