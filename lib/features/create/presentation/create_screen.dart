@@ -1155,22 +1155,38 @@ class _CreateDraftsScreen extends StatefulWidget {
   State<_CreateDraftsScreen> createState() => _CreateDraftsScreenState();
 }
 
-class _CreateDraftsScreenState extends State<_CreateDraftsScreen> {
+class _CreateDraftsScreenState extends State<_CreateDraftsScreen>
+    with AuthSessionAwareState<_CreateDraftsScreen> {
   final _repository = CreateDraftRepository();
+  late final AuthSessionSnapshot _ownerSession;
   late Future<List<PostDraft>> _drafts;
+  bool _sessionInvalidated = false;
+
+  bool get _hasValidOwnerSession =>
+      !_sessionInvalidated && isCurrentAuthSession(_ownerSession);
 
   @override
   void initState() {
     super.initState();
+    _ownerSession = AuthService.instance.sessionSnapshot;
     _drafts = _repository.fetchDrafts();
   }
 
+  @override
+  void onAuthSessionChanged(AuthSessionChange change) {
+    _sessionInvalidated = true;
+    if (!mounted) return;
+    setState(() => _drafts = Future.value(const <PostDraft>[]));
+  }
+
   Future<void> _refresh() async {
+    if (!_hasValidOwnerSession) return;
     setState(() => _drafts = _repository.fetchDrafts());
     await _drafts;
   }
 
   Future<void> _openDraft(PostDraft draft) async {
+    if (!_hasValidOwnerSession) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _CreatePostEditor(
@@ -1179,16 +1195,17 @@ class _CreateDraftsScreenState extends State<_CreateDraftsScreen> {
         ),
       ),
     );
-    if (mounted) await _refresh();
+    if (mounted && _hasValidOwnerSession) await _refresh();
   }
 
   Future<void> _deleteDraft(PostDraft draft) async {
+    if (!_hasValidOwnerSession) return;
     final strings = AppStrings.of(context);
     try {
       await _repository.delete(draft);
-      if (mounted) await _refresh();
+      if (mounted && _hasValidOwnerSession) await _refresh();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !_hasValidOwnerSession) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(strings.isZh ? '删除草稿失败。' : 'Could not delete draft.')),
       );
@@ -1201,7 +1218,19 @@ class _CreateDraftsScreenState extends State<_CreateDraftsScreen> {
     final isZh = strings.isZh;
     return Scaffold(
       appBar: AppBar(title: Text(isZh ? '草稿箱' : 'Drafts')),
-      body: FutureBuilder<List<PostDraft>>(
+      body: !_hasValidOwnerSession
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(
+                  isZh
+                      ? '账号已切换，请关闭草稿箱后重新打开。'
+                      : 'The account changed. Close Drafts and reopen it.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
+          : FutureBuilder<List<PostDraft>>(
         future: _drafts,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
