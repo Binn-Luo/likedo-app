@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - "lib/features/profile/data/profile_repository.dart"
-      - "supabase/migrations/20261218160000_profile_mutual_following_count.sql"
+      - "supabase/migrations/20261223170835_profile_mutual_following_count.sql"
       - "supabase/tests/profile_mutual_count_fixture.sql"
       - "supabase/tests/profile_mutual_count_assertions.sql"
       - ".github/workflows/profile-mutual-count-validation.yml"
@@ -43,6 +43,6 @@ jobs:
       - name: Build isolated auth and follows fixture
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/profile_mutual_count_fixture.sql
       - name: Apply profile mutual count migration
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218160000_profile_mutual_following_count.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261223170835_profile_mutual_following_count.sql
       - name: Verify reciprocal count and user isolation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/profile_mutual_count_assertions.sql
