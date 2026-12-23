@@ -429,9 +429,16 @@ class FeedRepository {
     return rows.map(ShortsComment.fromMap).toList(growable: false);
   }
 
-  Future<void> addShortsComment(String postId, String content) async {
+  Future<void> addShortsComment(
+    String postId,
+    String content, {
+    String? expectedUserId,
+  }) async {
     final client = _requireClient();
     final user = _requireUser(client);
+    if (expectedUserId != null && user.id != expectedUserId) {
+      throw StateError('The active account changed before the comment was sent.');
+    }
     final trimmed = content.trim();
     if (trimmed.isEmpty || trimmed.length > 3000) {
       throw ArgumentError('Comment must contain 1 to 3000 characters.');
