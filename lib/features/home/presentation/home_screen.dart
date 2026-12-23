@@ -409,32 +409,29 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // Keep the main feed vertical. Shorts appear as two-column portrait cards
-  // between regular posts, sized for a phone screen rather than a four-across strip.
+  // Preserve the chronological order returned by the feed query while
+  // grouping adjacent Shorts into phone-friendly two-column rows.
   List<Object> _buildFeedEntries() {
-    final regularPosts = _posts
-        .where((post) => post.contentType != 'short_video')
-        .toList(growable: false);
-    final shortPosts = _posts
-        .where((post) => post.contentType == 'short_video')
-        .toList(growable: false);
     final entries = <Object>[];
-    var shortOffset = 0;
+    var shortRow = <FeedPost>[];
 
-    for (var index = 0; index < regularPosts.length; index++) {
-      entries.add(regularPosts[index]);
-      if ((index + 1) % 3 == 0 && shortOffset < shortPosts.length) {
-        final end = (shortOffset + 2).clamp(0, shortPosts.length).toInt();
-        entries.add(shortPosts.sublist(shortOffset, end));
-        shortOffset = end;
+    void flushShortRow() {
+      if (shortRow.isNotEmpty) {
+        entries.add(List<FeedPost>.unmodifiable(shortRow));
+        shortRow = <FeedPost>[];
       }
     }
 
-    while (shortOffset < shortPosts.length) {
-      final end = (shortOffset + 2).clamp(0, shortPosts.length).toInt();
-      entries.add(shortPosts.sublist(shortOffset, end));
-      shortOffset = end;
+    for (final post in _posts) {
+      if (post.contentType == 'short_video') {
+        shortRow.add(post);
+        if (shortRow.length == 2) flushShortRow();
+      } else {
+        flushShortRow();
+        entries.add(post);
+      }
     }
+    flushShortRow();
     return entries;
   }
 
