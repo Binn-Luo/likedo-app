@@ -103,7 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadPage({bool reset = false}) async {
-    if (_channel == 4 || _channel == 5) {
+    if (_channel == 4 || _channel == 6) {
       if (mounted) {
         setState(() {
           _loading = false;
@@ -157,11 +157,13 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     try {
-      final page = await _repository.fetchPage(
-        offset: offset,
-        channel: _selectedFeedChannel,
-        category: _channel == 0 ? _selectedCategory : null,
-      );
+      final page = _channel == 5
+          ? await _repository.fetchDynamicPage(offset: offset)
+          : await _repository.fetchPage(
+              offset: offset,
+              channel: _selectedFeedChannel,
+              category: _channel == 0 ? _selectedCategory : null,
+            );
       if (!mounted || token != _requestToken) return;
 
       setState(() {
@@ -183,7 +185,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _selectChannel(int index) async {
-    if (index == 5) {
+    if (index == 6) {
       context.push('/shop');
       return;
     }
@@ -284,6 +286,7 @@ class _HomeScreenState extends State<HomeScreen> {
       s.following,
       s.live,
       s.nearby,
+      s.dynamic,
       s.marketplace,
     ];
 
@@ -436,7 +439,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildChannelBody(AppStrings s) {
-    if (_channel == 5) {
+    if (_channel == 6) {
       return _InfoState(
         icon: Icons.storefront_outlined,
         title: s.isZh ? 'LikeDo 商城' : 'LikeDo Shop',

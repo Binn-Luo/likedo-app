@@ -133,6 +133,22 @@ class FeedRepository {
     }
   }
 
+  /// The Dynamic destination is a single public stream for text-only,
+  /// image-only, and mixed image-text posts. Other content families stay out.
+  Future<List<FeedPost>> fetchDynamicPage({required int offset}) async {
+    if (!AppConfig.supabaseConfigured) return [];
+    final client = Supabase.instance.client;
+    final rows = await client
+        .from('posts')
+        .select(_postColumns)
+        .eq('visibility', 'public')
+        .inFilter('content_type', ['text', 'image', 'image_text'])
+        .order('created_at', ascending: false)
+        .order('id', ascending: false)
+        .range(offset, offset + _pageSize - 1);
+    return _resolvePostsMedia(client, rows);
+  }
+
   Future<void> removeNearbyLocation(String postId) async {
     final client = _requireClient();
     _requireUser(client);

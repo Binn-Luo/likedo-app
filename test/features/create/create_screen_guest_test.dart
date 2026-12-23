@@ -18,13 +18,19 @@ void main() {
 
     expect(find.text('Short video'), findsOneWidget);
     expect(find.text('Long video'), findsOneWidget);
-    expect(find.text('Image & text'), findsOneWidget);
-    expect(find.text('Text post'), findsOneWidget);
+    expect(find.text('Dynamic'), findsOneWidget);
     expect(find.text('Collections'), findsOneWidget);
     expect(find.text('Go live'), findsOneWidget);
     expect(find.text('Drafts'), findsOneWidget);
 
-    await tester.tap(find.text('Short video'));
+    await tester.tap(find.text('Dynamic'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Text'), findsOneWidget);
+    expect(find.text('Photo'), findsOneWidget);
+    expect(find.text('Image & text'), findsOneWidget);
+
+    await tester.tap(find.text('Text'));
     await tester.pumpAndSettle();
 
     expect(find.text('Sign in to create and publish posts.'), findsOneWidget);
@@ -33,7 +39,7 @@ void main() {
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Short video'), findsOneWidget);
+    expect(find.text('Dynamic'), findsOneWidget);
     expect(find.text('Sign in to create and publish posts.'), findsNothing);
   });
 }
