@@ -733,12 +733,20 @@ class _PostCommentsSheetState extends State<_PostCommentsSheet> {
       final allowed = await requireSignIn(context, reason: 'comment');
       if (!allowed || !mounted) return;
     }
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
+    final session = AuthService.instance.sessionSnapshot;
     setState(() => _sending = true);
     try {
-      await widget.repository.addShortsComment(widget.postId, value);
-      if (mounted) Navigator.of(context).pop(true);
+      await widget.repository.addShortsComment(
+        widget.postId,
+        value,
+        expectedUserId: userId,
+      );
+      if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
+      Navigator.of(context).pop(true);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
       final zh = AppStrings.of(context).isZh;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(zh ? '评论发送失败。' : 'Could not send comment.')),
