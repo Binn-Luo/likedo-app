@@ -343,6 +343,9 @@ class ProfileRepository {
       }
       return url;
     } catch (_) {
+      if (!AuthService.instance.isCurrentSession(session)) {
+        throw StateError('The signed-in account changed while resolving media.');
+      }
       return null;
     }
   }
