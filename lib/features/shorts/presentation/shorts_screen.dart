@@ -11,6 +11,7 @@ import '../../../shared/widgets/auth_dialog.dart';
 import '../../home/data/feed_post.dart';
 import '../../home/data/feed_repository.dart';
 import '../data/shorts_comment.dart';
+import '../../profile/data/watch_history_repository.dart';
 
 class ShortsScreen extends StatefulWidget {
   const ShortsScreen({super.key});
@@ -28,6 +29,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
   bool _loadingMore = false;
   bool _hasMore = true;
   int _currentIndex = 0;
+  String? _lastRecordedPostId;
   String? _error;
   int _requestToken = 0;
 
@@ -35,12 +37,14 @@ class _ShortsScreenState extends State<ShortsScreen> {
   void initState() {
     super.initState();
     TabRefreshController.listenable(1).addListener(_refreshFeed);
+    AuthService.instance.addListener(_handleAuthChanged);
     _loadPage();
   }
 
   @override
   void dispose() {
     TabRefreshController.listenable(1).removeListener(_refreshFeed);
+    AuthService.instance.removeListener(_handleAuthChanged);
     _pageController.dispose();
     super.dispose();
   }
@@ -67,6 +71,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
         _loading = false;
         _loadingMore = false;
       });
+      if (_posts.isNotEmpty) _recordCurrentPost();
     } catch (_) {
       if (!mounted || requestToken != _requestToken) return;
       setState(() {
@@ -86,6 +91,7 @@ class _ShortsScreenState extends State<ShortsScreen> {
     setState(() {
       _posts.clear();
       _currentIndex = 0;
+      _lastRecordedPostId = null;
       _loading = true;
       _loadingMore = false;
       _hasMore = true;
@@ -96,9 +102,28 @@ class _ShortsScreenState extends State<ShortsScreen> {
 
   void _onPageChanged(int index) {
     setState(() => _currentIndex = index);
+    _recordCurrentPost();
     if (index >= _posts.length - 2) {
       _loadPage();
     }
+  }
+
+  void _handleAuthChanged() {
+    _lastRecordedPostId = null;
+    _recordCurrentPost();
+  }
+
+  void _recordCurrentPost() {
+    if (_currentIndex < 0 || _currentIndex >= _posts.length) return;
+    final userId = AuthService.instance.currentUser?.id;
+    if (userId == null) return;
+    final post = _posts[_currentIndex];
+    if (_lastRecordedPostId == post.id) return;
+    _lastRecordedPostId = post.id;
+    unawaited(WatchHistoryRepository().recordView(
+      post.id,
+      expectedUserId: userId,
+    ));
   }
 
   @override
