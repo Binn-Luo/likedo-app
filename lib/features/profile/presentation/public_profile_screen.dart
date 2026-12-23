@@ -262,7 +262,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                       Row(
                                         children: [
                                           Text(
-                                            zh ? '获赞 \${_stats['likes'] ?? 0}' : 'Likes \${_stats['likes'] ?? 0}',
+                                            zh ? '获赞 ${_stats['likes'] ?? 0}' : 'Likes ${_stats['likes'] ?? 0}',
                                             style: Theme.of(context).textTheme.bodySmall,
                                           ),
                                           if (_stats['viewerFollowsTarget'] == true &&
@@ -300,7 +300,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                                 ? post.mediaUrl
                                                 : null);
                                         return InkWell(
-                                          onTap: () => context.push('/posts/\${post.id}'),
+                                          onTap: () => context.push('/posts/${post.id}'),
                                           child: Stack(
                                             fit: StackFit.expand,
                                             children: [
