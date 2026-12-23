@@ -221,6 +221,12 @@ final appRouter = GoRouter(
           _cupertinoPage(state, const AllFeaturesScreen()),
     ),
     GoRoute(
+      path: '/history',
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const WatchHistoryScreen()),
+    ),
+    GoRoute(
       path: '/settings',
       parentNavigatorKey: _rootNavigatorKey,
       pageBuilder: (context, state) =>
