@@ -123,7 +123,10 @@ class _ConversationScreenState extends State<ConversationScreen> with AuthSessio
       setState(() { _messages = rows; _loading = false; _error = null; });
       if (markRead && rows.isNotEmpty) {
         if (generation == _loadGeneration && isCurrentAuthSession(session)) {
-          await _repository.markConversationRead(widget.conversationId);
+          await _repository.markConversationRead(
+            widget.conversationId,
+            expectedUserId: requestedUserId,
+          );
         }
       }
       if (mounted && generation == _loadGeneration && isCurrentAuthSession(session) && _scroll.hasClients) {
@@ -143,7 +146,11 @@ class _ConversationScreenState extends State<ConversationScreen> with AuthSessio
         value.isEmpty || _sending) return;
     setState(() => _sending = true);
     try {
-      await _repository.sendMessage(widget.conversationId, value);
+      await _repository.sendMessage(
+        widget.conversationId,
+        value,
+        expectedUserId: requestedUserId,
+      );
       if (!mounted || !isCurrentAuthSession(session)) return;
       _composer.clear();
       await _load(markRead: true);

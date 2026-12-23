@@ -149,16 +149,29 @@ class MessagesRepository {
         .eq('username', username).maybeSingle();
   }
 
-  Future<String> findOrCreateDirectConversation(String otherUserId) async {
+  Future<String> findOrCreateDirectConversation(
+    String otherUserId, {
+    required String expectedUserId,
+  }) async {
     final client = _requireClient();
-    _requireUser(client);
+    final user = _requireUser(client);
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     return await client.rpc('find_or_create_direct_conversation',
         params: {'other_user_id': otherUserId}) as String;
   }
 
-  Future<String> createGroupConversation({required List<String> memberIds, required String title}) async {
+  Future<String> createGroupConversation({
+    required List<String> memberIds,
+    required String title,
+    required String expectedUserId,
+  }) async {
     final client = _requireClient();
-    _requireUser(client);
+    final user = _requireUser(client);
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     return await client.rpc('create_group_conversation', params: {
       'member_ids': memberIds,
       'group_title': title.trim(),
@@ -202,36 +215,58 @@ class MessagesRepository {
     }
   }
 
-  Future<void> sendMessage(String conversationId, String content) async {
+  Future<void> sendMessage(
+    String conversationId,
+    String content, {
+    required String expectedUserId,
+  }) async {
     final client = _requireClient();
     final user = _requireUser(client);
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     final value = content.trim();
     if (value.isEmpty) return;
     if (value.length > 5000) throw ArgumentError('Messages cannot exceed 5000 characters.');
     await client.from('messages').insert({
       'conversation_id': conversationId,
-      'sender_id': user.id,
+      'sender_id': expectedUserId,
       'content': value,
     });
   }
 
-  Future<void> markConversationRead(String conversationId) async {
+  Future<void> markConversationRead(
+    String conversationId, {
+    required String expectedUserId,
+  }) async {
     if (!_perMemberReadReceiptsAvailable) return;
     final client = _requireClient();
-    _requireUser(client);
+    final user = _requireUser(client);
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     await client.rpc('mark_conversation_read', params: {'target_conversation_id': conversationId});
   }
 
-  Future<void> markNotificationRead(String notificationId) async {
+  Future<void> markNotificationRead(
+    String notificationId, {
+    required String expectedUserId,
+  }) async {
     final client = _requireClient();
     final user = _requireUser(client);
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     await client.from('notifications').update({'is_read': true})
         .eq('id', notificationId).eq('recipient_id', user.id);
   }
 
-  Future<void> markAllNotificationsRead() async {
+  Future<void> markAllNotificationsRead({required String expectedUserId}) async {
     final client = _requireClient();
     final user = _requireUser(client);
+    if (user.id != expectedUserId) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
     await client.from('notifications').update({'is_read': true})
         .eq('recipient_id', user.id).eq('is_read', false);
   }

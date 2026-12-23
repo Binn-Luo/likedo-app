@@ -134,7 +134,10 @@ class _MessagesScreenState extends State<MessagesScreen> {
       final profile = await repository.findUserByUsername(username);
       if (!AuthService.instance.isCurrentSession(session)) return;
       if (profile == null) throw StateError(isZh ? '没有找到该用户。' : 'User not found.');
-      final id = await repository.findOrCreateDirectConversation(profile['id'] as String);
+      final id = await repository.findOrCreateDirectConversation(
+        profile['id'] as String,
+        expectedUserId: session.userId!,
+      );
       if (!context.mounted || !AuthService.instance.isCurrentSession(session)) return;
       final display = (profile['display_name'] as String?)?.trim();
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ConversationScreen(
@@ -179,7 +182,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
       if (profile == null) throw StateError(isZh ? '没有找到用户：@$username' : 'User not found: @$username');
         profiles.add(profile);
       }
-      final id = await repository.createGroupConversation(memberIds: profiles.map((p) => p['id'] as String).toList(), title: groupTitle);
+      final id = await repository.createGroupConversation(
+        memberIds: profiles.map((p) => p['id'] as String).toList(),
+        title: groupTitle,
+        expectedUserId: session.userId!,
+      );
       if (!context.mounted || !AuthService.instance.isCurrentSession(session)) return;
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ConversationScreen(conversationId: id, title: groupTitle, isGroup: true)));
     } catch (error) {
@@ -453,7 +460,7 @@ class _NotificationsTabState extends State<_NotificationsTab> with AuthSessionAw
         _busy || !_notifications.any((item) => !item.isRead)) return;
     setState(() => _busy = true);
     try {
-      await _repository.markAllNotificationsRead();
+      await _repository.markAllNotificationsRead(expectedUserId: requestedUserId);
       if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() { _notifications = _notifications.map((item) => item.copyWith(isRead: true)).toList(growable: false); });
     } catch (_) {
@@ -470,7 +477,10 @@ class _NotificationsTabState extends State<_NotificationsTab> with AuthSessionAw
     final requestedUserId = session.userId;
     if (item.isRead || requestedUserId == null || requestedUserId != _activeUserId) return;
     try {
-      await _repository.markNotificationRead(item.id);
+      await _repository.markNotificationRead(
+        item.id,
+        expectedUserId: requestedUserId,
+      );
       if (!mounted || !isCurrentAuthSession(session)) return;
       setState(() { _notifications = _notifications.map((n) => n.id == item.id ? n.copyWith(isRead: true) : n).toList(growable: false); });
     } catch (_) {
