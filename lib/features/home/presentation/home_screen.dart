@@ -1219,7 +1219,7 @@ class _InteractiveFeedPostCardState
   Future<void> _refreshCounts() async {
     final session = AuthService.instance.sessionSnapshot;
     final counts = await widget.repository.fetchPostCounts(widget.post.id);
-    if (!mounted || !isCurrentAuthSession(session) || counts == null) return;
+    if (!mounted || !AuthService.instance.isCurrentIdentity(session) || counts == null) return;
     setState(() {
       _likeCount = counts.likeCount;
       _commentCount = counts.commentCount;
@@ -1373,9 +1373,10 @@ class _HomeCommentsSheetState extends State<_HomeCommentsSheet>
     _controller.clear();
     setState(() {
       _sending = false;
-      _loading = false;
+      _loading = true;
       _error = null;
     });
+    _loadComments();
   }
 
   Future<void> _loadComments() async {
