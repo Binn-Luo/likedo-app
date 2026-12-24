@@ -13,6 +13,7 @@ import '../features/create/presentation/create_collection_screen.dart';
 import '../features/create/presentation/collection_detail_screen.dart';
 import '../features/messages/presentation/messages_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
+import '../features/profile/presentation/public_profile_screen.dart';
 import '../features/profile/presentation/watch_history_screen.dart';
 import '../features/shop/presentation/shop_screen.dart';
 import '../features/shop/presentation/cart_screen.dart';
@@ -101,6 +102,17 @@ final appRouter = GoRouter(
           ],
         ),
       ],
+    ),
+    GoRoute(
+      path: '/users/:userId',
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) {
+        final userId = state.pathParameters['userId']!;
+        if (AuthService.instance.currentUser?.id == userId) {
+          return _cupertinoPage(state, const ProfileScreen());
+        }
+        return _cupertinoPage(state, PublicProfileScreen(userId: userId));
+      },
     ),
     GoRoute(
       path: '/posts/:postId',

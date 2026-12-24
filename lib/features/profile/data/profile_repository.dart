@@ -18,6 +18,38 @@ class ProfileRepository {
     return user;
   }
 
+  /// Public profile reads are available to guests; only public fields are selected.
+  Future<Map<String, dynamic>?> fetchPublicProfile(String targetUserId) async {
+    final session = AuthService.instance.sessionSnapshot;
+    final row = await _client
+        .from('profiles')
+        .select('id, username, display_name, avatar_url, bio, created_at')
+        .eq('id', targetUserId)
+        .maybeSingle();
+    _ensureCurrentSession(session);
+    return row;
+  }
+
+  Future<Map<String, dynamic>> fetchPublicStats(String targetUserId) async {
+    final session = AuthService.instance.sessionSnapshot;
+    final result = await _client.rpc(
+      'get_profile_social_stats',
+      params: {'target_user_id': targetUserId},
+    );
+    _ensureCurrentSession(session);
+    final row = result is List && result.isNotEmpty
+        ? Map<String, dynamic>.from(result.first as Map)
+        : <String, dynamic>{};
+    return {
+      'followers': (row['followers_count'] as num?)?.toInt() ?? 0,
+      'following': (row['following_count'] as num?)?.toInt() ?? 0,
+      'posts': (row['public_posts_count'] as num?)?.toInt() ?? 0,
+      'likes': (row['public_likes_count'] as num?)?.toInt() ?? 0,
+      'viewerFollowsTarget': row['viewer_follows_target'] == true,
+      'targetFollowsViewer': row['target_follows_viewer'] == true,
+    };
+  }
+
   Future<Map<String, dynamic>?> fetchProfile({
     required String expectedUserId,
   }) async {
