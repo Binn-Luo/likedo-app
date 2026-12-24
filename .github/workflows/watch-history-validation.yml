@@ -3,13 +3,13 @@ name: Watch history validation
 on:
   pull_request:
     paths:
-      - 'supabase/migrations/20261224120000_add_user_watch_history.sql'
+      - 'supabase/migrations/20261224051230_add_user_watch_history.sql'
       - 'supabase/tests/watch_history_validation.sql'
       - '.github/workflows/watch-history-validation.yml'
   push:
     branches: [main]
     paths:
-      - 'supabase/migrations/20261224120000_add_user_watch_history.sql'
+      - 'supabase/migrations/20261224051230_add_user_watch_history.sql'
       - 'supabase/tests/watch_history_validation.sql'
       - '.github/workflows/watch-history-validation.yml'
 
