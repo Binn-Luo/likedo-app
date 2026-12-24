@@ -533,6 +533,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (entry is List<FeedPost>) {
             return _ShortsShelf(
               posts: entry,
+              title: s.isZh ? '短视频' : 'Shorts',
               onPostTap: (post) => context.push('/posts/${post.id}'),
             );
           }
@@ -553,10 +554,12 @@ class _HomeScreenState extends State<HomeScreen> {
 class _ShortsShelf extends StatelessWidget {
   const _ShortsShelf({
     required this.posts,
+    required this.title,
     required this.onPostTap,
   });
 
   final List<FeedPost> posts;
+  final String title;
   final ValueChanged<FeedPost> onPostTap;
 
   @override
@@ -579,7 +582,7 @@ class _ShortsShelf extends StatelessWidget {
                 const Icon(Icons.play_arrow_rounded, size: 19),
                 const SizedBox(width: 5),
                 Text(
-                  'Shorts',
+                  title,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -623,8 +626,11 @@ class _ShortsGridCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = post.thumbnailUrl ?? post.mediaUrl;
+    // A video URL is not an image. Only render a real thumbnail here;
+    // otherwise show a stable placeholder instead of a broken-image tile.
+    final imageUrl = post.thumbnailUrl;
     final theme = Theme.of(context);
+    final s = AppStrings.of(context);
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
@@ -638,8 +644,24 @@ class _ShortsGridCard extends StatelessWidget {
               child: imageUrl == null || imageUrl.isEmpty
                   ? ColoredBox(
                       color: theme.colorScheme.surfaceContainerHighest,
-                      child: const Center(
-                        child: Icon(Icons.play_arrow_rounded, size: 32),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.play_circle_outline_rounded,
+                              size: 36,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              s.isZh ? '视频预览' : 'Video preview',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     )
                   : Image.network(
