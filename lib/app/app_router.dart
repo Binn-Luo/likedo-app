@@ -37,19 +37,28 @@ final _createNavigatorKey = GlobalKey<NavigatorState>();
 final _messagesNavigatorKey = GlobalKey<NavigatorState>();
 final _profileNavigatorKey = GlobalKey<NavigatorState>();
 
+/// Keeps all public routes available to guests. Only password-recovery
+/// callbacks are routed to the dedicated password reset screen.
+String? authRouteRedirect({
+  required bool passwordRecoveryPending,
+  required String matchedLocation,
+}) {
+  if (passwordRecoveryPending && matchedLocation != '/reset-password') {
+    return '/reset-password';
+  }
+  if (!passwordRecoveryPending && matchedLocation == '/reset-password') {
+    return '/home';
+  }
+  return null;
+}
+
 final appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
   refreshListenable: AuthService.instance,
-  redirect: (context, state) {
-    final recovering = AuthService.instance.isPasswordRecoveryPending;
-    if (recovering && state.matchedLocation != '/reset-password') {
-      return '/reset-password';
-    }
-    if (!recovering && state.matchedLocation == '/reset-password') {
-      return '/home';
-    }
-    return null;
-  },
+  redirect: (context, state) => authRouteRedirect(
+    passwordRecoveryPending: AuthService.instance.isPasswordRecoveryPending,
+    matchedLocation: state.matchedLocation,
+  ),
   initialLocation: '/home',
   routes: [
     StatefulShellRoute.indexedStack(
