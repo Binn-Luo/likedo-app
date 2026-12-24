@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:file_selector/file_selector.dart' show XTypeGroup, openFile;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/auth/auth_session_aware_state.dart';
@@ -246,6 +248,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
   final _picker = ImagePicker();
 
   XFile? _media;
+  VideoPlayerController? _videoPreviewController;
   List<XFile> _images = [];
   List<PostDraftMedia> _draftMediaItems = [];
   String? _draftId;
@@ -313,6 +316,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
     _titleController.clear();
     _bodyController.clear();
     _media = null;
+    _disposeVideoPreview();
     _images.clear();
     _draftMediaItems.clear();
     _draftId = null;
@@ -335,6 +339,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
 
   @override
   void dispose() {
+    _disposeVideoPreview();
     _titleController.dispose();
     _bodyController.dispose();
     super.dispose();
@@ -382,6 +387,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
           _media = picked;
           _error = null;
         });
+        unawaited(_initializeVideoPreview(picked, session));
       }
     } catch (_) {
       if (!mounted || !isCurrentAuthSession(session)) return;
@@ -390,6 +396,51 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
             ? '无法读取所选媒体，请检查相册权限。'
             : 'Could not access the selected media. Check gallery permissions.';
       });
+    }
+  }
+
+  Future<void> _initializeVideoPreview(
+    XFile media,
+    AuthSessionSnapshot session,
+  ) async {
+    _disposeVideoPreview();
+    final controller = VideoPlayerController.file(File(media.path));
+    try {
+      await controller.initialize();
+      await controller.setLooping(true);
+      if (!mounted ||
+          !isCurrentAuthSession(session) ||
+          _media?.path != media.path) {
+        await controller.dispose();
+        return;
+      }
+      setState(() => _videoPreviewController = controller);
+    } catch (_) {
+      await controller.dispose();
+      if (mounted &&
+          isCurrentAuthSession(session) &&
+          _media?.path == media.path) {
+        setState(() => _videoPreviewController = null);
+      }
+    }
+  }
+
+  void _disposeVideoPreview() {
+    final controller = _videoPreviewController;
+    _videoPreviewController = null;
+    if (controller != null) unawaited(controller.dispose());
+  }
+
+  Future<void> _toggleVideoPreview() async {
+    final controller = _videoPreviewController;
+    if (controller == null || !controller.value.isInitialized) return;
+    if (controller.value.isPlaying) {
+      await controller.pause();
+    } else {
+      await controller.play();
+    }
+    if (mounted && identical(_videoPreviewController, controller)) {
+      setState(() {});
     }
   }
 
@@ -1068,11 +1119,36 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
                       fit: BoxFit.cover,
                     ),
                   )
+                else if (_videoPreviewController?.value.isInitialized == true)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: AspectRatio(
+                      aspectRatio: _videoPreviewController!.value.aspectRatio > 0
+                          ? _videoPreviewController!.value.aspectRatio
+                          : 16 / 9,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          VideoPlayer(_videoPreviewController!),
+                          IconButton.filledTonal(
+                            onPressed: _toggleVideoPreview,
+                            icon: Icon(
+                              _videoPreviewController!.value.isPlaying
+                                  ? Icons.pause
+                                  : Icons.play_arrow,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
                 else
                   ListTile(
                     leading: const Icon(Icons.video_file_outlined, size: 32),
                     title: Text(_media!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(isZh ? '已选择视频' : 'Video selected'),
+                    subtitle: Text(
+                      isZh ? '已选择视频，正在准备预览…' : 'Video selected, preparing preview…',
+                    ),
                   ),
               ],
             ],
