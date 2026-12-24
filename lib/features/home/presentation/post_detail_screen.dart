@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/auth/auth_service.dart';
@@ -414,24 +415,34 @@ class _PostDetailScreenState extends State<PostDetailScreen>
                       children: [
                         Row(
                           children: [
-                            CircleAvatar(
-                              backgroundImage: post.avatarUrl == null
-                                  ? null
-                                  : NetworkImage(post.avatarUrl!),
-                              child: post.avatarUrl == null
-                                  ? const Icon(Icons.person_outline)
-                                  : null,
-                            ),
-                            const SizedBox(width: 10),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(post.authorName,
-                                      style: const TextStyle(fontWeight: FontWeight.w600)),
-                                  Text('@${post.username}',
-                                      style: Theme.of(context).textTheme.bodySmall),
-                                ],
+                              child: InkWell(
+                                onTap: () => context.push('/users/${post.authorId}'),
+                                borderRadius: BorderRadius.circular(24),
+                                child: Row(
+                                  children: [
+                                    CircleAvatar(
+                                      backgroundImage: post.avatarUrl == null
+                                          ? null
+                                          : NetworkImage(post.avatarUrl!),
+                                      child: post.avatarUrl == null
+                                          ? const Icon(Icons.person_outline)
+                                          : null,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(post.authorName,
+                                              style: const TextStyle(fontWeight: FontWeight.w600)),
+                                          Text('@${post.username}',
+                                              style: Theme.of(context).textTheme.bodySmall),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                             Text(_dateLabel(post.createdAt)),
