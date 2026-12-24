@@ -296,6 +296,7 @@ class FeedRepository {
           .delete()
           .eq('follower_id', expectedUserId)
           .eq('following_id', authorId);
+      _ensureCurrentReadSession(session);
       return false;
     }
 
@@ -303,6 +304,7 @@ class FeedRepository {
       'follower_id': expectedUserId,
       'following_id': authorId,
     });
+    _ensureCurrentReadSession(session);
     return true;
   }
 
