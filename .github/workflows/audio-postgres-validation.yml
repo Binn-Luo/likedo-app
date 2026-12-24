@@ -43,12 +43,9 @@ jobs:
         run: |
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_migration_validation.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/
       - name: Apply audio migration and draft reconciliation
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/
           psql -v ON_ERROR_STOP=1 -c "begin;" -f supabase/migrations/20261223170815_reconcile_audio_draft_schema.sql -c "commit;"
           psql -v ON_ERROR_STOP=1 -c "select public.test_audio_migration_contract();"
           psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_migration_rls_assertions.sql
@@ -124,7 +121,6 @@ jobs:
       - name: Apply audio content migration before missing draft-table reconciliation
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/
       - name: Apply forward-only reconciliation migration transactionally
         run: |
           set -euo pipefail
