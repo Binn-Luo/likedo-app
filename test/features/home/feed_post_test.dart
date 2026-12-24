@@ -1,8 +1,65 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:likedo/features/home/data/feed_post.dart';
 import 'package:likedo/features/home/data/feed_repository.dart';
+import 'package:likedo/features/home/data/home_feed_layout.dart';
 
 void main() {
+  group('buildHomeFeedEntries', () {
+    FeedPost post(String id, String type) => FeedPost(
+          id: id,
+          authorId: 'author-$id',
+          contentType: type,
+          title: id,
+          description: null,
+          likeCount: 0,
+          commentCount: 0,
+          createdAt: DateTime.utc(2026, 12, 24),
+          authorName: 'Creator',
+          username: 'creator',
+          avatarUrl: null,
+          mediaUrl: null,
+        );
+
+    test('groups adjacent Shorts into pairs and preserves mixed-feed order', () {
+      final entries = buildHomeFeedEntries([
+        post('short-1', 'short_video'),
+        post('short-2', 'short_video'),
+        post('text-1', 'text'),
+        post('short-3', 'short_video'),
+        post('short-4', 'short_video'),
+        post('short-5', 'short_video'),
+        post('image-1', 'image_text'),
+      ]);
+
+      expect(entries, hasLength(5));
+      expect((entries[0] as List<FeedPost>).map((item) => item.id),
+          ['short-1', 'short-2']);
+      expect((entries[1] as FeedPost).id, 'text-1');
+      expect((entries[2] as List<FeedPost>).map((item) => item.id),
+          ['short-3', 'short-4']);
+      expect((entries[3] as List<FeedPost>).map((item) => item.id),
+          ['short-5']);
+      expect((entries[4] as FeedPost).id, 'image-1');
+    });
+
+    test('keeps non-Shorts content as individual feed entries', () {
+      final entries = buildHomeFeedEntries([
+        post('long-video', 'video'),
+        post('live', 'live'),
+        post('collection', 'collection'),
+        post('audio', 'audio'),
+        post('text', 'text'),
+      ]);
+
+      expect(entries.map((entry) => (entry as FeedPost).contentType),
+          ['video', 'live', 'collection', 'audio', 'text']);
+    });
+
+    test('returns an empty list for an empty feed', () {
+      expect(buildHomeFeedEntries(const []), isEmpty);
+    });
+  });
+
   group('FeedRepository.mergeResolvedMediaUrls', () {
     test('uses legacy fallback URL when no post media rows resolve', () {
       expect(
