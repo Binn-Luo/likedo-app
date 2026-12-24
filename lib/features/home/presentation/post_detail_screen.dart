@@ -9,6 +9,7 @@ import '../../../shared/widgets/auth_dialog.dart';
 import '../data/feed_post.dart';
 import '../data/feed_repository.dart';
 import '../../shorts/data/shorts_comment.dart';
+import '../../profile/data/watch_history_repository.dart';
 
 class PostDetailScreen extends StatefulWidget {
   const PostDetailScreen({super.key, required this.postId});
@@ -115,6 +116,12 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         _videoInitializing = (_isVideo || _isAudio) && post.mediaUrl?.isNotEmpty == true;
         _loading = false;
       });
+      if (requestedUserId != null) {
+        unawaited(WatchHistoryRepository().recordView(
+          post.id,
+          expectedUserId: requestedUserId,
+        ));
+      }
       if ((_isVideo || _isAudio) && post.mediaUrl?.isNotEmpty == true) {
         await _initializeVideo(post.mediaUrl!, generation, requestedUserId);
       }

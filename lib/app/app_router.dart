@@ -13,6 +13,7 @@ import '../features/create/presentation/create_collection_screen.dart';
 import '../features/create/presentation/collection_detail_screen.dart';
 import '../features/messages/presentation/messages_screen.dart';
 import '../features/profile/presentation/profile_screen.dart';
+import '../features/profile/presentation/watch_history_screen.dart';
 import '../features/shop/presentation/shop_screen.dart';
 import '../features/shop/presentation/cart_screen.dart';
 import '../features/shop/presentation/checkout_screen.dart';
@@ -218,6 +219,12 @@ final appRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       pageBuilder: (context, state) =>
           _cupertinoPage(state, const AllFeaturesScreen()),
+    ),
+    GoRoute(
+      path: '/history',
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const WatchHistoryScreen()),
     ),
     GoRoute(
       path: '/settings',

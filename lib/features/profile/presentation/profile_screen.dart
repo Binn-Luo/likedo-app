@@ -415,6 +415,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
             requireSignIn(context, reason: 'profile');
           } else if (index == 0) {
             context.push('/orders');
+          } else if (index == 2) {
+            context.push('/history');
           } else {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '${labels[index]}功能正在接入。' : '${labels[index]} is being connected.')));
           }
