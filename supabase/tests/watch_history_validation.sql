@@ -32,7 +32,7 @@ insert into public.posts (id, author_id, visibility) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '22222222-2222-4222-8222-222222222222', 'public'),
   ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '22222222-2222-4222-8222-222222222222', 'private');
 
-\ir ../migrations/20261224120000_add_user_watch_history.sql
+\ir ../migrations/20261224051230_add_user_watch_history.sql
 
 do $$
 begin
