@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:likedo/features/home/data/feed_post.dart';
-import 'package:likedo/features/home/data/home_feed_layout.dart';
 import 'package:likedo/features/home/data/feed_repository.dart';
+import 'package:likedo/features/home/data/home_feed_layout.dart';
 
 void main() {
   group('buildHomeFeedEntries', () {
