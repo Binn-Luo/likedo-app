@@ -93,7 +93,11 @@ class FeedRepository {
         break;
       case FeedChannel.following:
         final user = client.auth.currentUser;
-        if (user == null) return [];
+        if (user == null) {
+          // Guests can still browse this destination, but only public content.
+          query = query.eq('visibility', 'public');
+          break;
+        }
         if (followingSession == null || followingSession.userId != user.id) {
           throw StateError('The signed-in account changed. Please retry.');
         }

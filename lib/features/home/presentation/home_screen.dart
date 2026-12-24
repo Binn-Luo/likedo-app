@@ -73,14 +73,15 @@ class _HomeScreenState extends State<HomeScreen> {
     _requestToken++;
     setState(() {
       _posts = [];
-      _loading = currentUserId != null;
+      _loading = true;
       _loadingMore = false;
-      _hasMore = currentUserId != null;
+      _hasMore = true;
       _error = null;
     });
-    if (currentUserId != null) {
-      _loadPage(reset: true);
-    }
+    // The Following destination remains browsable in guest mode. The
+    // repository serves public posts to guests and followed creators' posts
+    // to authenticated accounts.
+    _loadPage(reset: true);
   }
 
   void _handleScroll() {
@@ -120,18 +121,6 @@ class _HomeScreenState extends State<HomeScreen> {
           _loading = false;
           _loadingMore = false;
           _error = null;
-        });
-      }
-      return;
-    }
-
-    if (_channel == 2 && !AuthService.instance.isSignedIn) {
-      if (mounted) {
-        setState(() {
-          _posts = [];
-          _loading = false;
-          _loadingMore = false;
-          _hasMore = false;
         });
       }
       return;
