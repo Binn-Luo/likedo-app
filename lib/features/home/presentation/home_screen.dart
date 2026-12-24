@@ -8,6 +8,7 @@ import '../../../core/l10n/app_strings.dart';
 import '../../../app/tab_refresh_controller.dart';
 import '../../../shared/widgets/auth_dialog.dart';
 import '../data/feed_post.dart';
+import '../data/home_feed_layout.dart';
 import '../data/feed_repository.dart';
 import '../../../shared/models/content_category.dart';
 import '../../shorts/data/shorts_comment.dart';
@@ -393,30 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // Keep chronological order while rendering adjacent Shorts in pairs.
-  List<Object> _buildFeedEntries() {
-    final entries = <Object>[];
-    var shortRow = <FeedPost>[];
-
-    void flushShortRow() {
-      if (shortRow.isNotEmpty) {
-        entries.add(List<FeedPost>.unmodifiable(shortRow));
-        shortRow = <FeedPost>[];
-      }
-    }
-
-    for (final post in _posts) {
-      if (post.contentType == 'short_video') {
-        shortRow.add(post);
-        if (shortRow.length == 2) flushShortRow();
-      } else {
-        flushShortRow();
-        entries.add(post);
-      }
-    }
-    flushShortRow();
-    return entries;
-  }
+  List<Object> _buildFeedEntries() => buildHomeFeedEntries(_posts);
 
   Widget _buildChannelBody(AppStrings s) {
     if (_channel == 6) {
