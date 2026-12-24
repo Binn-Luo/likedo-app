@@ -43,13 +43,10 @@ jobs:
         run: |
           set -euo pipefail
           psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_migration_validation.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216073000_add_private_post_drafts.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261216090000_add_multi_media_post_drafts.sql
       - name: Apply audio migration and draft reconciliation
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217120000_add_audio_posts.sql
-          psql -v ON_ERROR_STOP=1 -c "begin;" -f supabase/migrations/20261218100000_reconcile_audio_draft_schema.sql -c "commit;"
+          psql -v ON_ERROR_STOP=1 -c "begin;" -f supabase/migrations/20261223170815_reconcile_audio_draft_schema.sql -c "commit;"
           psql -v ON_ERROR_STOP=1 -c "select public.test_audio_migration_contract();"
           psql -v ON_ERROR_STOP=1 -f supabase/tests/audio_migration_rls_assertions.sql
 
@@ -85,7 +82,7 @@ jobs:
       - name: Build isolated messaging fixture
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/messages_conversation_summaries_fixture.sql
       - name: Apply conversation summary migration
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218180000_messages_conversation_summaries.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261223170848_messages_conversation_summaries.sql
       - name: Verify previews and membership isolation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/messages_conversation_summaries_assertions.sql
 
@@ -124,11 +121,10 @@ jobs:
       - name: Apply audio content migration before missing draft-table reconciliation
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261217120000_add_audio_posts.sql
       - name: Apply forward-only reconciliation migration transactionally
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -c "begin;" -f supabase/migrations/20261218100000_reconcile_audio_draft_schema.sql -c "commit;"
+          psql -v ON_ERROR_STOP=1 -c "begin;" -f supabase/migrations/20261223170815_reconcile_audio_draft_schema.sql -c "commit;"
       - name: Assert production reconciliation contract
         run: |
           set -euo pipefail
@@ -136,7 +132,7 @@ jobs:
       - name: Apply content category migration and verify schema contract
         run: |
           set -euo pipefail
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261218150000_add_post_content_categories.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261223170829_add_post_content_categories.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/content_categories_assertions.sql
 
   checkout-sku-postgres:

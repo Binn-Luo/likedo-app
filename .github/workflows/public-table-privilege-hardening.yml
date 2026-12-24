@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "supabase/migrations/20261219120000_revoke_client_table_maintenance_privileges.sql"
+      - "supabase/migrations/20261223170509_revoke_client_table_maintenance_privileges.sql"
       - "supabase/tests/public_table_privilege_hardening_fixture.sql"
       - "supabase/tests/public_table_privilege_hardening_assertions.sql"
       - ".github/workflows/public-table-privilege-hardening.yml"
@@ -42,6 +42,6 @@ jobs:
       - name: Create production-shaped privilege fixture
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/public_table_privilege_hardening_fixture.sql
       - name: Apply privilege hardening migration
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261219120000_revoke_client_table_maintenance_privileges.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261223170509_revoke_client_table_maintenance_privileges.sql
       - name: Assert existing and future table privileges
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/public_table_privilege_hardening_assertions.sql
