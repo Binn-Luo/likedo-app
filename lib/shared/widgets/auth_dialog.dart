@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/auth/auth_service.dart';
+import '../../core/auth/password_policy.dart';
 import '../../core/l10n/app_strings.dart';
 
 Future<bool> requireSignIn(
@@ -184,115 +185,117 @@ class _AuthDialogState extends State<AuthDialog> {
         ),
         child: SingleChildScrollView(
           child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+            padding: const EdgeInsets.all(22),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Expanded(
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'LikeDo',
+                          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: isZh ? '关闭' : 'Close',
+                        onPressed: _busy ? null : () => Navigator.of(context).pop(false),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    _register
+                        ? (isZh ? '创建账号' : 'Create account')
+                        : strings.login,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  if (reasonText != null) ...[
+                    const SizedBox(height: 8),
+                    Text(reasonText, style: Theme.of(context).textTheme.bodyMedium),
+                  ],
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    decoration: InputDecoration(labelText: isZh ? '邮箱' : 'Email'),
+                    validator: (value) {
+                      final email = value?.trim() ?? '';
+                      final valid = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);
+                      if (!valid) return isZh ? '请输入有效的邮箱地址。' : 'Enter a valid email address.';
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    controller: _password,
+                    obscureText: true,
+                    decoration: InputDecoration(labelText: isZh ? '密码' : 'Password'),
+                    validator: (value) {
+                      if ((value ?? '').isEmpty) {
+                        return isZh ? '请输入密码。' : 'Enter your password.';
+                      }
+                      if (_register && !PasswordPolicy.isValid(value)) {
+                        return isZh
+                            ? '密码至少需要 ${PasswordPolicy.minimumLength} 位。'
+                            : 'Password must be at least ${PasswordPolicy.minimumLength} characters.';
+                      }
+                      return null;
+                    },
+                  ),
+                  if (_message != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _message!,
+                      style: TextStyle(
+                        color: _messageIsError
+                            ? Theme.of(context).colorScheme.error
+                            : Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _busy ? null : _submit,
                     child: Text(
-                      'LikeDo',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+                      _busy
+                          ? '...'
+                          : (_register
+                              ? (isZh ? '注册' : 'Sign up')
+                              : (isZh ? '登录' : 'Log in')),
                     ),
                   ),
-                  IconButton(
-                    tooltip: isZh ? '关闭' : 'Close',
-                    onPressed: _busy ? null : () => Navigator.of(context).pop(false),
-                    icon: const Icon(Icons.close),
+                  if (!_register)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: _busy ? null : _sendPasswordReset,
+                        child: Text(isZh ? '忘记密码？' : 'Forgot password?'),
+                      ),
+                    ),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                              _register = !_register;
+                              _message = null;
+                              _formKey.currentState?.reset();
+                            }),
+                    child: Text(
+                      _register
+                          ? (isZh ? '已有账号？登录' : 'Already have an account? Log in')
+                          : (isZh ? '创建新账号' : 'Create an account'),
+                    ),
                   ),
                 ],
               ),
-              Text(
-                _register
-                    ? (isZh ? '创建账号' : 'Create account')
-                    : strings.login,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              if (reasonText != null) ...[
-                const SizedBox(height: 8),
-                Text(reasonText, style: Theme.of(context).textTheme.bodyMedium),
-              ],
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _email,
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                decoration: InputDecoration(labelText: isZh ? '邮箱' : 'Email'),
-                validator: (value) {
-                  final email = value?.trim() ?? '';
-                  final valid = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);
-                  if (!valid) return isZh ? '请输入有效的邮箱地址。' : 'Enter a valid email address.';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 10),
-              TextFormField(
-                controller: _password,
-                obscureText: true,
-                decoration: InputDecoration(labelText: isZh ? '密码' : 'Password'),
-                validator: (value) {
-                  if ((value ?? '').isEmpty) {
-                    return isZh ? '请输入密码。' : 'Enter your password.';
-                  }
-                  if (_register && (value ?? '').length < 6) {
-                    return isZh ? '密码至少需要 6 位。' : 'Password must be at least 6 characters.';
-                  }
-                  return null;
-                },
-              ),
-              if (_message != null) ...[
-                const SizedBox(height: 10),
-                Text(
-                  _message!,
-                  style: TextStyle(
-                    color: _messageIsError
-                        ? Theme.of(context).colorScheme.error
-                        : Theme.of(context).colorScheme.primary,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 16),
-              FilledButton(
-                onPressed: _busy ? null : _submit,
-                child: Text(
-                  _busy
-                      ? '...'
-                      : (_register
-                          ? (isZh ? '注册' : 'Sign up')
-                          : (isZh ? '登录' : 'Log in')),
-                ),
-              ),
-              if (!_register)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: _busy ? null : _sendPasswordReset,
-                    child: Text(isZh ? '忘记密码？' : 'Forgot password?'),
-                  ),
-                ),
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => setState(() {
-                          _register = !_register;
-                          _message = null;
-                          _formKey.currentState?.reset();
-                        }),
-                child: Text(
-                  _register
-                      ? (isZh ? '已有账号？登录' : 'Already have an account? Log in')
-                      : (isZh ? '创建新账号' : 'Create an account'),
-                ),
-              ),
-            ],
-          ),
+            ),
           ),
         ),
-      ),
       ),
     );
   }
