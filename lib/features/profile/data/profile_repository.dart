@@ -218,10 +218,14 @@ class ProfileRepository {
       }
       return publicUrl;
     } catch (_) {
-      try {
-        await storage.remove([objectPath]);
-      } catch (_) {
-        // Keep the original profile error if cleanup is temporarily unavailable.
+      // The shared Supabase client may now carry another account's credentials.
+      // Never attempt cleanup after the original upload session has changed.
+      if (AuthService.instance.isCurrentSession(session)) {
+        try {
+          await storage.remove([objectPath]);
+        } catch (_) {
+          // Keep the original profile error if cleanup is temporarily unavailable.
+        }
       }
       rethrow;
     }
