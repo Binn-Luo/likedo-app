@@ -496,13 +496,23 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
               ),
             )
           else
-            ColoredBox(
-              color: Colors.black,
-              child: Center(
-                child: _failed
-                    ? const Icon(Icons.error_outline, color: Colors.white70, size: 52)
-                    : const CircularProgressIndicator(color: Colors.white70),
-              ),
+            Stack(
+              fit: StackFit.expand,
+              children: [
+                if (post.thumbnailUrl != null && post.thumbnailUrl!.isNotEmpty)
+                  Image.network(
+                    post.thumbnailUrl!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const ColoredBox(color: Colors.black),
+                  )
+                else
+                  const ColoredBox(color: Colors.black),
+                Center(
+                  child: _failed
+                      ? const Icon(Icons.error_outline, color: Colors.white70, size: 52)
+                      : const CircularProgressIndicator(color: Colors.white70),
+                ),
+              ],
             ),
           if (_ready && controller != null && !controller.value.isPlaying)
             const Center(
