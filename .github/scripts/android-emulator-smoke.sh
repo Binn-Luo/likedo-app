@@ -3,24 +3,46 @@ set -euo pipefail
 
 mkdir -p test-output
 adb devices -l
+adb wait-for-device
+
+# sys.boot_completed can become 1 before PackageManager and ActivityManager
+# have finished registering their binder services. Do not restart ADB while
+# Android is still bringing those services online.
+services_ready=0
+for attempt in $(seq 1 90); do
+  package_service="$(adb shell service check package 2>/dev/null | tr -d '\r' || true)"
+  activity_service="$(adb shell service check activity 2>/dev/null | tr -d '\r' || true)"
+  if [[ "$package_service" == *"found"* ]] &&
+     [[ "$activity_service" == *"found"* ]] &&
+     adb shell cmd package list packages >/dev/null 2>&1; then
+    services_ready=1
+    break
+  fi
+  echo "Waiting for Android PackageManager/ActivityManager (attempt ${attempt}/90)."
+  sleep 2
+done
+
+if [[ "$services_ready" -ne 1 ]]; then
+  echo "Android framework services did not become ready."
+  adb shell getprop sys.boot_completed || true
+  adb shell service list || true
+  adb logcat -d -t 3000 > test-output/boot-logcat.txt || true
+  exit 1
+fi
 
 installed=0
 for attempt in 1 2 3; do
-  adb wait-for-device
-  booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
-  if [[ "$booted" == "1" ]] && adb shell cmd package list packages >/dev/null 2>&1 && adb install -r artifacts/app-debug.apk; then
+  if adb install -r artifacts/app-debug.apk; then
     installed=1
     break
   fi
-  echo "APK installation failed or Package Manager is not ready (attempt ${attempt}/3); restarting ADB transport."
-  adb reconnect device || true
-  adb kill-server || true
-  adb start-server || true
+  echo "APK installation failed (attempt ${attempt}/3); keeping the ADB transport intact."
   sleep $((attempt * 10))
 done
 
 if [[ "$installed" -ne 1 ]]; then
   echo "Could not install LikeDo APK after three attempts."
+  adb logcat -d -t 3000 > test-output/install-logcat.txt || true
   exit 1
 fi
 
