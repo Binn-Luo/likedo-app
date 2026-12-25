@@ -204,6 +204,7 @@ class CreateDraftRepository {
               File(media.path),
               fileOptions: FileOptions(contentType: detectedMime, upsert: false),
             );
+        _ensureSameUser(session);
         uploadedPaths.add(path);
         newMedia.add({
           'object_path': path,
@@ -385,6 +386,7 @@ class CreateDraftRepository {
       try {
         await _client.storage.from('post-media').remove(paths);
       } catch (_) {}
+      _ensureSameUser(session);
     }
   }
 
@@ -420,6 +422,7 @@ class CreateDraftRepository {
       try {
         await _client.storage.from('post-media').remove(cleanup);
       } catch (_) {}
+      _ensureSameUser(session);
     }
   }
 }
