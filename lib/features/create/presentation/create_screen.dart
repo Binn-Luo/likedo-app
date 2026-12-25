@@ -768,7 +768,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
               await client.storage.from('post-media').uploadBinary(
                     path,
                     bytes,
-                    fileOptions: const FileOptions(
+                    fileOptions: FileOptions(
                       contentType: 'image/jpeg',
                       upsert: false,
                     ),
