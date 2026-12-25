@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'package:video_player/video_player.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/auth/auth_session_aware_state.dart';
@@ -639,6 +640,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
 
     final client = Supabase.instance.client;
     String? objectPath;
+    String? thumbnailPath;
     String? postId;
     final uploadedPaths = <String>[];
     try {
@@ -739,6 +741,49 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
         }
       }
 
+      // Generate a poster frame for both newly selected media and restored drafts.
+      // Thumbnail generation is best-effort: a codec failure must not block publishing.
+      if (_needsVideo && objectPath != null) {
+        try {
+          _throwIfOwnerSessionChanged();
+          String? thumbnailSource;
+          if (_media != null) {
+            thumbnailSource = _media!.path;
+          } else {
+            thumbnailSource = await client.storage
+                .from('post-media')
+                .createSignedUrl(objectPath, 60 * 5);
+          }
+          if (thumbnailSource != null) {
+            final bytes = await VideoThumbnail.thumbnailData(
+              video: thumbnailSource,
+              imageFormat: ImageFormat.JPEG,
+              maxWidth: 640,
+              timeMs: 1000,
+              quality: 80,
+            );
+            _throwIfOwnerSessionChanged();
+            if (bytes != null && bytes.isNotEmpty) {
+              final path = '${currentUser.id}/${const Uuid().v4()}_thumb.jpg';
+              await client.storage.from('post-media').uploadBinary(
+                    path,
+                    bytes,
+                    fileOptions: const FileOptions(
+                      contentType: 'image/jpeg',
+                      upsert: false,
+                    ),
+                  );
+              uploadedPaths.add(path);
+              thumbnailPath = path;
+              _throwIfOwnerSessionChanged();
+            }
+          }
+        } catch (_) {
+          _throwIfOwnerSessionChanged();
+          thumbnailPath = null;
+        }
+      }
+
       _throwIfOwnerSessionChanged();
       final inserted = await client
           .from('posts')
@@ -748,6 +793,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
             'title': title,
             'description': body.isEmpty ? null : body,
             'media_url': objectPath,
+            if (thumbnailPath != null) 'thumbnail_url': thumbnailPath,
             'visibility': _visibility,
             if (_category != null) 'category': _category,
           })
