@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/auth/auth_service.dart';
+import '../../../core/auth/password_policy.dart';
 import '../../../core/l10n/app_strings.dart';
 
 class ResetPasswordScreen extends StatefulWidget {
@@ -79,8 +80,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                     const SizedBox(height: 8),
                     Text(
                       isZh
-                          ? '请设置至少 6 位的新密码。'
-                          : 'Your new password must contain at least 6 characters.',
+                          ? '请设置至少 ${PasswordPolicy.minimumLength} 位的新密码。'
+                          : 'Your new password must contain at least ${PasswordPolicy.minimumLength} characters.',
                     ),
                     const SizedBox(height: 24),
                     TextFormField(
@@ -91,10 +92,10 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                         labelText: isZh ? '新密码' : 'New password',
                       ),
                       validator: (value) {
-                        if ((value ?? '').length < 6) {
+                        if (!PasswordPolicy.isValid(value)) {
                           return isZh
-                              ? '密码至少需要 6 位。'
-                              : 'Password must be at least 6 characters.';
+                              ? '密码至少需要 ${PasswordPolicy.minimumLength} 位。'
+                              : 'Password must be at least ${PasswordPolicy.minimumLength} characters.';
                         }
                         return null;
                       },
