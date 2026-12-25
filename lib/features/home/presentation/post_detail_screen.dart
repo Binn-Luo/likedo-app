@@ -89,17 +89,18 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     _load();
   }
 
-  bool _isCurrentLoad(int generation, String? userId) =>
+  bool _isCurrentLoad(int generation, AuthSessionSnapshot session) =>
       mounted &&
       generation == _loadGeneration &&
-      AuthService.instance.currentUser?.id == userId;
+      AuthService.instance.isCurrentIdentity(session);
 
   Future<void> _load() async {
     final generation = ++_loadGeneration;
-    final requestedUserId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final requestedUserId = session.userId;
     try {
       final post = await _repository.fetchPostById(widget.postId);
-      if (!_isCurrentLoad(generation, requestedUserId)) return;
+      if (!_isCurrentLoad(generation, session)) return;
       if (post == null) {
         setState(() {
           _loading = false;
@@ -124,12 +125,12 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         ));
       }
       if ((_isVideo || _isAudio) && post.mediaUrl?.isNotEmpty == true) {
-        await _initializeVideo(post.mediaUrl!, generation, requestedUserId);
+        await _initializeVideo(post.mediaUrl!, generation, session);
       }
-      if (!_isCurrentLoad(generation, requestedUserId)) return;
+      if (!_isCurrentLoad(generation, session)) return;
       await _loadEngagement(expectedUserId: requestedUserId, generation: generation);
     } catch (_) {
-      if (!_isCurrentLoad(generation, requestedUserId)) return;
+      if (!_isCurrentLoad(generation, session)) return;
       setState(() {
         _loading = false;
         _error = AppStrings.of(context).isZh
@@ -146,19 +147,19 @@ class _PostDetailScreenState extends State<PostDetailScreen>
   Future<void> _initializeVideo(
     String url,
     int generation,
-    String? requestedUserId,
+    AuthSessionSnapshot session,
   ) async {
     final controller = VideoPlayerController.networkUrl(Uri.parse(url));
     _videoController = controller;
     try {
       await controller.initialize();
       if (_isAudio) controller.addListener(_refreshAudioProgress);
-      if (!_isCurrentLoad(generation, requestedUserId)) {
+      if (!_isCurrentLoad(generation, session)) {
         await controller.dispose();
         return;
       }
       await controller.setLooping(false);
-      if (!_isCurrentLoad(generation, requestedUserId)) {
+      if (!_isCurrentLoad(generation, session)) {
         await controller.dispose();
         return;
       }
@@ -168,7 +169,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
       });
       if (!_appResumed) await controller.pause();
     } catch (_) {
-      if (_isCurrentLoad(generation, requestedUserId)) {
+      if (_isCurrentLoad(generation, session)) {
         setState(() {
           if (identical(_videoController, controller)) {
             _videoController = null;
@@ -184,7 +185,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
   Future<void> _retryVideo() async {
     if (_videoInitializing) return;
     final generation = ++_loadGeneration;
-    final requestedUserId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
     final previousController = _videoController;
     _videoController = null;
     setState(() {
@@ -194,12 +195,12 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     if (previousController != null) {
       await previousController.dispose();
     }
-    if (!_isCurrentLoad(generation, requestedUserId)) return;
+    if (!_isCurrentLoad(generation, session)) return;
 
     try {
       // Refresh the post first so a retry also obtains a fresh signed Storage URL.
       final refreshedPost = await _repository.fetchPostById(widget.postId);
-      if (!_isCurrentLoad(generation, requestedUserId)) return;
+      if (!_isCurrentLoad(generation, session)) return;
       final mediaUrl = refreshedPost?.mediaUrl;
       if (refreshedPost == null || mediaUrl == null || mediaUrl.isEmpty) {
         setState(() {
@@ -209,9 +210,9 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         return;
       }
       setState(() => _post = refreshedPost);
-      await _initializeVideo(mediaUrl, generation, requestedUserId);
+      await _initializeVideo(mediaUrl, generation, session);
     } catch (_) {
-      if (_isCurrentLoad(generation, requestedUserId)) {
+      if (_isCurrentLoad(generation, session)) {
         setState(() {
           _videoInitializing = false;
           _videoFailed = true;
@@ -224,7 +225,8 @@ class _PostDetailScreenState extends State<PostDetailScreen>
     String? expectedUserId,
     int? generation,
   }) async {
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null || (expectedUserId != null && userId != expectedUserId)) {
       if (mounted && AuthService.instance.currentUser?.id == null) {
         setState(() { _liked = false; _saved = false; });
@@ -236,7 +238,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         _repository.hasLiked(widget.postId, expectedUserId: userId),
         _repository.hasBookmarked(widget.postId, expectedUserId: userId),
       ]);
-      if (!mounted || AuthService.instance.currentUser?.id != userId ||
+      if (!mounted || !AuthService.instance.isCurrentSession(session) ||
           (generation != null && generation != _loadGeneration)) return;
       setState(() {
         _liked = values[0];
@@ -266,14 +268,15 @@ class _PostDetailScreenState extends State<PostDetailScreen>
 
   Future<void> _toggleLike() async {
     if (_busy || !await _ensureSignedIn('like')) return;
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null) return;
     setState(() => _busy = true);
     try {
       final value = await _repository.toggleLike(widget.postId, expectedUserId: userId);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
       final counts = await _repository.fetchPostCounts(widget.postId);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
       setState(() {
         _liked = value;
         _likeCount = counts?.likeCount ??
@@ -281,9 +284,9 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         if (counts != null) _commentCount = counts.commentCount;
       });
     } catch (_) {
-      _showError();
+      if (mounted && AuthService.instance.isCurrentSession(session)) _showError();
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && AuthService.instance.isCurrentSession(session)) {
         setState(() => _busy = false);
       }
     }
@@ -291,17 +294,18 @@ class _PostDetailScreenState extends State<PostDetailScreen>
 
   Future<void> _toggleSave() async {
     if (_busy || !await _ensureSignedIn('bookmark')) return;
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (userId == null) return;
     setState(() => _busy = true);
     try {
       final value = await _repository.toggleBookmark(widget.postId, expectedUserId: userId);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
       setState(() => _saved = value);
     } catch (_) {
-      _showError();
+      if (mounted && AuthService.instance.isCurrentSession(session)) _showError();
     } finally {
-      if (mounted && AuthService.instance.currentUser?.id == userId) {
+      if (mounted && AuthService.instance.isCurrentSession(session)) {
         setState(() => _busy = false);
       }
     }
@@ -309,7 +313,8 @@ class _PostDetailScreenState extends State<PostDetailScreen>
 
   Future<void> _removeNearbyLocation() async {
     final post = _post;
-    final userId = AuthService.instance.currentUser?.id;
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
     if (post == null || userId == null || post.authorId != userId) return;
     final zh = AppStrings.of(context).isZh;
     final confirmed = await showDialog<bool>(
@@ -332,15 +337,15 @@ class _PostDetailScreenState extends State<PostDetailScreen>
       ),
     );
     if (confirmed != true || !mounted ||
-        AuthService.instance.currentUser?.id != userId) return;
+        !AuthService.instance.isCurrentSession(session)) return;
     try {
       await _repository.removeNearbyLocation(post.id, expectedUserId: userId);
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(zh ? '已移除附近位置' : 'Nearby location removed')),
       );
     } catch (_) {
-      _showError();
+      if (mounted && AuthService.instance.isCurrentSession(session)) _showError();
     }
   }
 
