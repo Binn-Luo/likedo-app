@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_service.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../../../shared/widgets/auth_dialog.dart';
+import '../../../shared/utils/cart_mutation_guard.dart';
 import '../data/shop_repository.dart';
 import 'addresses_screen.dart';
 import '../../../shared/utils/currency_format.dart';
@@ -19,7 +20,7 @@ class _CartScreenState extends State<CartScreen> {
   bool _loading = true;
   int _loadGeneration = 0;
   String? _activeUserId;
-  final Set<String> _mutatingItemIds = <String>{};
+  final _mutationGuard = CartMutationGuard();
 
   @override
   void initState() {
@@ -34,6 +35,7 @@ class _CartScreenState extends State<CartScreen> {
     if (nextUserId == _activeUserId) return;
     _activeUserId = nextUserId;
     _loadGeneration++;
+    _mutationGuard.invalidate();
     if (!mounted) return;
     setState(() {
       _items = [];
@@ -71,7 +73,9 @@ class _CartScreenState extends State<CartScreen> {
 
   Future<void> _change(ShopCartItem item, int quantity) async {
     final userId = AuthService.instance.currentUser?.id;
-    if (userId == null || !_mutatingItemIds.add(item.id)) return;
+    if (userId == null) return;
+    final mutationToken = _mutationGuard.begin(item.id);
+    if (mutationToken == null) return;
     if (mounted) setState(() {});
     try {
       await _repository.setQuantity(item.id, quantity);
@@ -84,14 +88,16 @@ class _CartScreenState extends State<CartScreen> {
         content: Text(zh ? '更新购物车失败，请重试' : 'Could not update cart. Try again.'),
       ));
     } finally {
-      _mutatingItemIds.remove(item.id);
+      _mutationGuard.finish(item.id, mutationToken);
       if (mounted) setState(() {});
     }
   }
 
   Future<void> _remove(ShopCartItem item) async {
     final userId = AuthService.instance.currentUser?.id;
-    if (userId == null || !_mutatingItemIds.add(item.id)) return;
+    if (userId == null) return;
+    final mutationToken = _mutationGuard.begin(item.id);
+    if (mutationToken == null) return;
     if (mounted) setState(() {});
     try {
       await _repository.removeFromCart(item.id);
@@ -104,7 +110,7 @@ class _CartScreenState extends State<CartScreen> {
         content: Text(zh ? '移除商品失败，请重试' : 'Could not remove item. Try again.'),
       ));
     } finally {
-      _mutatingItemIds.remove(item.id);
+      _mutationGuard.finish(item.id, mutationToken);
       if (mounted) setState(() {});
     }
   }
@@ -131,7 +137,7 @@ class _CartScreenState extends State<CartScreen> {
             separatorBuilder: (_, __) => const Divider(height: 1),
             itemBuilder: (context, index) {
               final item = _items[index];
-              final isMutating = _mutatingItemIds.contains(item.id);
+              final isMutating = _mutationGuard.isActive(item.id);
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(vertical: 6),
                 leading: SizedBox(width: 60, height: 60, child: item.product.coverImageUrl == null
