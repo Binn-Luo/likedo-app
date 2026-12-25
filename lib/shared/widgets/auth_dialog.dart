@@ -177,8 +177,13 @@ class _AuthDialogState extends State<AuthDialog> {
     final reasonText = widget.reasonLabel(isZh);
 
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-      child: Padding(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: SingleChildScrollView(
+          child: Padding(
         padding: const EdgeInsets.all(22),
         child: Form(
           key: _formKey,
@@ -285,7 +290,9 @@ class _AuthDialogState extends State<AuthDialog> {
               ),
             ],
           ),
+          ),
         ),
+      ),
       ),
     );
   }
