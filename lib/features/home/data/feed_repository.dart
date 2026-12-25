@@ -170,9 +170,9 @@ class FeedRepository {
         .order('created_at', ascending: false)
         .order('id', ascending: false)
         .limit(limit);
-    _ensureCurrentReadSession(session);
+    _ensureCurrentIdentity(session);
     final posts = await _resolvePostsMedia(client, rows);
-    _ensureCurrentReadSession(session);
+    _ensureCurrentIdentity(session);
     return posts;
   }
 
@@ -294,6 +294,12 @@ class FeedRepository {
       throw StateError('The signed-in account changed. Please retry.');
     }
     _ensureCurrentReadSession(session);
+  }
+
+  void _ensureCurrentIdentity(AuthSessionSnapshot session) {
+    if (!AuthService.instance.isCurrentIdentity(session)) {
+      throw StateError('The account identity changed. Please retry.');
+    }
   }
 
   void _ensureCurrentReadSession(AuthSessionSnapshot session) {

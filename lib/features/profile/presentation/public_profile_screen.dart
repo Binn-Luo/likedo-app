@@ -71,7 +71,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       ]);
       if (!mounted ||
           generation != _generation ||
-          !AuthService.instance.isCurrentSession(session)) {
+          !AuthService.instance.isCurrentIdentity(session)) {
         return;
       }
       final profile = values[0] as Map<String, dynamic>?;

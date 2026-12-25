@@ -26,7 +26,7 @@ class ProfileRepository {
         .select('id, username, display_name, avatar_url, bio, created_at')
         .eq('id', targetUserId)
         .maybeSingle();
-    _ensureCurrentSession(session);
+    _ensureCurrentIdentity(session);
     return row;
   }
 
@@ -36,7 +36,7 @@ class ProfileRepository {
       'get_profile_social_stats',
       params: {'target_user_id': targetUserId},
     );
-    _ensureCurrentSession(session);
+    _ensureCurrentIdentity(session);
     final row = result is List && result.isNotEmpty
         ? Map<String, dynamic>.from(result.first as Map)
         : <String, dynamic>{};
@@ -119,6 +119,12 @@ class ProfileRepository {
       throw StateError('The signed-in account changed. Please retry.');
     }
     _ensureCurrentSession(session);
+  }
+
+  void _ensureCurrentIdentity(AuthSessionSnapshot session) {
+    if (!AuthService.instance.isCurrentIdentity(session)) {
+      throw StateError('The account identity changed. Please retry.');
+    }
   }
 
   void _ensureCurrentSession(AuthSessionSnapshot session) {
