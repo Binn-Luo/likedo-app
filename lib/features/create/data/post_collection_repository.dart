@@ -159,6 +159,7 @@ class PostCollectionRepository {
                 .order('sort_order'))
             .map((row) => Map<String, dynamic>.from(row))
             .toList();
+    _ensureIdentity(session);
     final mediaByPost = <String, List<Map<String, dynamic>>>{};
     for (final media in mediaRows) {
       mediaByPost.putIfAbsent(media['post_id'] as String, () => []).add(media);
