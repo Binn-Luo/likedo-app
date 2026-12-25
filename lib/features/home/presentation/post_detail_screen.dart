@@ -284,7 +284,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         if (counts != null) _commentCount = counts.commentCount;
       });
     } catch (_) {
-      _showError();
+      if (mounted && AuthService.instance.isCurrentSession(session)) _showError();
     } finally {
       if (mounted && AuthService.instance.isCurrentSession(session)) {
         setState(() => _busy = false);
@@ -303,7 +303,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
       if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
       setState(() => _saved = value);
     } catch (_) {
-      _showError();
+      if (mounted && AuthService.instance.isCurrentSession(session)) _showError();
     } finally {
       if (mounted && AuthService.instance.isCurrentSession(session)) {
         setState(() => _busy = false);
@@ -345,7 +345,7 @@ class _PostDetailScreenState extends State<PostDetailScreen>
         SnackBar(content: Text(zh ? '已移除附近位置' : 'Nearby location removed')),
       );
     } catch (_) {
-      _showError();
+      if (mounted && AuthService.instance.isCurrentSession(session)) _showError();
     }
   }
 
