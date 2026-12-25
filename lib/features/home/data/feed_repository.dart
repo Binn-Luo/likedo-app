@@ -200,6 +200,7 @@ class FeedRepository {
     await client.rpc('remove_nearby_post_location', params: {
       'p_post_id': postId,
     });
+    _ensureCurrentReadSession(session);
   }
 
   Future<List<FeedPost>> fetchNearbyPage({
@@ -459,6 +460,7 @@ class FeedRepository {
           .delete()
           .eq('post_id', postId)
           .eq('user_id', expectedUserId);
+      _ensureCurrentReadSession(session);
       return false;
     }
 
@@ -466,6 +468,7 @@ class FeedRepository {
       'post_id': postId,
       'user_id': expectedUserId,
     });
+    _ensureCurrentReadSession(session);
     return true;
   }
 
@@ -488,6 +491,7 @@ class FeedRepository {
           .delete()
           .eq('post_id', postId)
           .eq('user_id', expectedUserId);
+      _ensureCurrentReadSession(session);
       return false;
     }
 
@@ -495,6 +499,7 @@ class FeedRepository {
       'post_id': postId,
       'user_id': expectedUserId,
     });
+    _ensureCurrentReadSession(session);
     return true;
   }
 
@@ -540,6 +545,7 @@ class FeedRepository {
       'user_id': user.id,
       'content': trimmed,
     });
+    _ensureCurrentReadSession(session);
   }
 
   SupabaseClient _requireClient() {
