@@ -786,18 +786,27 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
         Navigator.of(context).pop(true);
       }
     } catch (error) {
-      if (postId != null) {
-        try {
-          await client.from('posts').delete().eq('id', postId);
-        } catch (_) {
-          // Best-effort rollback if media metadata could not be recorded.
+      // Roll back only while the publishing account is still active. A request
+      // that finishes after an account switch must never clean up under the
+      // newly signed-in user's credentials.
+      if (isCurrentAuthSession(ownerSession)) {
+        if (postId != null) {
+          try {
+            await client
+                .from('posts')
+                .delete()
+                .eq('id', postId)
+                .eq('author_id', ownerSession.userId!);
+          } catch (_) {
+            // Best-effort rollback if media metadata could not be recorded.
+          }
         }
-      }
-      if (uploadedPaths.isNotEmpty) {
-        try {
-          await client.storage.from('post-media').remove(uploadedPaths);
-        } catch (_) {
-          // Keep the original publish error visible.
+        if (uploadedPaths.isNotEmpty) {
+          try {
+            await client.storage.from('post-media').remove(uploadedPaths);
+          } catch (_) {
+            // Keep the original publish error visible.
+          }
         }
       }
       if (mounted && isCurrentAuthSession(ownerSession)) {
