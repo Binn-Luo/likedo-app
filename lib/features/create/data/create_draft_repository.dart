@@ -334,15 +334,16 @@ class CreateDraftRepository {
         } catch (_) {}
       }
     } catch (_) {
-      if (AuthService.instance.currentUser?.id == userId && insertedMediaIds.isNotEmpty) {
+      if (AuthService.instance.isCurrentSession(session) && insertedMediaIds.isNotEmpty) {
         try {
           await _client
               .from('post_draft_media')
               .delete()
+              .eq('author_id', userId)
               .inFilter('id', insertedMediaIds);
         } catch (_) {}
       }
-      if (AuthService.instance.currentUser?.id == userId && createdDraftId != null) {
+      if (AuthService.instance.isCurrentSession(session) && createdDraftId != null) {
         try {
           await _client
               .from('post_drafts')
@@ -351,7 +352,7 @@ class CreateDraftRepository {
               .eq('author_id', userId);
         } catch (_) {}
       }
-      if (AuthService.instance.currentUser?.id == userId && uploadedPaths.isNotEmpty) {
+      if (AuthService.instance.isCurrentSession(session) && uploadedPaths.isNotEmpty) {
         try {
           await _client.storage.from('post-media').remove(uploadedPaths);
         } catch (_) {}
