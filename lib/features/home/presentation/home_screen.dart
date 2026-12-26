@@ -572,6 +572,7 @@ class _FeedPostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isAudio = post.contentType == 'audio';
 
     return Card(
       clipBehavior: Clip.antiAlias,
