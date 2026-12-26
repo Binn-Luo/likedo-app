@@ -11,6 +11,7 @@ import '../data/feed_post.dart';
 import '../data/feed_repository.dart';
 import '../data/home_feed_layout.dart';
 import 'home_shorts_shelf.dart';
+import 'home_feed_media_preview.dart';
 import '../../../shared/models/content_category.dart';
 import '../../shorts/data/shorts_comment.dart';
 import '../../nearby/presentation/nearby_screen.dart';
@@ -571,13 +572,6 @@ class _FeedPostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isTextOnly = post.contentType == 'text';
-    final isVideo = post.contentType == 'video' ||
-        post.contentType == 'short_video';
-    final isAudio = post.contentType == 'audio';
-    final isLive = post.contentType == 'live';
-    final previewUrl = isAudio ? null : (isVideo ? post.thumbnailUrl : post.mediaUrl);
-    final hasMedia = previewUrl != null && previewUrl.isNotEmpty;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -697,119 +691,7 @@ class _FeedPostCard extends StatelessWidget {
                 ),
               ),
             ],
-            if (hasMedia) ...[
-              const SizedBox(height: 12),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: AspectRatio(
-                  aspectRatio: (isTextOnly || post.contentType == 'image_text')
-                      ? 4 / 3
-                      : 16 / 9,
-                  child: post.contentType == 'image_text' &&
-                          post.mediaUrls.length > 1
-                      ? _ImageTextMediaCarousel(urls: post.mediaUrls)
-                      : Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Positioned.fill(
-                              child: Image.network(
-                                previewUrl,
-                                fit: BoxFit.cover,
-                                loadingBuilder: (context, child, progress) {
-                                  if (progress == null) return child;
-                                  return const ColoredBox(
-                                    color: Color(0x11000000),
-                                    child: Center(child: CircularProgressIndicator()),
-                                  );
-                                },
-                                errorBuilder: (_, __, ___) => const ColoredBox(
-                                  color: Color(0x11000000),
-                                  child: Center(
-                                    child: Icon(Icons.broken_image_outlined, size: 38),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            if (isVideo)
-                              DecoratedBox(
-                                decoration: const BoxDecoration(
-                                  color: Color(0x66000000),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Padding(
-                                  padding: EdgeInsets.all(8),
-                                  child: Icon(
-                                    Icons.play_arrow_rounded,
-                                    color: Colors.white,
-                                    size: 38,
-                                  ),
-                                ),
-                              ),
-                            if (isLive)
-                              Positioned(
-                                left: 10,
-                                top: 10,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    color: Colors.red.shade700,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    child: Text(
-                                      AppStrings.of(context).isZh ? '直播' : 'LIVE',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                ),
-              ),
-            ] else if (isVideo || isLive) ...[
-              const SizedBox(height: 12),
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Center(
-                    child: isLive
-                        ? DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Colors.red.shade700,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              child: Text(
-                                AppStrings.of(context).isZh ? '直播' : 'LIVE',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          )
-                        : const Icon(Icons.play_circle_outline, size: 44),
-                  ),
-                ),
-              ),
-            ],
+            HomeFeedMediaPreview(post: post),
 
           ],
           ),
