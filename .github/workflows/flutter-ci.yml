@@ -33,6 +33,13 @@ jobs:
           cache: true
       - name: Install dependencies
         run: flutter pub get
+      - name: Archive resolved dependency lockfile
+        uses: actions/upload-artifact@v6
+        with:
+          name: likedo-resolved-pubspec-lock-${{ github.sha }}
+          path: pubspec.lock
+          if-no-files-found: error
+          retention-days: 7
       - name: Analyze
         run: flutter analyze --no-fatal-infos
       - name: Run tests with coverage
