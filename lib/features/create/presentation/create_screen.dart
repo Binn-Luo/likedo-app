@@ -746,37 +746,32 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
       if (_needsVideo && objectPath != null) {
         try {
           _throwIfOwnerSessionChanged();
-          String? thumbnailSource;
-          if (_media != null) {
-            thumbnailSource = _media!.path;
-          } else {
-            thumbnailSource = await client.storage
-                .from('post-media')
-                .createSignedUrl(objectPath, 60 * 5);
-          }
-          if (thumbnailSource != null) {
-            final bytes = await VideoThumbnail.thumbnailData(
-              video: thumbnailSource,
-              imageFormat: ImageFormat.JPEG,
-              maxWidth: 640,
-              timeMs: 1000,
-              quality: 80,
-            );
+          final thumbnailSource = _media != null
+              ? _media!.path
+              : await client.storage
+                  .from('post-media')
+                  .createSignedUrl(objectPath, 60 * 5);
+          final bytes = await VideoThumbnail.thumbnailData(
+            video: thumbnailSource,
+            imageFormat: ImageFormat.JPEG,
+            maxWidth: 640,
+            timeMs: 1000,
+            quality: 80,
+          );
+          _throwIfOwnerSessionChanged();
+          if (bytes != null && bytes.isNotEmpty) {
+            final path = '${currentUser.id}/${const Uuid().v4()}_thumb.jpg';
+            await client.storage.from('post-media').uploadBinary(
+                  path,
+                  bytes,
+                  fileOptions: FileOptions(
+                    contentType: 'image/jpeg',
+                    upsert: false,
+                  ),
+                );
+            uploadedPaths.add(path);
+            thumbnailPath = path;
             _throwIfOwnerSessionChanged();
-            if (bytes != null && bytes.isNotEmpty) {
-              final path = '${currentUser.id}/${const Uuid().v4()}_thumb.jpg';
-              await client.storage.from('post-media').uploadBinary(
-                    path,
-                    bytes,
-                    fileOptions: FileOptions(
-                      contentType: 'image/jpeg',
-                      upsert: false,
-                    ),
-                  );
-              uploadedPaths.add(path);
-              thumbnailPath = path;
-              _throwIfOwnerSessionChanged();
-            }
           }
         } catch (_) {
           _throwIfOwnerSessionChanged();
