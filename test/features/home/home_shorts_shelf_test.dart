@@ -25,6 +25,8 @@ void main() {
     WidgetTester tester, {
     required Locale locale,
   }) async {
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 800);
     await tester.pumpWidget(
@@ -69,8 +71,6 @@ void main() {
     for (final ratio in ratios) {
       expect(ratio.aspectRatio, closeTo(9 / 16, 0.001));
     }
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
   });
 
   testWidgets('renders the Shorts fallback in English at 320px',
