@@ -14,9 +14,14 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: AuthService.instance,
-    builder: (context, _) => _ProfileBody(
-      key: ValueKey(AuthService.instance.currentUser?.id ?? 'guest'),
-    ),
+    builder: (context, _) {
+      final session = AuthService.instance.sessionSnapshot;
+      return _ProfileBody(
+        // Include the monotonic revision so A → B → A always creates a fresh
+        // profile state, even when the final UID matches the original UID.
+        key: ValueKey('${session.userId ?? 'guest'}:${session.revision}'),
+      );
+    },
   );
 }
 
@@ -80,7 +85,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
   }
 
   Future<void> _edit(Map<String, dynamic> profile) async {
-    final editingUserId = AuthService.instance.currentUser?.id;
+    final editingSession = AuthService.instance.sessionSnapshot;
+    final editingUserId = editingSession.userId;
     if (editingUserId == null) return;
     final zh = AppStrings.of(context).isZh;
     final name = TextEditingController(text: profile['display_name'] as String? ?? '');
@@ -99,18 +105,22 @@ class _ProfileBodyState extends State<_ProfileBody> {
     name.dispose();
     bio.dispose();
     if (result == null || !mounted) return;
-    if (AuthService.instance.currentUser?.id != editingUserId) return;
+    if (!AuthService.instance.isCurrentSession(editingSession)) return;
     try {
       await _repo.updateProfile(
         expectedUserId: editingUserId,
         displayName: result[0],
         bio: result[1],
       );
-      if (mounted && AuthService.instance.currentUser?.id == editingUserId) {
+      if (mounted && AuthService.instance.isCurrentSession(editingSession)) {
         setState(_refresh);
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(zh ? '资料保存失败。' : 'Could not save profile.')));
+      if (mounted && AuthService.instance.isCurrentSession(editingSession)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(zh ? '资料保存失败。' : 'Could not save profile.')),
+        );
+      }
     }
   }
 
@@ -239,6 +249,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
             leading: const Icon(Icons.logout),
             title: Text(zh ? '退出登录' : 'Log out'),
             onTap: () async {
+              final logoutSession = AuthService.instance.sessionSnapshot;
               final confirmed = await showDialog<bool>(
                 context: context,
                 builder: (dialogContext) => AlertDialog(
@@ -259,6 +270,9 @@ class _ProfileBodyState extends State<_ProfileBody> {
                 ),
               );
               if (confirmed != true || !mounted) return;
+              // A confirmation opened for one session must never sign out a
+              // different session after an account switch.
+              if (!AuthService.instance.isCurrentSession(logoutSession)) return;
               try {
                 await AuthService.instance.signOut();
               } catch (_) {
@@ -331,7 +345,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
 
   Future<void> _changeAvatar() async {
     if (_avatarUploading) return;
-    final userId = AuthService.instance.currentUser?.id;
+    final uploadSession = AuthService.instance.sessionSnapshot;
+    final userId = uploadSession.userId;
     if (userId == null) {
       requireSignIn(context, reason: 'profile');
       return;
@@ -345,7 +360,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
         imageQuality: 85,
       );
       if (picked == null || !mounted) return;
-      if (AuthService.instance.currentUser?.id != userId) return;
+      if (!AuthService.instance.isCurrentSession(uploadSession)) return;
 
       final extension = picked.path.contains('.')
           ? picked.path.split('.').last.toLowerCase()
@@ -362,13 +377,14 @@ class _ProfileBodyState extends State<_ProfileBody> {
         throw StateError(zhSafeFormatMessage());
       }
       final bytes = await picked.readAsBytes();
+      if (!mounted || !AuthService.instance.isCurrentSession(uploadSession)) return;
       await _repo.uploadAvatar(
         expectedUserId: userId,
         bytes: bytes,
         extension: extension,
         contentType: contentType,
       );
-      if (!mounted || AuthService.instance.currentUser?.id != userId) return;
+      if (!mounted || !AuthService.instance.isCurrentSession(uploadSession)) return;
       setState(_refresh);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(
@@ -376,7 +392,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
         )),
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || !AuthService.instance.isCurrentSession(uploadSession)) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(
           AppStrings.of(context).isZh
