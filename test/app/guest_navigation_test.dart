@@ -23,6 +23,16 @@ void main() {
 
     expect(destination('Home'), findsOneWidget);
 
+    await tester.tap(find.text('Following').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Sign in to see creators you follow. Browse public posts for now.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Sign in to use direct and group chats'), findsNothing);
+
     await tester.tap(destination('Shorts'));
     await tester.pumpAndSettle();
     expect(find.text('Short-video service is not configured'), findsOneWidget);
