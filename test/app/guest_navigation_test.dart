@@ -60,7 +60,7 @@ void main() {
     await tester.tap(find.text('Following').first);
     await tester.pumpAndSettle();
     expect(
-      find.text('Sign in to see creators you follow. Public content remains available without an account.'),
+      find.text('Sign in to see creators you follow. Browse public posts for now.'),
       findsOneWidget,
     );
   });
