@@ -16,14 +16,15 @@ class HomeFeedMediaPreview extends StatelessWidget {
         post.contentType == 'short_video';
     final isLive = post.contentType == 'live';
     final isImageText = post.contentType == 'image_text';
+    final isTextOnly = post.contentType == 'text';
     final isAudio = post.contentType == 'audio';
-    if (isAudio || post.contentType == 'text') return const SizedBox.shrink();
+    if (isAudio) return const SizedBox.shrink();
 
     final previewUrl = isVideo ? post.thumbnailUrl : post.mediaUrl;
     final hasMedia = previewUrl != null && previewUrl.isNotEmpty;
     if (!hasMedia && !isVideo && !isLive) return const SizedBox.shrink();
 
-    final ratio = isImageText ? 4 / 3 : 16 / 9;
+    final ratio = (isTextOnly || isImageText) ? 4 / 3 : 16 / 9;
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: ClipRRect(
