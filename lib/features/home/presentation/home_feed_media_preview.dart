@@ -202,4 +202,3 @@ class _ImageTextMediaCarouselState extends State<_ImageTextMediaCarousel> {
     );
   }
 }
-}
