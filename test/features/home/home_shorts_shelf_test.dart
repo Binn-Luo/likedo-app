@@ -48,10 +48,6 @@ void main() {
     await tester.pump();
   }
 
-  tearDown(() {
-    // Reset the simulated device size so this test cannot affect another one.
-  });
-
   testWidgets('renders two Shorts columns without overflow at 320px in Chinese',
       (tester) async {
     await pumpShelf(tester, locale: const Locale('zh'));
@@ -81,7 +77,5 @@ void main() {
     expect(find.text('Video preview'), findsNWidgets(3));
     expect(find.text('Short one'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    tester.view.resetPhysicalSize();
-    tester.view.resetDevicePixelRatio();
   });
 }
