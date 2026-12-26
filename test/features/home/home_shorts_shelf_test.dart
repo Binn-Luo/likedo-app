@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:likedo/core/l10n/app_strings.dart';
 import 'package:likedo/features/home/data/feed_post.dart';
@@ -33,7 +34,12 @@ void main() {
       MaterialApp(
         locale: locale,
         supportedLocales: AppStrings.supportedLocales,
-        localizationsDelegates: const [AppStringsDelegate()],
+        localizationsDelegates: const [
+          AppStringsDelegate(),
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
         home: Scaffold(
           body: SingleChildScrollView(
             child: HomeShortsShelf(
