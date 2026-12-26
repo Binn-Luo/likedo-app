@@ -70,14 +70,14 @@ class _HomeScreenState extends State<HomeScreen> {
     _requestToken++;
     setState(() {
       _posts = [];
-      _loading = currentUserId != null;
+      _loading = true;
       _loadingMore = false;
-      _hasMore = currentUserId != null;
+      _hasMore = true;
       _error = null;
     });
-    if (currentUserId != null) {
-      _loadPage(reset: true);
-    }
+    // A signed-out session falls back to the public feed, not an empty
+    // account-specific feed. Reload for both sign-in and sign-out transitions.
+    _loadPage(reset: true);
   }
 
   void _handleScroll() {
