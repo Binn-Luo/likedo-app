@@ -428,6 +428,16 @@ class _HomeScreenState extends State<HomeScreen> {
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
+            if (_channel == 2 && !AuthService.instance.isSignedIn)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                child: Text(
+                  s.isZh
+                      ? '登录后可查看你关注的创作者。现在先浏览公开内容。'
+                      : 'Sign in to see creators you follow. Browse public posts for now.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             const SizedBox(height: 110),
             Icon(
               Icons.dynamic_feed_outlined,
