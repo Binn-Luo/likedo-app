@@ -240,16 +240,6 @@ class _HomeScreenState extends State<HomeScreen> {
     await _loadPage(reset: true);
   }
 
-  Future<void> _openFollowing() async {
-    final signedIn = await requireSignIn(
-      context,
-      reason: 'view_following_feed',
-    );
-    if (signedIn && mounted) {
-      await _loadPage(reset: true);
-    }
-  }
-
   void _showComingSoon(String label) {
     final s = AppStrings.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -411,18 +401,6 @@ class _HomeScreenState extends State<HomeScreen> {
       return const NearbyScreen();
     }
 
-    if (_channel == 2 && !AuthService.instance.isSignedIn) {
-      return _InfoState(
-        icon: Icons.people_outline,
-        title: s.isZh ? '关注动态' : 'Following feed',
-        message: s.isZh
-            ? '登录后查看你关注的创作者。你仍然可以继续浏览公开内容。'
-            : 'Sign in to see creators you follow. Public content remains available without an account.',
-        actionLabel: s.login,
-        onAction: _openFollowing,
-      );
-    }
-
     if (_loading && _posts.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -487,9 +465,24 @@ class _HomeScreenState extends State<HomeScreen> {
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(bottom: 20),
-        itemCount: entries.length + (_loadingMore || _error != null ? 1 : 0),
+        itemCount: entries.length +
+            ((_channel == 2 && !AuthService.instance.isSignedIn) ? 1 : 0) +
+            (_loadingMore || _error != null ? 1 : 0),
         itemBuilder: (context, index) {
-          if (index >= entries.length) {
+          final guestFollowing = _channel == 2 && !AuthService.instance.isSignedIn;
+          if (guestFollowing && index == 0) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+              child: Text(
+                s.isZh
+                    ? '登录后可查看你关注的创作者。现在先浏览公开内容。'
+                    : 'Sign in to see creators you follow. Browse public posts for now.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            );
+          }
+          final entryIndex = index - (guestFollowing ? 1 : 0);
+          if (entryIndex >= entries.length) {
             if (_error != null) {
               return Padding(
                 padding: const EdgeInsets.all(16),
@@ -507,7 +500,7 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           }
 
-          final entry = entries[index];
+          final entry = entries[entryIndex];
           if (entry is List<FeedPost>) {
             return _ShortsShelf(
               posts: entry,
