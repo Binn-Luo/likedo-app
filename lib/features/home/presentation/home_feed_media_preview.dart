@@ -146,25 +146,53 @@ class _ImageTextMediaCarouselState extends State<_ImageTextMediaCarousel> {
             widget.urls[index],
             fit: BoxFit.cover,
             width: double.infinity,
+            loadingBuilder: (context, child, progress) {
+              if (progress == null) return child;
+              return const ColoredBox(
+                color: Color(0x11000000),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            },
             errorBuilder: (_, __, ___) => const ColoredBox(
               color: Color(0x11000000),
-              child: Center(child: Icon(Icons.broken_image_outlined)),
+              child: Center(child: Icon(Icons.broken_image_outlined, size: 38)),
             ),
           ),
         ),
         Positioned(
           right: 10,
-          bottom: 10,
+          top: 10,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: const Color(0x99000000),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(20),
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               child: Text(
                 '${_index + 1}/${widget.urls.length}',
-                style: const TextStyle(color: Colors.white, fontSize: 11),
+                style: const TextStyle(color: Colors.white, fontSize: 12),
+              ),
+            ),
+          ),
+        ),
+        Positioned(
+          bottom: 9,
+          left: 0,
+          right: 0,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(
+              widget.urls.length,
+              (index) => AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: index == _index ? 14 : 5,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(index == _index ? 0.95 : 0.55),
+                  borderRadius: BorderRadius.circular(4),
+                ),
               ),
             ),
           ),
@@ -172,4 +200,5 @@ class _ImageTextMediaCarouselState extends State<_ImageTextMediaCarousel> {
       ],
     );
   }
+}
 }
