@@ -37,8 +37,8 @@ for attempt in 1 2 3 4 5; do
   # every install rather than treating the first successful probe as permanent.
   services_ready=0
   for probe in $(seq 1 30); do
-    package_service="$(adb shell service check package 2>/dev/null | tr -d '\\r' || true)"
-    activity_service="$(adb shell service check activity 2>/dev/null | tr -d '\\r' || true)"
+    package_service="$(adb shell service check package 2>/dev/null | tr -d '\r' || true)"
+    activity_service="$(adb shell service check activity 2>/dev/null | tr -d '\r' || true)"
     if [[ "$package_service" == *"found"* ]] &&
        [[ "$activity_service" == *"found"* ]] &&
        adb shell cmd package list packages >/dev/null 2>&1; then
