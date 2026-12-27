@@ -54,9 +54,35 @@ class AuthSessionChange {
 
 typedef AuthSessionListener = void Function(AuthSessionChange change);
 
+/// Pure identity transition tracker used by AuthService.
+/// Token refreshes for the same user do not advance the revision. Every
+/// identity transition does, including A → guest → A, invalidating stale work.
+class AuthSessionIdentityTracker {
+  AuthSessionIdentityTracker({String? initialUserId})
+      : _currentUserId = initialUserId;
+
+  String? _currentUserId;
+  int _revision = 0;
+
+  String? get currentUserId => _currentUserId;
+  int get revision => _revision;
+
+  AuthSessionChange? update(String? nextUserId) {
+    if (nextUserId == _currentUserId) return null;
+    final previousUserId = _currentUserId;
+    _currentUserId = nextUserId;
+    _revision++;
+    return AuthSessionChange(
+      previousUserId: previousUserId,
+      currentUserId: nextUserId,
+      revision: _revision,
+    );
+  }
+}
+
 class AuthService extends ChangeNotifier {
   AuthService._() {
-    _observedUserId = currentUser?.id;
+    _identityTracker = AuthSessionIdentityTracker(initialUserId: currentUser?.id);
     if (AppConfig.supabaseConfigured) {
       _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
         (state) {
@@ -79,8 +105,7 @@ class AuthService extends ChangeNotifier {
 
   StreamSubscription<AuthState>? _authSubscription;
   bool _passwordRecoveryPending = false;
-  String? _observedUserId;
-  int _sessionRevision = 0;
+  late final AuthSessionIdentityTracker _identityTracker;
   int _nextSessionListenerId = 0;
   final Map<int, AuthSessionListener> _sessionListeners = {};
 
@@ -94,18 +119,18 @@ class AuthService extends ChangeNotifier {
   bool get isSignedIn => currentUser != null;
 
   /// Monotonically increases whenever the signed-in user ID changes.
-  int get sessionRevision => _sessionRevision;
+  int get sessionRevision => _identityTracker.revision;
 
   /// Captures the current identity and revision for safe async work.
   AuthSessionSnapshot get sessionSnapshot => AuthSessionSnapshot(
         userId: currentUser?.id,
-        revision: _sessionRevision,
+        revision: _identityTracker.revision,
       );
 
   bool isCurrentSession(AuthSessionSnapshot snapshot) =>
       snapshot.matches(
         currentUserId: currentUser?.id,
-        currentRevision: _sessionRevision,
+        currentRevision: _identityTracker.revision,
       );
 
   /// Checks identity/revision for both signed-in and guest public reads.
@@ -113,7 +138,7 @@ class AuthService extends ChangeNotifier {
   bool isCurrentIdentity(AuthSessionSnapshot snapshot) =>
       snapshot.matchesIdentity(
         currentUserId: currentUser?.id,
-        currentRevision: _sessionRevision,
+        currentRevision: _identityTracker.revision,
       );
 
   /// Registers a single global account-lifecycle listener.
@@ -129,18 +154,8 @@ class AuthService extends ChangeNotifier {
   }
 
   void _syncSessionIdentity() {
-    final nextUserId = currentUser?.id;
-    if (nextUserId == _observedUserId) return;
-
-    final previousUserId = _observedUserId;
-    _observedUserId = nextUserId;
-    _sessionRevision++;
-
-    final change = AuthSessionChange(
-      previousUserId: previousUserId,
-      currentUserId: nextUserId,
-      revision: _sessionRevision,
-    );
+    final change = _identityTracker.update(currentUser?.id);
+    if (change == null) return;
     // Iterate over a copy so listeners may safely unregister themselves.
     for (final listener in List<AuthSessionListener>.of(_sessionListeners.values)) {
       try {
