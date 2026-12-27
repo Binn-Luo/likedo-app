@@ -37,3 +37,8 @@ bool shouldPrefetchHomeFeedPage({
   double threshold = 560,
 }) =>
     hasMore && !isLoading && !isLoadingMore && extentAfter < threshold;
+
+/// Detects the known deployment gap where the server has not yet deployed
+/// the post category column. The UI can then offer an explicit unfiltered feed.
+bool isHomeCategorySchemaUnavailable(String? error) =>
+    error?.contains('CONTENT_CATEGORY_SCHEMA_NOT_DEPLOYED') ?? false;
