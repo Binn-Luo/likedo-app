@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:video_player/video_player.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../../core/auth/auth_service.dart';
 import '../../../core/auth/auth_session_aware_state.dart';
@@ -13,6 +14,7 @@ import '../../../shared/widgets/auth_dialog.dart';
 import '../../home/data/feed_post.dart';
 import '../../home/data/feed_repository.dart';
 import '../data/shorts_comment.dart';
+import '../data/shorts_share_content.dart';
 import '../../profile/data/watch_history_repository.dart';
 
 class ShortsScreen extends StatefulWidget {
@@ -481,6 +483,33 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     if (mounted) setState(() => _muted = nextMuted);
   }
 
+  Future<void> _sharePost() async {
+    final isZh = AppStrings.of(context).isZh;
+    final post = widget.post;
+    final box = context.findRenderObject() as RenderBox?;
+    final origin = box == null
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          title: post.title.isEmpty
+              ? (isZh ? '分享 LikeDo 内容' : 'Share LikeDo content')
+              : post.title,
+          text: buildShortsShareText(
+            username: post.username,
+            title: post.title,
+            description: post.description,
+            isZh: isZh,
+          ),
+          sharePositionOrigin: origin,
+        ),
+      );
+    } catch (_) {
+      _showActionError();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
@@ -619,6 +648,12 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
                     label: AppStrings.of(context).isZh ? '收藏' : 'Save',
                     color: _isBookmarked ? Colors.amber : Colors.white,
                     onPressed: _interactionBusy ? null : _toggleBookmark,
+                  ),
+                  const SizedBox(height: 12),
+                  _ShortsAction(
+                    icon: Icons.share_outlined,
+                    label: AppStrings.of(context).isZh ? '分享' : 'Share',
+                    onPressed: _sharePost,
                   ),
                   const SizedBox(height: 12),
                   _ShortsAction(
