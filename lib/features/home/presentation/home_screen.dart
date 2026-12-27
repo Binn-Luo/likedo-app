@@ -254,6 +254,21 @@ class _HomeScreenState extends State<HomeScreen> {
     await _loadPage(reset: true);
   }
 
+  void _browseAllAfterCategorySchemaError() {
+    if (!mounted) return;
+    setState(() {
+      _selectedCategory = null;
+      _posts = [];
+      _hasMore = true;
+      _loading = true;
+      _loadingMore = false;
+      _error = null;
+    });
+    _requestToken++;
+    if (_scrollController.hasClients) _scrollController.jumpTo(0);
+    _loadPage(reset: true);
+  }
+
   void _showComingSoon(String label) {
     final s = AppStrings.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -420,19 +435,24 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (_error != null && _posts.isEmpty) {
+      final categorySchemaUnavailable = _selectedCategory != null &&
+          isHomeCategorySchemaUnavailable(_error);
       return _InfoState(
         icon: Icons.cloud_off_outlined,
         title: s.isZh ? '内容暂时无法加载' : 'Could not load the feed',
-        message: _selectedCategory != null &&
-                _error!.contains('CONTENT_CATEGORY_SCHEMA_NOT_DEPLOYED')
+        message: categorySchemaUnavailable
             ? (s.isZh
-                ? '内容分类正在等待服务器升级，暂时可以继续浏览全部内容。'
-                : 'Category filtering is waiting for a server upgrade. You can still browse all posts.')
+                ? '服务器尚未部署内容分类字段。你可以返回全部内容继续浏览。'
+                : 'The server has not deployed category filtering yet. Return to all posts to keep browsing.')
             : (s.isZh
                 ? '请检查网络连接后重试。'
                 : 'Check your connection and try again.'),
-        actionLabel: s.isZh ? '重试' : 'Retry',
-        onAction: () => _loadPage(reset: true),
+        actionLabel: categorySchemaUnavailable
+            ? (s.isZh ? '浏览全部内容' : 'Browse all posts')
+            : (s.isZh ? '重试' : 'Retry'),
+        onAction: categorySchemaUnavailable
+            ? _browseAllAfterCategorySchemaError
+            : () => _loadPage(reset: true),
       );
     }
 
@@ -508,12 +528,18 @@ class _HomeScreenState extends State<HomeScreen> {
           final entryIndex = index - (guestFollowing ? 1 : 0);
           if (entryIndex >= entries.length) {
             if (_error != null) {
+              final categorySchemaUnavailable = _selectedCategory != null &&
+                  isHomeCategorySchemaUnavailable(_error);
               return Padding(
                 padding: const EdgeInsets.all(16),
                 child: Center(
                   child: TextButton(
-                    onPressed: _loadPage,
-                    child: Text(s.isZh ? '加载失败，点击重试' : 'Load failed. Tap to retry'),
+                    onPressed: categorySchemaUnavailable
+                        ? _browseAllAfterCategorySchemaError
+                        : _loadPage,
+                    child: Text(categorySchemaUnavailable
+                        ? (s.isZh ? '浏览全部内容' : 'Browse all posts')
+                        : (s.isZh ? '加载失败，点击重试' : 'Load failed. Tap to retry')),
                   ),
                 ),
               );

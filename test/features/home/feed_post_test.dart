@@ -60,6 +60,20 @@ void main() {
     });
   });
 
+  group('isHomeCategorySchemaUnavailable', () {
+    test('recognizes the missing category column deployment error', () {
+      expect(
+        isHomeCategorySchemaUnavailable('Bad state: CONTENT_CATEGORY_SCHEMA_NOT_DEPLOYED'),
+        isTrue,
+      );
+    });
+
+    test('does not treat unrelated feed failures as a category schema gap', () {
+      expect(isHomeCategorySchemaUnavailable('Network request failed'), isFalse);
+      expect(isHomeCategorySchemaUnavailable(null), isFalse);
+    });
+  });
+
   group('shouldPrefetchHomeFeedPage', () {
     test('prefetches when the viewport is near the end and another page exists', () {
       expect(
