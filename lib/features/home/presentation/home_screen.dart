@@ -279,7 +279,7 @@ class _HomeScreenState extends State<HomeScreen> {
       s.marketplace,
     ];
 
-    final categories = ContentCategory.values;
+    final categories = ContentCategory.homeDiscoveryValues;
 
     return Scaffold(
       appBar: AppBar(
