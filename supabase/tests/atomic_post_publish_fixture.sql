@@ -77,9 +77,11 @@ create table public.post_media (
 create table public.post_locations (
   post_id uuid primary key references public.posts(id) on delete cascade,
   author_id uuid not null references auth.users(id),
-  latitude numeric(5,2) not null,
-  longitude numeric(5,2) not null
+  latitude numeric(5,2) not null check (latitude between -90 and 90),
+  longitude numeric(5,2) not null check (longitude between -180 and 180)
 );
+create unique index post_media_one_primary_per_post_idx
+  on public.post_media(post_id) where is_primary;
 
 alter table public.post_drafts enable row level security;
 alter table public.posts enable row level security;
@@ -100,5 +102,6 @@ create policy locations_insert_own on public.post_locations for insert to authen
 
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.post_drafts to authenticated;
+grant select, insert, update on public.post_draft_media to authenticated;
 grant select, insert on public.posts to authenticated;
-grant insert on public.post_media, public.post_locations to authenticated;
+grant select, insert on public.post_media, public.post_locations to authenticated;
