@@ -88,8 +88,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _handleScroll() {
-    if (_scrollController.hasClients &&
-        _scrollController.position.extentAfter < 560) {
+    if (!_scrollController.hasClients) return;
+    if (shouldPrefetchHomeFeedPage(
+      extentAfter: _scrollController.position.extentAfter,
+      isLoading: _loading,
+      isLoadingMore: _loadingMore,
+      hasMore: _hasMore,
+    )) {
       _loadPage();
     }
   }
@@ -166,6 +171,13 @@ class _HomeScreenState extends State<HomeScreen> {
         _loading = false;
         _loadingMore = false;
         _error = null;
+      });
+
+      // A short first page may not fill the viewport, so no scroll event is
+      // generated to trigger pagination. Recheck after layout and prefetch
+      // until the viewport is filled or the server reports the end of the feed.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handleScroll();
       });
     } catch (error) {
       if (!mounted || token != _requestToken) return;
