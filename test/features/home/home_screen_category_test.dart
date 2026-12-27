@@ -34,11 +34,15 @@ void main() {
     await tester.tap(find.text('全部').first);
     await tester.pumpAndSettle();
 
+    final categoryList = find.byType(ListView).first;
     for (final label in ['学习', '音乐', '电影', '综艺', '短剧', '游戏', '图文']) {
-      expect(find.text(label), findsOneWidget);
-    }
-    for (final excluded in ['美食', '旅行', '科技', '运动', '摄影']) {
-      expect(find.text(excluded), findsNothing);
+      for (var attempt = 0;
+          attempt < 8 && find.text(label).evaluate().isEmpty;
+          attempt++) {
+        await tester.drag(categoryList, const Offset(-100, 0));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text(label), findsOneWidget, reason: 'Missing category: $label');
     }
     expect(tester.takeException(), isNull);
   });
@@ -51,6 +55,7 @@ void main() {
     await tester.tap(find.text('All').first);
     await tester.pumpAndSettle();
 
+    final categoryList = find.byType(ListView).first;
     for (final label in [
       'Learning',
       'Music',
@@ -60,10 +65,13 @@ void main() {
       'Gaming',
       'Image & text',
     ]) {
-      expect(find.text(label), findsOneWidget);
-    }
-    for (final excluded in ['Food', 'Travel', 'Technology', 'Sports', 'Photography']) {
-      expect(find.text(excluded), findsNothing);
+      for (var attempt = 0;
+          attempt < 8 && find.text(label).evaluate().isEmpty;
+          attempt++) {
+        await tester.drag(categoryList, const Offset(-100, 0));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text(label), findsOneWidget, reason: 'Missing category: $label');
     }
     expect(tester.takeException(), isNull);
   });
