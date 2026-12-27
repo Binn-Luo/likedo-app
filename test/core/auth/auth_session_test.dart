@@ -30,6 +30,50 @@ void main() {
     });
   });
 
+  group('AuthSessionIdentityTracker', () {
+    test('does not advance revision for same-user token refresh notifications', () {
+      final tracker = AuthSessionIdentityTracker(initialUserId: 'account-a');
+
+      expect(tracker.update('account-a'), isNull);
+      expect(tracker.revision, 0);
+      expect(tracker.currentUserId, 'account-a');
+    });
+
+    test('invalidates stale A work across A to B to A transitions', () {
+      final tracker = AuthSessionIdentityTracker(initialUserId: 'account-a');
+      const originalA = AuthSessionSnapshot(userId: 'account-a', revision: 0);
+
+      final toB = tracker.update('account-b');
+      expect(toB?.previousUserId, 'account-a');
+      expect(toB?.currentUserId, 'account-b');
+      expect(toB?.revision, 1);
+
+      final backToA = tracker.update('account-a');
+      expect(backToA?.previousUserId, 'account-b');
+      expect(backToA?.currentUserId, 'account-a');
+      expect(backToA?.revision, 2);
+      expect(
+        originalA.matches(
+          currentUserId: tracker.currentUserId,
+          currentRevision: tracker.revision,
+        ),
+        isFalse,
+      );
+    });
+
+    test('logout and sign-in to the same account creates a fresh revision', () {
+      final tracker = AuthSessionIdentityTracker(initialUserId: 'account-a');
+
+      final signedOut = tracker.update(null);
+      expect(signedOut?.signedOut, isTrue);
+      expect(signedOut?.revision, 1);
+
+      final signedIn = tracker.update('account-a');
+      expect(signedIn?.signedIn, isTrue);
+      expect(signedIn?.revision, 2);
+    });
+  });
+
   group('AuthSessionChange', () {
     test('describes sign-out and account-switch transitions', () {
       const signedOut = AuthSessionChange(
