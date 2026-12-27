@@ -7,7 +7,11 @@ update public.post_draft_media
 set upload_state = 'uploaded'
 where upload_state is null;
 
-do $$
+alter table public.post_draft_media
+  alter column upload_state set default 'uploaded',
+  alter column upload_state set not null;
+
+do $
 begin
   if not exists (
     select 1 from pg_constraint
