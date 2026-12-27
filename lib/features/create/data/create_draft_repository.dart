@@ -50,6 +50,7 @@ class PostDraft {
     this.mediaMimeType,
     this.mediaSizeBytes,
     this.mediaItems = const [],
+    this.publishedAt,
   });
 
   final String id;
@@ -63,6 +64,7 @@ class PostDraft {
   final String? mediaMimeType;
   final int? mediaSizeBytes;
   final List<PostDraftMedia> mediaItems;
+  final DateTime? publishedAt;
 
   factory PostDraft.fromMap(Map<String, dynamic> row) {
     final mediaRows = (row['media'] as List<dynamic>? ?? const [])
@@ -92,6 +94,9 @@ class PostDraft {
       visibility: row['visibility'] as String? ?? 'public',
       category: row['category'] as String?,
       updatedAt: DateTime.parse(row['updated_at'] as String),
+      publishedAt: row['published_at'] == null
+          ? null
+          : DateTime.parse(row['published_at'] as String),
       mediaObjectPath: legacyPath,
       mediaMimeType: row['media_mime_type'] as String?,
       mediaSizeBytes: (row['media_size_bytes'] as num?)?.toInt(),
@@ -118,7 +123,6 @@ class CreateDraftRepository {
         .from('post_drafts')
         .select('*, media:post_draft_media(object_path, mime_type, file_size_bytes, sort_order, is_primary, upload_state)')
         .eq('author_id', userId)
-        .isFilter('published_at', null)
         .order('updated_at', ascending: false)
         .limit(100);
     _ensureSameUser(session);
