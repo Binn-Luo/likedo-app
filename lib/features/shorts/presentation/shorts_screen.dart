@@ -35,18 +35,22 @@ class _ShortsScreenState extends State<ShortsScreen> {
   String? _error;
   int _requestToken = 0;
 
+  VoidCallback? _removeAuthSessionListener;
+
   @override
   void initState() {
     super.initState();
     TabRefreshController.listenable(1).addListener(_refreshFeed);
-    AuthService.instance.addListener(_handleAuthChanged);
+    _removeAuthSessionListener =
+        AuthService.instance.addSessionListener(_handleAuthChanged);
     _loadPage();
   }
 
   @override
   void dispose() {
     TabRefreshController.listenable(1).removeListener(_refreshFeed);
-    AuthService.instance.removeListener(_handleAuthChanged);
+    _removeAuthSessionListener?.call();
+    _removeAuthSessionListener = null;
     _pageController.dispose();
     super.dispose();
   }
@@ -110,7 +114,10 @@ class _ShortsScreenState extends State<ShortsScreen> {
     }
   }
 
-  void _handleAuthChanged() {
+  void _handleAuthChanged(AuthSessionChange change) {
+    // Watch history is viewer-scoped. Subscribe only to identity transitions,
+    // not ChangeNotifier token-refresh notifications, or the same viewer's
+    // current post would be counted again on every token refresh.
     _lastRecordedPostId = null;
     _recordCurrentPost();
   }
