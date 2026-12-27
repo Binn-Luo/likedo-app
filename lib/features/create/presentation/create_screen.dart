@@ -648,6 +648,55 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
       _error = null;
     });
 
+    // Stage newly selected media through the durable draft pipeline first.
+    // If the process exits during or after Storage transfer, the draft retains
+    // pending/uploaded state and can be resumed instead of leaving an orphan.
+    if (_media != null || _images.isNotEmpty) {
+      try {
+        final durableDraftId = await CreateDraftRepository().save(
+          id: _draftId,
+          contentType: widget.contentType,
+          title: title,
+          description: body,
+          visibility: _visibility,
+          category: _category,
+          includeNullCategory: _draftHadCategory,
+          media: _media,
+          images: _images,
+          existingMediaItems: _draftMediaItems,
+          existingMediaPath: _draftMediaItems.any((item) => !item.isUploaded)
+              ? null
+              : _draftMediaPath,
+          existingMediaMimeType: _draftMediaMimeType,
+          existingMediaSizeBytes: _draftMediaSizeBytes,
+          expectedSession: ownerSession,
+          mimeType: mediaMimeType ?? _draftMediaMimeType ?? '',
+          mediaSizeBytes: mediaFileSize ?? _draftMediaSizeBytes,
+        );
+        _throwIfOwnerSessionChanged();
+        final savedDraft = (await CreateDraftRepository().fetchDrafts())
+            .firstWhere((draft) => draft.id == durableDraftId);
+        _throwIfOwnerSessionChanged();
+        _draftId = durableDraftId;
+        _draftMediaItems = List<PostDraftMedia>.from(savedDraft.mediaItems);
+        _draftMediaPath = savedDraft.mediaObjectPath;
+        _draftMediaMimeType = savedDraft.mediaMimeType;
+        _draftMediaSizeBytes = savedDraft.mediaSizeBytes;
+        _media = null;
+        _images.clear();
+      } catch (_) {
+        if (mounted && isCurrentAuthSession(ownerSession)) {
+          setState(() {
+            _busy = false;
+            _error = strings.isZh
+                ? '媒体已进入草稿恢复流程，但尚未完成保存。请检查草稿箱后重试发布。'
+                : 'Media staging did not finish. Check Drafts and retry publishing.';
+          });
+        }
+        return;
+      }
+    }
+
     final client = Supabase.instance.client;
     String? objectPath;
     String? thumbnailPath;

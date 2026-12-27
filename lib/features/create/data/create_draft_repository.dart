@@ -124,7 +124,7 @@ class CreateDraftRepository {
     return rows.map((row) => PostDraft.fromMap(row)).toList(growable: false);
   }
 
-  Future<void> save({
+  Future<String> save({
     String? id,
     AuthSessionSnapshot? expectedSession,
     required String contentType,
@@ -360,6 +360,7 @@ class CreateDraftRepository {
           await _client.storage.from('post-media').remove(oldPaths);
         } catch (_) {}
       }
+      return draftId;
     } catch (_) {
       if (AuthService.instance.isCurrentSession(session) && insertedMediaIds.isNotEmpty) {
         try {
