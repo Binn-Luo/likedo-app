@@ -360,6 +360,7 @@ class CreateDraftRepository {
           await _client.storage.from('post-media').remove(oldPaths);
         } catch (_) {}
       }
+      return draftId;
     } catch (_) {
       if (AuthService.instance.isCurrentSession(session) && insertedMediaIds.isNotEmpty) {
         try {
@@ -386,7 +387,6 @@ class CreateDraftRepository {
       }
       rethrow;
     }
-    return draftId;
   }
 
   String _imageMime(XFile image) {
