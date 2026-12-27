@@ -446,30 +446,6 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
     }
   }
 
-  String? _imageMimeType(XFile image) {
-    const types = {
-      'jpg': 'image/jpeg',
-      'jpeg': 'image/jpeg',
-      'png': 'image/png',
-      'webp': 'image/webp',
-      'heic': 'image/heic',
-    };
-    final extension = image.name.contains('.')
-        ? image.name.split('.').last.toLowerCase()
-        : '';
-    final mime = types[extension];
-    final declared = image.mimeType?.split(';').first.trim().toLowerCase();
-    if (mime == null ||
-        (declared != null &&
-            declared.isNotEmpty &&
-            declared != 'application/octet-stream' &&
-            declared != mime &&
-            !(declared == 'image/jpg' && mime == 'image/jpeg'))) {
-      return null;
-    }
-    return mime;
-  }
-
   void _normalizeDraftMediaItems() {
     _draftMediaItems = List.generate(
       _draftMediaItems.length,
