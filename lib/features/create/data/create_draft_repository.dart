@@ -15,6 +15,7 @@ class PostDraftMedia {
     required this.fileSizeBytes,
     required this.sortOrder,
     required this.isPrimary,
+    this.uploadState = 'uploaded',
   });
 
   final String objectPath;
@@ -22,6 +23,9 @@ class PostDraftMedia {
   final int fileSizeBytes;
   final int sortOrder;
   final bool isPrimary;
+  final String uploadState;
+
+  bool get isUploaded => uploadState == 'uploaded';
 
   factory PostDraftMedia.fromMap(Map<String, dynamic> row) => PostDraftMedia(
         objectPath: row['object_path'] as String,
@@ -29,6 +33,7 @@ class PostDraftMedia {
         fileSizeBytes: (row['file_size_bytes'] as num).toInt(),
         sortOrder: (row['sort_order'] as num?)?.toInt() ?? 0,
         isPrimary: row['is_primary'] as bool? ?? false,
+        uploadState: row['upload_state'] as String? ?? 'uploaded',
       );
 }
 
@@ -76,6 +81,7 @@ class PostDraft {
         fileSizeBytes: (row['media_size_bytes'] as num).toInt(),
         sortOrder: 0,
         isPrimary: true,
+        uploadState: 'uploaded',
       ));
     }
     return PostDraft(
@@ -110,7 +116,7 @@ class CreateDraftRepository {
     if (userId == null) throw StateError('Sign in to manage drafts.');
     final rows = await _client
         .from('post_drafts')
-        .select('*, media:post_draft_media(object_path, mime_type, file_size_bytes, sort_order, is_primary)')
+        .select('*, media:post_draft_media(object_path, mime_type, file_size_bytes, sort_order, is_primary, upload_state)')
         .eq('author_id', userId)
         .order('updated_at', ascending: false)
         .limit(100);
@@ -141,6 +147,7 @@ class CreateDraftRepository {
     final userId = session.userId;
     if (userId == null) throw StateError('Sign in to manage drafts.');
     final uploadedPaths = <String>[];
+    final stagedUploads = <({String path, File file, String mimeType})>[];
     final insertedMediaIds = <String>[];
     String? createdDraftId;
     final newMedia = <Map<String, dynamic>>[];
@@ -162,15 +169,10 @@ class CreateDraftRepository {
           if (size <= 0 || size > 45 * 1024 * 1024) {
             throw StateError('Selected image is empty or exceeds 45 MB.');
           }
-          await _client.storage.from('post-media').upload(
-                path,
-                File(image.path),
-                fileOptions: FileOptions(contentType: detectedMime, upsert: false),
-              );
-          _ensureSameUser(session);
-          uploadedPaths.add(path);
+          stagedUploads.add((path: path, file: File(image.path), mimeType: detectedMime));
           newMedia.add({
             'object_path': path,
+            'upload_state': 'pending',
             'mime_type': detectedMime,
             'file_size_bytes': size,
             'sort_order': index,
@@ -199,33 +201,30 @@ class CreateDraftRepository {
             size != actualSize) {
           throw StateError('Selected media is empty, exceeds 45 MB, or has inconsistent size metadata.');
         }
-        await _client.storage.from('post-media').upload(
-              path,
-              File(media.path),
-              fileOptions: FileOptions(contentType: detectedMime, upsert: false),
-            );
-        _ensureSameUser(session);
-        uploadedPaths.add(path);
+        stagedUploads.add((path: path, file: File(media.path), mimeType: detectedMime));
         newMedia.add({
           'object_path': path,
+          'upload_state': 'pending',
           'mime_type': detectedMime,
           'file_size_bytes': actualSize,
           'sort_order': 0,
           'is_primary': true,
         });
       } else if (existingMediaItems.isNotEmpty) {
-        for (final item in existingMediaItems) {
+        for (final item in existingMediaItems.where((item) => item.isUploaded)) {
           newMedia.add({
             'object_path': item.objectPath,
             'mime_type': item.mimeType,
             'file_size_bytes': item.fileSizeBytes,
             'sort_order': item.sortOrder,
             'is_primary': item.isPrimary,
+            'upload_state': item.uploadState,
           });
         }
       } else if (existingMediaPath != null &&
           existingMediaMimeType != null &&
-          existingMediaSizeBytes != null) {
+          existingMediaSizeBytes != null &&
+          !existingMediaItems.any((item) => !item.isUploaded)) {
         newMedia.add({
           'object_path': existingMediaPath,
           'mime_type': existingMediaMimeType,
@@ -292,6 +291,34 @@ class CreateDraftRepository {
         insertedMediaIds.addAll(
           insertedMedia.map((row) => row['id'] as String),
         );
+      }
+
+      // Commit durable pending rows before starting any Storage transfer.
+      // A process death leaves a recoverable draft-media row, not an orphan.
+      for (final upload in stagedUploads) {
+        _ensureSameUser(session);
+        await _client.storage.from('post-media').upload(
+              upload.path,
+              upload.file,
+              fileOptions: FileOptions(
+                contentType: upload.mimeType,
+                upsert: false,
+              ),
+            );
+        _ensureSameUser(session);
+        uploadedPaths.add(upload.path);
+        final marked = await _client
+            .from('post_draft_media')
+            .update({'upload_state': 'uploaded'})
+            .eq('draft_id', draftId)
+            .eq('author_id', userId)
+            .eq('object_path', upload.path)
+            .select('id')
+            .maybeSingle();
+        _ensureSameUser(session);
+        if (marked == null) {
+          throw StateError('Uploaded media could not be finalized in the draft.');
+        }
       }
 
       if (id != null) {
