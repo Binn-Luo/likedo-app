@@ -1062,7 +1062,10 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
                         index == 0 ? Icons.image : Icons.photo_outlined,
                       ),
                       title: Text(
-                        _draftMediaItems[index].objectPath.split('/').last + (_draftMediaItems[index].isUploaded ? '' : (AppStrings.of(context).isZh ? '（上传中断）' : ' (upload interrupted)'),
+                        _draftMediaItems[index].objectPath.split('/').last +
+                            (_draftMediaItems[index].isUploaded
+                                ? ''
+                                : (isZh ? '（上传中断）' : ' (upload interrupted)')),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
