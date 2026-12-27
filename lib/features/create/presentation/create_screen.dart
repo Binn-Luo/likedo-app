@@ -655,6 +655,27 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
     String? objectPath;
     String? thumbnailPath;
     try {
+      // A prior request may have committed even if its HTTP response was lost.
+      // Check the durable receipt before mutating the draft or regenerating media.
+      if (_draftId != null) {
+        final existingDrafts = await CreateDraftRepository().fetchDrafts();
+        _throwIfOwnerSessionChanged();
+        final matchingDrafts =
+            existingDrafts.where((draft) => draft.id == _draftId);
+        if (matchingDrafts.isNotEmpty &&
+            matchingDrafts.first.publishedAt != null) {
+          await PublishPostRepository().publishFromDraft(
+            draftId: _draftId!,
+            expectedSession: ownerSession,
+          );
+          _throwIfOwnerSessionChanged();
+          if (mounted && isCurrentAuthSession(ownerSession)) {
+            Navigator.of(context).pop(true);
+          }
+          return;
+        }
+      }
+
       final durableDraftId = await CreateDraftRepository().save(
         id: _draftId,
         contentType: widget.contentType,
@@ -686,6 +707,20 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
       _draftMediaSizeBytes = savedDraft.mediaSizeBytes;
       _media = null;
       _images.clear();
+
+      // Another device may have finalized the same draft while this editor
+      // was staging it. Resolve the existing receipt instead of re-uploading.
+      if (savedDraft.publishedAt != null) {
+        await PublishPostRepository().publishFromDraft(
+          draftId: durableDraftId,
+          expectedSession: ownerSession,
+        );
+        _throwIfOwnerSessionChanged();
+        if (mounted && isCurrentAuthSession(ownerSession)) {
+          Navigator.of(context).pop(true);
+        }
+        return;
+      }
 
       if (_draftMediaItems.any((item) => !item.isUploaded)) {
         throw StateError('DRAFT_MEDIA_NOT_READY');
