@@ -212,6 +212,23 @@ void main() {
       ]);
     });
 
+    test('exposes resolved media collections as immutable lists', () {
+      final post = FeedPost.fromMap({
+        'id': 'post-immutable-media',
+        'author_id': 'user-immutable-media',
+        'created_at': '2026-12-16T08:00:00.000Z',
+      }, resolvedMediaUrls: [
+        'https://example.com/one.jpg',
+        'https://example.com/two.jpg',
+      ]);
+
+      expect(post.mediaUrls, hasLength(2));
+      expect(
+        () => post.mediaUrls.add('https://example.com/three.jpg'),
+        throwsUnsupportedError,
+      );
+    });
+
     test('keeps video thumbnail separate from playable media URL', () {
       final post = FeedPost.fromMap({
         'id': 'video-1',
