@@ -78,6 +78,34 @@ void main() {
       expect(draft.mediaItems.first.isPrimary, isTrue);
       expect(draft.mediaItems.last.objectPath, 'user-1/second.jpg');
       expect(draft.mediaItems.last.sortOrder, 1);
+      expect(draft.mediaItems.every((item) => item.isUploaded), isTrue);
+    });
+
+    test('recognizes a draft media upload interrupted before finalization', () {
+      final draft = PostDraft.fromMap({
+        'id': 'draft-pending',
+        'content_type': 'image_text',
+        'title': 'Interrupted upload',
+        'description': null,
+        'visibility': 'private',
+        'updated_at': '2026-12-27T08:30:00.000Z',
+        'media_object_path': 'user-1/pending.jpg',
+        'media_mime_type': 'image/jpeg',
+        'media_size_bytes': 1024,
+        'media': [
+          {
+            'object_path': 'user-1/pending.jpg',
+            'mime_type': 'image/jpeg',
+            'file_size_bytes': 1024,
+            'sort_order': 0,
+            'is_primary': true,
+            'upload_state': 'pending',
+          },
+        ],
+      });
+
+      expect(draft.mediaItems.single.isUploaded, isFalse);
+      expect(draft.mediaItems.single.uploadState, 'pending');
     });
 
     test('supports text-only drafts without media', () {
