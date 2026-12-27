@@ -53,6 +53,13 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       context.go('/profile');
       return;
     }
+    // Follow state and an in-flight action belong to the previous viewer.
+    // Clear them synchronously so A's relationship state cannot appear in B's
+    // session or leave B's Follow button permanently busy.
+    setState(() {
+      _followingBusy = false;
+      _stats = ProfileRepository.clearViewerRelationship(_stats);
+    });
     _load();
   }
 
