@@ -15,6 +15,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_strings.dart';
 import '../data/media_upload_policy.dart';
 import '../data/create_draft_repository.dart';
+import '../data/publish_post_repository.dart';
 import 'create_collection_screen.dart';
 import '../../../shared/models/content_category.dart';
 import '../../../app/tab_refresh_controller.dart';
@@ -648,168 +649,62 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
       _error = null;
     });
 
-    // Stage newly selected media through the durable draft pipeline first.
-    // If the process exits during or after Storage transfer, the draft retains
-    // pending/uploaded state and can be resumed instead of leaving an orphan.
-    if (_media != null || _images.isNotEmpty) {
-      try {
-        final durableDraftId = await CreateDraftRepository().save(
-          id: _draftId,
-          contentType: widget.contentType,
-          title: title,
-          description: body,
-          visibility: _visibility,
-          category: _category,
-          includeNullCategory: _draftHadCategory,
-          media: _media,
-          images: _images,
-          existingMediaItems: _draftMediaItems,
-          existingMediaPath: _draftMediaItems.any((item) => !item.isUploaded)
-              ? null
-              : _draftMediaPath,
-          existingMediaMimeType: _draftMediaMimeType,
-          existingMediaSizeBytes: _draftMediaSizeBytes,
-          expectedSession: ownerSession,
-          mimeType: mediaMimeType ?? _draftMediaMimeType ?? '',
-          mediaSizeBytes: mediaFileSize ?? _draftMediaSizeBytes,
-        );
-        _throwIfOwnerSessionChanged();
-        final savedDraft = (await CreateDraftRepository().fetchDrafts())
-            .firstWhere((draft) => draft.id == durableDraftId);
-        _throwIfOwnerSessionChanged();
-        _draftId = durableDraftId;
-        _draftMediaItems = List<PostDraftMedia>.from(savedDraft.mediaItems);
-        _draftMediaPath = savedDraft.mediaObjectPath;
-        _draftMediaMimeType = savedDraft.mediaMimeType;
-        _draftMediaSizeBytes = savedDraft.mediaSizeBytes;
-        _media = null;
-        _images.clear();
-      } catch (_) {
-        if (mounted && isCurrentAuthSession(ownerSession)) {
-          setState(() {
-            _busy = false;
-            _error = strings.isZh
-                ? '媒体已进入草稿恢复流程，但尚未完成保存。请检查草稿箱后重试发布。'
-                : 'Media staging did not finish. Check Drafts and retry publishing.';
-          });
-        }
-        return;
-      }
-    }
-
+    // Always persist a draft before finalization. Its ID is the stable
+    // idempotency key for retries, including text-only posts.
     final client = Supabase.instance.client;
     String? objectPath;
     String? thumbnailPath;
-    String? postId;
-    final uploadedPaths = <String>[];
     try {
+      final durableDraftId = await CreateDraftRepository().save(
+        id: _draftId,
+        contentType: widget.contentType,
+        title: title,
+        description: body,
+        visibility: _visibility,
+        category: _category,
+        includeNullCategory: _draftHadCategory,
+        media: _media,
+        images: _images,
+        existingMediaItems: _draftMediaItems,
+        existingMediaPath: _draftMediaItems.any((item) => !item.isUploaded)
+            ? null
+            : _draftMediaPath,
+        existingMediaMimeType: _draftMediaMimeType,
+        existingMediaSizeBytes: _draftMediaSizeBytes,
+        expectedSession: ownerSession,
+        mimeType: mediaMimeType ?? _draftMediaMimeType ?? '',
+        mediaSizeBytes: mediaFileSize ?? _draftMediaSizeBytes,
+      );
       _throwIfOwnerSessionChanged();
-      final mediaRecords = <Map<String, dynamic>>[];
-      if (widget.contentType == 'image_text' && _images.isNotEmpty) {
-        for (var index = 0; index < _images.length; index++) {
-          final image = _images[index];
-          final mime = _imageMimeType(image);
-          final size = await File(image.path).length();
-          _throwIfOwnerSessionChanged();
-          if (mime == null || size <= 0 ||
-              size > MediaUploadPolicy.maxFileSizeBytes) {
-            throw StateError('Unsupported, empty, or oversized image.');
-          }
-          final extension = image.name.split('.').last.toLowerCase();
-          final path = '${currentUser.id}/${const Uuid().v4()}.$extension';
-          await client.storage.from('post-media').upload(
-                path,
-                File(image.path),
-                fileOptions: FileOptions(contentType: mime, upsert: false),
-              );
-          uploadedPaths.add(path);
-          _throwIfOwnerSessionChanged();
-          objectPath ??= path;
-          mediaRecords.add({
-            'post_id': '',
-            'owner_id': currentUser.id,
-            'bucket_id': 'post-media',
-            'object_path': path,
-            'media_type': 'image',
-            'mime_type': mime,
-            'file_size_bytes': size,
-            'sort_order': index,
-            'is_primary': index == 0,
-          });
-        }
-      } else if (_media != null) {
-        final file = File(_media!.path);
-        final extension = _media!.name.contains('.')
-            ? _media!.name.split('.').last.toLowerCase()
-            : 'mp4';
-        objectPath = '${currentUser.id}/${const Uuid().v4()}.$extension';
-        await client.storage.from('post-media').upload(
-              objectPath,
-              file,
-              fileOptions: FileOptions(
-                contentType: mediaMimeType!,
-                upsert: false,
-              ),
-            );
-        uploadedPaths.add(objectPath);
-        _throwIfOwnerSessionChanged();
-        mediaRecords.add({
-          'post_id': '',
-          'owner_id': currentUser.id,
-          'bucket_id': 'post-media',
-          'object_path': objectPath,
-          'media_type': _needsAudio ? 'audio' : 'video',
-          'mime_type': mediaMimeType,
-          'file_size_bytes': mediaFileSize,
-          'sort_order': 0,
-          'is_primary': true,
-        });
-      } else if (widget.contentType == 'image_text' &&
-          _draftMediaItems.isNotEmpty) {
-        for (final item in _draftMediaItems) {
-          mediaRecords.add({
-            'post_id': '',
-            'owner_id': currentUser.id,
-            'bucket_id': 'post-media',
-            'object_path': item.objectPath,
-            'media_type': 'image',
-            'mime_type': item.mimeType,
-            'file_size_bytes': item.fileSizeBytes,
-            'sort_order': item.sortOrder,
-            'is_primary': item.isPrimary,
-          });
-        }
-        objectPath = _draftMediaItems.firstWhere(
-          (item) => item.isPrimary,
-          orElse: () => _draftMediaItems.first,
-        ).objectPath;
-      } else {
-        objectPath = _draftMediaPath;
-        if (objectPath != null) {
-          mediaRecords.add({
-            'post_id': '',
-            'owner_id': currentUser.id,
-            'bucket_id': 'post-media',
-            'object_path': objectPath,
-            'media_type': _needsAudio ? 'audio' : (_needsVideo ? 'video' : 'image'),
-            'mime_type': _draftMediaMimeType!,
-            'file_size_bytes': _draftMediaSizeBytes!,
-            'sort_order': 0,
-            'is_primary': true,
-          });
-        }
-      }
+      final savedDraft = (await CreateDraftRepository().fetchDrafts())
+          .firstWhere((draft) => draft.id == durableDraftId);
+      _throwIfOwnerSessionChanged();
+      _draftId = durableDraftId;
+      _draftMediaItems = List<PostDraftMedia>.from(savedDraft.mediaItems);
+      _draftMediaPath = savedDraft.mediaObjectPath;
+      _draftMediaMimeType = savedDraft.mediaMimeType;
+      _draftMediaSizeBytes = savedDraft.mediaSizeBytes;
+      _media = null;
+      _images.clear();
 
-      // Generate a poster frame for both newly selected media and restored drafts.
-      // Thumbnail generation is best-effort: a codec failure must not block publishing.
+      if (_draftMediaItems.any((item) => !item.isUploaded)) {
+        throw StateError('DRAFT_MEDIA_NOT_READY');
+      }
+      final primaryMedia = _draftMediaItems.where((item) => item.isPrimary);
+      objectPath = primaryMedia.isNotEmpty
+          ? primaryMedia.first.objectPath
+          : (_draftMediaItems.isNotEmpty
+              ? _draftMediaItems.first.objectPath
+              : _draftMediaPath);
+
+      // Poster generation remains best-effort. The database finalization below
+      // is atomic; a missing poster never blocks the actual post.
       if (_needsVideo && objectPath != null) {
         try {
           _throwIfOwnerSessionChanged();
-          final thumbnailSource = _media != null
-              ? _media!.path
-              : await client.storage
-                  .from('post-media')
-                  .createSignedUrl(objectPath, 60 * 5);
+          final thumbnailSource = await client.storage
+              .from('post-media')
+              .createSignedUrl(objectPath, 60 * 5);
           final bytes = await VideoThumbnail.thumbnailData(
             video: thumbnailSource,
             imageFormat: ImageFormat.JPEG,
@@ -821,14 +716,13 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
           if (bytes != null && bytes.isNotEmpty) {
             final path = '${currentUser.id}/${const Uuid().v4()}_thumb.jpg';
             await client.storage.from('post-media').uploadBinary(
-                  path,
-                  bytes,
-                  fileOptions: FileOptions(
-                    contentType: 'image/jpeg',
-                    upsert: false,
-                  ),
-                );
-            uploadedPaths.add(path);
+              path,
+              bytes,
+              fileOptions: FileOptions(
+                contentType: 'image/jpeg',
+                upsert: false,
+              ),
+            );
             thumbnailPath = path;
             _throwIfOwnerSessionChanged();
           }
@@ -839,76 +733,28 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
       }
 
       _throwIfOwnerSessionChanged();
-      final inserted = await client
-          .from('posts')
-          .insert({
-            'author_id': currentUser.id,
-            'content_type': widget.contentType,
-            'title': title,
-            'description': body.isEmpty ? null : body,
-            'media_url': objectPath,
-            if (thumbnailPath != null) 'thumbnail_url': thumbnailPath,
-            'visibility': _visibility,
-            if (_category != null) 'category': _category,
-          })
-          .select('id')
-          .single();
-      postId = inserted['id'] as String;
+      final postId = await PublishPostRepository().publishFromDraft(
+        draftId: durableDraftId,
+        thumbnailPath: thumbnailPath,
+        latitude: _shareApproximateLocation &&
+                _approximateLocation != null
+            ? _approximateLocation!.latitude
+            : null,
+        longitude: _shareApproximateLocation &&
+                _approximateLocation != null
+            ? _approximateLocation!.longitude
+            : null,
+        expectedSession: ownerSession,
+      );
       _throwIfOwnerSessionChanged();
-
-      if (_shareApproximateLocation && _approximateLocation != null) {
-        _throwIfOwnerSessionChanged();
-        await client.from('post_locations').insert({
-          'post_id': postId,
-          'author_id': currentUser.id,
-          'latitude': _approximateLocation!.latitude,
-          'longitude': _approximateLocation!.longitude,
-        });
-      }
-
-      if (mediaRecords.isNotEmpty) {
-        _throwIfOwnerSessionChanged();
-        await client.from('post_media').insert(
-          mediaRecords.map((record) => {...record, 'post_id': postId}).toList(),
-        );
-      }
-
-      _throwIfOwnerSessionChanged();
-      if (_draftId != null) {
-        await CreateDraftRepository().removeAfterPublish(
-          _draftId!,
-          keepMediaPaths: mediaRecords
-              .map((record) => record['object_path'] as String)
-              .toList(),
-        );
-      }
-      if (mounted && isCurrentAuthSession(ownerSession)) {
+      if (postId.isNotEmpty && mounted && isCurrentAuthSession(ownerSession)) {
         Navigator.of(context).pop(true);
       }
     } catch (error) {
-      // Roll back only while the publishing account is still active. A request
-      // that finishes after an account switch must never clean up under the
-      // newly signed-in user's credentials.
-      if (isCurrentAuthSession(ownerSession)) {
-        if (postId != null) {
-          try {
-            await client
-                .from('posts')
-                .delete()
-                .eq('id', postId)
-                .eq('author_id', ownerSession.userId!);
-          } catch (_) {
-            // Best-effort rollback if media metadata could not be recorded.
-          }
-        }
-        if (uploadedPaths.isNotEmpty) {
-          try {
-            await client.storage.from('post-media').remove(uploadedPaths);
-          } catch (_) {
-            // Keep the original publish error visible.
-          }
-        }
-      }
+      // Do not issue compensating deletes here. The RPC commits the post,
+      // media, location and draft completion in one transaction. If the
+      // response is lost after commit, retrying the same draft ID returns the
+      // same post instead of deleting or duplicating it.
       if (mounted && isCurrentAuthSession(ownerSession)) {
         final categorySchemaMissing = _category != null &&
             error is PostgrestException &&
@@ -919,8 +765,8 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
                   ? '服务器尚未启用内容分类，请暂时清除分类后发布。'
                   : 'The server has not enabled categories yet. Clear the category and publish again.')
               : (strings.isZh
-                  ? '发布失败，请检查网络和媒体权限后重试。'
-                  : 'Publishing failed. Check your connection and media permissions, then retry.');
+                  ? '发布未完成，草稿已保留。请检查网络后重试。'
+                  : 'Publishing did not finish. Your draft is safe. Check the connection and retry.');
         });
       }
     } finally {
