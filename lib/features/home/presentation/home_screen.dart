@@ -70,9 +70,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (currentUserId == _activeUserId) return;
 
     _activeUserId = currentUserId;
-    if (_channel != 2) return;
 
-    // Never carry one account's following feed into another account session.
+    // Invalidate every in-flight page request on every identity transition,
+    // not only while Following is selected. Public feed rows can still carry
+    // viewer-specific RLS results or media resolutions from the prior session.
+    // Clearing and reloading all channels also covers A → guest → A, where the
+    // final UID matches the original account but the session revision changed.
     _requestToken++;
     setState(() {
       _posts = [];
@@ -81,9 +84,6 @@ class _HomeScreenState extends State<HomeScreen> {
       _hasMore = true;
       _error = null;
     });
-    // The Following destination remains browsable in guest mode. The
-    // repository serves public posts to guests and followed creators' posts
-    // to authenticated accounts.
     _loadPage(reset: true);
   }
 
