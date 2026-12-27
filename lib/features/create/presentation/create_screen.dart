@@ -480,6 +480,7 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
           fileSizeBytes: item.fileSizeBytes,
           sortOrder: index,
           isPrimary: index == 0,
+          uploadState: item.uploadState,
         );
       },
     );
@@ -562,6 +563,15 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
       setState(() => _error = strings.isZh
           ? '请填写标题或正文。'
           : 'Add a title or some text before publishing.');
+      return;
+    }
+    final hasInterruptedDraftMedia = _media == null &&
+        _images.isEmpty &&
+        _draftMediaItems.any((item) => !item.isUploaded);
+    if (hasInterruptedDraftMedia) {
+      setState(() => _error = strings.isZh
+          ? '草稿中的媒体上传未完成，请重新选择文件后再发布或保存。'
+          : 'This draft has an interrupted media upload. Select the file again before saving or publishing.');
       return;
     }
     final hasImageTextMedia = _images.isNotEmpty || _draftMediaItems.isNotEmpty || _draftMediaPath != null;
@@ -916,9 +926,9 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
         media: _media,
         images: _images,
         existingMediaItems: _draftMediaItems,
-        existingMediaPath: _draftMediaPath,
-        existingMediaMimeType: _draftMediaMimeType,
-        existingMediaSizeBytes: _draftMediaSizeBytes,
+        existingMediaPath: _draftMediaItems.any((item) => !item.isUploaded) ? null : _draftMediaPath,
+        existingMediaMimeType: _draftMediaItems.any((item) => !item.isUploaded) ? null : _draftMediaMimeType,
+        existingMediaSizeBytes: _draftMediaItems.any((item) => !item.isUploaded) ? null : _draftMediaSizeBytes,
         expectedSession: ownerSession,
         mimeType: mime,
         mediaSizeBytes: size,
@@ -1054,7 +1064,10 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
                         index == 0 ? Icons.image : Icons.photo_outlined,
                       ),
                       title: Text(
-                        _draftMediaItems[index].objectPath.split('/').last,
+                        _draftMediaItems[index].objectPath.split('/').last +
+                            (_draftMediaItems[index].isUploaded
+                                ? ''
+                                : (isZh ? '（上传中断）' : ' (upload interrupted)')),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
