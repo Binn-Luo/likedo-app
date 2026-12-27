@@ -16,6 +16,19 @@ enum ContentCategory {
 
   const ContentCategory(this.key, this.chineseLabel, this.englishLabel);
 
+  /// Categories exposed in the Home discovery dropdown. Keep this curated
+  /// list aligned with the agreed Home navigation taxonomy; creator tagging
+  /// may support a broader taxonomy independently.
+  static const List<ContentCategory> homeDiscoveryValues = [
+    learning,
+    music,
+    movies,
+    variety,
+    shortDrama,
+    gaming,
+    imageText,
+  ];
+
   final String key;
   final String chineseLabel;
   final String englishLabel;
