@@ -118,6 +118,7 @@ class CreateDraftRepository {
         .from('post_drafts')
         .select('*, media:post_draft_media(object_path, mime_type, file_size_bytes, sort_order, is_primary, upload_state)')
         .eq('author_id', userId)
+        .isFilter('published_at', null)
         .order('updated_at', ascending: false)
         .limit(100);
     _ensureSameUser(session);
