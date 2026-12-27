@@ -8,6 +8,8 @@ on:
       - "supabase/tests/audio_migration_validation.sql"
       - "supabase/tests/audio_production_reconciliation_assertions.sql"
       - "supabase/tests/draft_media_upload_state_assertions.sql"
+      - "supabase/tests/atomic_post_publish_fixture.sql"
+      - "supabase/tests/atomic_post_publish_assertions.sql"
       - ".github/workflows/audio-postgres-validation.yml"
   workflow_dispatch:
 
@@ -325,3 +327,38 @@ jobs:
             exit 1
           fi
           echo "All Supabase migration versions are unique."
+
+  atomic-post-publish-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: likedo_publish_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d likedo_publish_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: likedo_publish_test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Build isolated auth, draft and post fixture
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/atomic_post_publish_fixture.sql
+      - name: Apply atomic publish migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227160000_atomic_post_publish.sql
+      - name: Verify atomicity, idempotency, ownership and pending-media rejection
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/atomic_post_publish_assertions.sql
