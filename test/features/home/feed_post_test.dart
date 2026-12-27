@@ -60,6 +60,74 @@ void main() {
     });
   });
 
+  group('shouldPrefetchHomeFeedPage', () {
+    test('prefetches when the viewport is near the end and another page exists', () {
+      expect(
+        shouldPrefetchHomeFeedPage(
+          extentAfter: 240,
+          isLoading: false,
+          isLoadingMore: false,
+          hasMore: true,
+        ),
+        isTrue,
+      );
+    });
+
+    test('fills a viewport when the first page is shorter than the screen', () {
+      expect(
+        shouldPrefetchHomeFeedPage(
+          extentAfter: 0,
+          isLoading: false,
+          isLoadingMore: false,
+          hasMore: true,
+        ),
+        isTrue,
+      );
+    });
+
+    test('does not prefetch while loading or after the final page', () {
+      expect(
+        shouldPrefetchHomeFeedPage(
+          extentAfter: 0,
+          isLoading: true,
+          isLoadingMore: false,
+          hasMore: true,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldPrefetchHomeFeedPage(
+          extentAfter: 0,
+          isLoading: false,
+          isLoadingMore: true,
+          hasMore: true,
+        ),
+        isFalse,
+      );
+      expect(
+        shouldPrefetchHomeFeedPage(
+          extentAfter: 0,
+          isLoading: false,
+          isLoadingMore: false,
+          hasMore: false,
+        ),
+        isFalse,
+      );
+    });
+
+    test('waits when there is ample content below the viewport', () {
+      expect(
+        shouldPrefetchHomeFeedPage(
+          extentAfter: 900,
+          isLoading: false,
+          isLoadingMore: false,
+          hasMore: true,
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('FeedRepository.mergeResolvedMediaUrls', () {
     test('uses legacy fallback URL when no post media rows resolve', () {
       expect(
