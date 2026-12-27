@@ -108,6 +108,21 @@ void main() {
       expect(draft.mediaItems.single.uploadState, 'pending');
     });
 
+    test('maps a completed publish receipt without exposing it as an active draft', () {
+      final draft = PostDraft.fromMap({
+        'id': 'draft-published',
+        'content_type': 'text',
+        'title': 'Already published',
+        'description': 'Post body',
+        'visibility': 'public',
+        'updated_at': '2026-12-27T08:30:00.000Z',
+        'published_post_id': 'post-123',
+        'published_at': '2026-12-27T08:31:00.000Z',
+      });
+
+      expect(draft.publishedAt, DateTime.parse('2026-12-27T08:31:00.000Z'));
+    });
+
     test('supports text-only drafts without media', () {
       final draft = PostDraft.fromMap({
         'id': 'draft-2',
