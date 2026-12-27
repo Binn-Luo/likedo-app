@@ -1278,7 +1278,9 @@ class _CreateDraftsScreenState extends State<_CreateDraftsScreen>
               child: Text(isZh ? '无法加载草稿，请稍后重试。' : 'Could not load drafts. Try again.'),
             );
           }
-          final drafts = snapshot.data ?? const <PostDraft>[];
+          final drafts = (snapshot.data ?? const <PostDraft>[])
+              .where((draft) => draft.publishedAt == null)
+              .toList(growable: false);
           if (drafts.isEmpty) {
             return Center(child: Text(isZh ? '还没有保存的草稿' : 'No saved drafts yet'));
           }
