@@ -25,3 +25,15 @@ List<Object> buildHomeFeedEntries(List<FeedPost> posts) {
   flushShortRow();
   return entries;
 }
+
+/// Returns whether the Home feed should request another page before the
+/// user reaches the end. This also fills short first pages that do not make
+/// the scroll view tall enough to produce a scroll notification.
+bool shouldPrefetchHomeFeedPage({
+  required double extentAfter,
+  required bool isLoading,
+  required bool isLoadingMore,
+  required bool hasMore,
+  double threshold = 560,
+}) =>
+    hasMore && !isLoading && !isLoadingMore && extentAfter < threshold;
