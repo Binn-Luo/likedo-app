@@ -7,6 +7,17 @@ import '../../../core/config/app_config.dart';
 import '../../../core/auth/auth_service.dart';
 
 class ProfileRepository {
+  /// Removes relationship flags that belong to the previous viewer session.
+  /// Public counters remain safe to display while the next session reloads.
+  static Map<String, dynamic> clearViewerRelationship(
+    Map<String, dynamic> stats,
+  ) {
+    final result = Map<String, dynamic>.from(stats)
+      ..remove('viewerFollowsTarget')
+      ..remove('targetFollowsViewer');
+    return result;
+  }
+
   SupabaseClient get _client {
     if (!AppConfig.supabaseConfigured) throw StateError('Supabase has not been configured.');
     return Supabase.instance.client;

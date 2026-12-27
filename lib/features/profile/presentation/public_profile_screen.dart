@@ -30,6 +30,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   bool _followingBusy = false;
   String? _error;
   int _generation = 0;
+  String? _activeUserId;
 
   bool get _isOwnProfile =>
       AuthService.instance.currentUser?.id == widget.userId;
@@ -37,6 +38,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   @override
   void initState() {
     super.initState();
+    _activeUserId = AuthService.instance.currentUser?.id;
     AuthService.instance.addListener(_onAuthChanged);
     _load();
   }
@@ -49,10 +51,22 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
 
   void _onAuthChanged() {
     if (!mounted) return;
+    final currentUserId = AuthService.instance.currentUser?.id;
+    // AuthService also notifies on token refresh. Only identity changes should
+    // invalidate viewer-specific state or cancel an in-flight Follow action.
+    if (currentUserId == _activeUserId) return;
+    _activeUserId = currentUserId;
     if (_isOwnProfile) {
       context.go('/profile');
       return;
     }
+    // Follow state and an in-flight action belong to the previous viewer.
+    // Clear them synchronously so A's relationship state cannot appear in B's
+    // session or leave B's Follow button permanently busy.
+    setState(() {
+      _followingBusy = false;
+      _stats = ProfileRepository.clearViewerRelationship(_stats);
+    });
     _load();
   }
 
