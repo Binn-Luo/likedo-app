@@ -97,8 +97,12 @@ create policy posts_read_own on public.posts for select to authenticated
   using (author_id = (select auth.uid()));
 create policy media_insert_own on public.post_media for insert to authenticated
   with check (owner_id = (select auth.uid()));
+create policy media_read_own on public.post_media for select to authenticated
+  using (owner_id = (select auth.uid()));
 create policy locations_insert_own on public.post_locations for insert to authenticated
   with check (author_id = (select auth.uid()));
+create policy locations_read_own on public.post_locations for select to authenticated
+  using (author_id = (select auth.uid()));
 
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.post_drafts to authenticated;
