@@ -127,3 +127,43 @@ begin
   end if;
 end;
 $$;
+
+-- A location constraint failure must roll back the post and draft completion.
+insert into public.post_drafts(
+  id, author_id, content_type, title, visibility
+) values (
+  'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  '11111111-1111-4111-8111-111111111111',
+  'text', 'Invalid location rollback', 'public'
+);
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-4111-8111-111111111111', false);
+do $$
+begin
+  begin
+    perform public.publish_post_from_draft(
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc', null, 120, 500
+    );
+    raise exception 'INVALID_LOCATION_SHOULD_FAIL';
+  exception when check_violation then
+    null;
+  end;
+end;
+$$;
+reset role;
+
+do $$
+begin
+  if exists (select 1 from public.posts where title = 'Invalid location rollback') then
+    raise exception 'FAILED_PUBLISH_LEFT_PARTIAL_POST';
+  end if;
+  if exists (
+    select 1 from public.post_drafts
+    where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+      and published_at is not null
+  ) then
+    raise exception 'FAILED_PUBLISH_MARKED_DRAFT_COMPLETE';
+  end if;
+end;
+$$;
