@@ -124,7 +124,7 @@ class CreateDraftRepository {
     return rows.map((row) => PostDraft.fromMap(row)).toList(growable: false);
   }
 
-  Future<void> save({
+  Future<String> save({
     String? id,
     AuthSessionSnapshot? expectedSession,
     required String contentType,
@@ -386,6 +386,7 @@ class CreateDraftRepository {
       }
       rethrow;
     }
+    return draftId;
   }
 
   String _imageMime(XFile image) {
