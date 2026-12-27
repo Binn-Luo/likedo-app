@@ -565,7 +565,9 @@ class _CreatePostEditorState extends State<_CreatePostEditor>
           : 'Add a title or some text before publishing.');
       return;
     }
-    final hasInterruptedDraftMedia = _draftMediaItems.any((item) => !item.isUploaded);
+    final hasInterruptedDraftMedia = _media == null &&
+        _images.isEmpty &&
+        _draftMediaItems.any((item) => !item.isUploaded);
     if (hasInterruptedDraftMedia) {
       setState(() => _error = strings.isZh
           ? '草稿中的媒体上传未完成，请重新选择文件后再发布或保存。'
