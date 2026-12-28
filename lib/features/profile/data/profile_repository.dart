@@ -275,11 +275,10 @@ class ProfileRepository {
       );
       _ensureCurrentSession(session);
 
-      await _client
-          .from('profile_avatar_uploads')
-          .update({'upload_state': 'uploaded'})
-          .eq('id', uploadId)
-          .eq('owner_id', expectedUserId);
+      await _client.rpc(
+        'mark_profile_avatar_upload_uploaded',
+        params: {'p_upload_id': uploadId},
+      );
       _ensureCurrentSession(session);
 
       final publicUrl = storage.getPublicUrl(objectPath);
