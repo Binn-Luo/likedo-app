@@ -479,15 +479,28 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     final session = AuthService.instance.sessionSnapshot;
     final postId = widget.post.id;
     final controller = _controller;
-    final resumeAfterDetails = controller?.value.isPlaying == true && !_userPaused;
     if (controller?.value.isPlaying == true) await controller?.pause();
-    if (!mounted || !_isCurrentShortsContext(session, postId)) return;
+    if (!mounted) return;
+    if (!_isCurrentShortsContext(session, postId)) {
+      await _syncPlayback();
+      return;
+    }
 
     setState(() => _detailsOpen = true);
     await context.push('/posts/$postId');
-    if (!mounted || !_isCurrentShortsContext(session, postId)) return;
+    if (!mounted) return;
+
+    // If the viewer changed while the detail route was open, do not apply its
+    // stale result, but do restore playback for the now-current session.
+    if (!_isCurrentShortsContext(session, postId)) {
+      setState(() => _detailsOpen = false);
+      await _syncPlayback();
+      return;
+    }
 
     setState(() => _detailsOpen = false);
+    await _syncPlayback();
+
     final counts = await _repository.fetchPostCounts(postId);
     if (!mounted || !_isCurrentShortsContext(session, postId)) return;
     if (counts != null) {
@@ -495,13 +508,6 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
         _likeCount = counts.likeCount;
         _commentCount = counts.commentCount;
       });
-    }
-    if (resumeAfterDetails &&
-        widget.isActive &&
-        _appIsResumed &&
-        !_userPaused &&
-        _isCurrentShortsContext(session, postId)) {
-      await controller?.play();
     }
   }
 
