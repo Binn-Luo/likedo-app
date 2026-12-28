@@ -59,6 +59,9 @@ class FeedRepository {
         : mediaPath;
   }
 
+  /// Even public feed reads are tied to the viewer identity snapshot: a response
+  /// started before logout or account switching must not resolve media into a
+  /// later session's UI state.
   Future<List<FeedPost>> fetchPage({
     required int offset,
     required FeedChannel channel,
