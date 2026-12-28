@@ -1,3 +1,15 @@
+int _normalizedCount(Object? value) {
+  if (value is num) return value.isFinite ? value.toInt() : 0;
+  if (value is! String) return 0;
+
+  final normalized = value.trim();
+  if (normalized.isEmpty) return 0;
+  final integer = int.tryParse(normalized);
+  if (integer != null) return integer;
+  final decimal = double.tryParse(normalized);
+  return decimal != null && decimal.isFinite ? decimal.toInt() : 0;
+}
+
 String? _normalizedProfileText(Object? value) {
   if (value is! String) return null;
   final normalized = value.trim();
@@ -15,8 +27,8 @@ class PostEngagementCounts {
 
   factory PostEngagementCounts.fromMap(Map<String, dynamic> map) {
     return PostEngagementCounts(
-      likeCount: (map['like_count'] as num?)?.toInt() ?? 0,
-      commentCount: (map['comment_count'] as num?)?.toInt() ?? 0,
+      likeCount: _normalizedCount(map['like_count']),
+      commentCount: _normalizedCount(map['comment_count']),
     );
   }
 }
