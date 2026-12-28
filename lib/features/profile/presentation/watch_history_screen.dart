@@ -62,7 +62,7 @@ class _WatchHistoryScreenState extends State<WatchHistoryScreen>
       final rows = await _repository.fetchHistory(expectedUserId: userId);
       if (!mounted ||
           generation != _generation ||
-          !AuthService.instance.isCurrentSession(confirmationSession)) {
+          !AuthService.instance.isCurrentSession(session)) {
         return;
       }
       setState(() {
@@ -72,7 +72,7 @@ class _WatchHistoryScreenState extends State<WatchHistoryScreen>
     } catch (_) {
       if (!mounted ||
           generation != _generation ||
-          !AuthService.instance.isCurrentSession(confirmationSession)) {
+          !AuthService.instance.isCurrentSession(session)) {
         return;
       }
       setState(() {
