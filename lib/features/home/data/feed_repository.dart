@@ -68,7 +68,10 @@ class FeedRepository {
 
     final client = Supabase.instance.client;
     final readSession = AuthService.instance.sessionSnapshot;
-    final followingSession = channel == FeedChannel.following ? readSession : null;
+    final followingSession =
+        channel == FeedChannel.following && readSession.userId != null
+            ? readSession
+            : null;
     // Commerce belongs in the dedicated Shop tab, never in the Home feed.
     var query = client
         .from('posts')
