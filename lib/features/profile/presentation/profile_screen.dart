@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -76,6 +78,13 @@ class _ProfileBodyState extends State<_ProfileBody> {
 
   void _refresh() {
     final userId = AuthService.instance.currentUser?.id;
+    if (userId != null) {
+      unawaited(
+        _repo
+            .recoverPendingAvatarUploads(expectedUserId: userId)
+            .catchError((_) {}),
+      );
+    }
     _profile = userId != null
         ? _repo.fetchProfile(expectedUserId: userId)
         : Future.value(null);
