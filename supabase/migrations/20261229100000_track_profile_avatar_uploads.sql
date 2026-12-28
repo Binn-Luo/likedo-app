@@ -109,7 +109,8 @@ begin
     raise exception 'Avatar upload ownership mismatch';
   end if;
 
-  if position(v_object_path in p_public_url) = 0
+  if p_public_url is null
+     or position(v_object_path in p_public_url) = 0
      or position('/storage/v1/object/public/avatars/' in p_public_url) = 0 then
     raise exception 'Avatar URL does not match the staged object';
   end if;
