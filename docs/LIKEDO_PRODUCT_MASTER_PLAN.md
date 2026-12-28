@@ -266,6 +266,9 @@ PR #209 的 Postgres 迁移验证运行包含 9 个通过的 job。自动化通�
 - [x] 可恢复草稿媒体暂存（PR #207）
 - [x] 幂等事务发布（PR #209）
 - [x] Shorts 原生分享面板（PR #208）
+- [x] 产品与工程主计划纳入主分支（PR #211）
+- [x] Shorts 异步结果与设置页退出确认的会话校验（PR #212）
+- [x] PR #212 最新 CI 全部通过：Flutter analyze/tests、Android Debug/Release、Android 模拟器启动、iOS 模拟器构建与启动（run 52248561687）
 - [x] 基准提交主分支 CI 通过（run 52147491006）
 
 ### 仍需执行
