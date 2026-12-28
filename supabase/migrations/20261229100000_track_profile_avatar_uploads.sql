@@ -82,7 +82,7 @@ create or replace function public.attach_profile_avatar_upload(
 )
 returns void
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $function$
 declare
