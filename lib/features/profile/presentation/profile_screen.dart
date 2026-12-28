@@ -39,6 +39,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
   late Future<Map<String, dynamic>> _stats;
   int _worksRefreshEpoch = 0;
   bool _avatarUploading = false;
+  bool _avatarRecoveryStarted = false;
 
   bool get _signedIn => AuthService.instance.isSignedIn;
 
@@ -78,7 +79,8 @@ class _ProfileBodyState extends State<_ProfileBody> {
 
   void _refresh() {
     final userId = AuthService.instance.currentUser?.id;
-    if (userId != null) {
+    if (userId != null && !_avatarRecoveryStarted) {
+      _avatarRecoveryStarted = true;
       unawaited(
         _repo
             .recoverPendingAvatarUploads(expectedUserId: userId)
