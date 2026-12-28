@@ -57,7 +57,7 @@ begin
   select count(*) into v_visible_count
   from public.profile_avatar_uploads where id = v_orphan_id;
   if v_visible_count <> 0 then
-    raise exception 'another account must not read the owner's upload receipt';
+    raise exception 'another account must not read the owner upload receipt';
   end if;
 
   begin
