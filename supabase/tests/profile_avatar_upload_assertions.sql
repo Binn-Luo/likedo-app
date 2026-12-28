@@ -29,7 +29,7 @@ begin
   begin
     perform public.attach_profile_avatar_upload(
       v_upload_id,
-      'https://attacker.example/storage/v1/object/public/avatars/00000000-0000-0000-0000-000000000001/avatar-one.png'
+      'https://project.supabase.co/storage/v1/object/public/avatars/00000000-0000-0000-0000-000000000001/other-image.png'
     );
     raise exception 'mismatched avatar URL must be rejected';
   exception when others then
