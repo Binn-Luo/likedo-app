@@ -27,6 +27,7 @@ import '../features/shop/presentation/seller_orders_screen.dart';
 import '../features/shop/presentation/after_sales_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/profile/presentation/all_features_screen.dart';
+import '../features/profile/presentation/privacy_security_screen.dart';
 import '../features/auth/presentation/reset_password_screen.dart';
 import 'main_shell.dart';
 
@@ -234,6 +235,12 @@ final appRouter = GoRouter(
       parentNavigatorKey: _rootNavigatorKey,
       pageBuilder: (context, state) =>
           _cupertinoPage(state, const ResetPasswordScreen()),
+    ),
+    GoRoute(
+      path: '/privacy-security',
+      parentNavigatorKey: _rootNavigatorKey,
+      pageBuilder: (context, state) =>
+          _cupertinoPage(state, const PrivacySecurityScreen()),
     ),
     GoRoute(
       path: '/features',
