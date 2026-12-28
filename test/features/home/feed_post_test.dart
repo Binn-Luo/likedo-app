@@ -147,6 +147,22 @@ void main() {
       expect(counts.commentCount, 0);
     });
 
+    test('accepts numeric strings and safely defaults malformed counters', () {
+      final counts = PostEngagementCounts.fromMap({
+        'like_count': ' 18 ',
+        'comment_count': '2.9',
+      });
+      expect(counts.likeCount, 18);
+      expect(counts.commentCount, 2);
+
+      final malformed = PostEngagementCounts.fromMap({
+        'like_count': 'not-a-number',
+        'comment_count': {'unexpected': 1},
+      });
+      expect(malformed.likeCount, 0);
+      expect(malformed.commentCount, 0);
+    });
+
     test('normalizes numeric values from the post row', () {
       final post = FeedPost.fromMap({
         'id': 'post-numeric',
@@ -158,6 +174,19 @@ void main() {
 
       expect(post.likeCount, 7);
       expect(post.commentCount, 2);
+    });
+
+    test('keeps malformed post counters from breaking feed mapping', () {
+      final post = FeedPost.fromMap({
+        'id': 'post-malformed-counts',
+        'author_id': 'user-1',
+        'like_count': 'unknown',
+        'comment_count': false,
+        'created_at': '2026-12-16T08:00:00.000Z',
+      });
+
+      expect(post.likeCount, 0);
+      expect(post.commentCount, 0);
     });
   });
 
