@@ -62,7 +62,7 @@ class _WatchHistoryScreenState extends State<WatchHistoryScreen>
       final rows = await _repository.fetchHistory(expectedUserId: userId);
       if (!mounted ||
           generation != _generation ||
-          !AuthService.instance.isCurrentSession(session)) {
+          !AuthService.instance.isCurrentSession(confirmationSession)) {
         return;
       }
       setState(() {
@@ -72,7 +72,7 @@ class _WatchHistoryScreenState extends State<WatchHistoryScreen>
     } catch (_) {
       if (!mounted ||
           generation != _generation ||
-          !AuthService.instance.isCurrentSession(session)) {
+          !AuthService.instance.isCurrentSession(confirmationSession)) {
         return;
       }
       setState(() {
@@ -115,13 +115,13 @@ class _WatchHistoryScreenState extends State<WatchHistoryScreen>
     setState(() => _clearing = true);
     try {
       await _repository.clearHistory(expectedUserId: userId);
-      if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
+      if (!mounted || !AuthService.instance.isCurrentSession(confirmationSession)) return;
       setState(() {
         _items = [];
         _clearing = false;
       });
     } catch (_) {
-      if (mounted && AuthService.instance.isCurrentSession(session)) {
+      if (mounted && AuthService.instance.isCurrentSession(confirmationSession)) {
         setState(() => _clearing = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(zh ? '清空失败，请重试。' : 'Could not clear history. Try again.')),
