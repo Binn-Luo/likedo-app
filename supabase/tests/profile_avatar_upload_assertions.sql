@@ -12,6 +12,14 @@ declare
 begin
   perform set_config('request.jwt.claim.sub', v_owner::text, false);
 
+  if has_table_privilege(
+    'authenticated',
+    'public.profile_avatar_uploads',
+    'UPDATE'
+  ) then
+    raise exception 'clients must not self-certify avatar upload state';
+  end if;
+
   insert into public.profile_avatar_uploads (owner_id, object_path)
   values (v_owner, '00000000-0000-0000-0000-000000000001/avatar-one.png')
   returning id into v_upload_id;
