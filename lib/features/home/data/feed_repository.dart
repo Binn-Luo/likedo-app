@@ -737,6 +737,7 @@ class FeedRepository {
     String? path, {
     required AuthSessionSnapshot session,
   }) async {
+    _ensureCurrentIdentity(session);
     if (path == null || path.trim().isEmpty) return null;
 
     final uri = Uri.tryParse(path);
