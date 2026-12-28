@@ -67,9 +67,8 @@ class FeedRepository {
     if (!AppConfig.supabaseConfigured) return [];
 
     final client = Supabase.instance.client;
-    final followingSession = channel == FeedChannel.following
-        ? AuthService.instance.sessionSnapshot
-        : null;
+    final readSession = AuthService.instance.sessionSnapshot;
+    final followingSession = channel == FeedChannel.following ? readSession : null;
     // Commerce belongs in the dedicated Shop tab, never in the Home feed.
     var query = client
         .from('posts')
@@ -136,10 +135,12 @@ class FeedRepository {
             .order('id', ascending: false);
     try {
       final rows = await orderedQuery.range(offset, offset + _pageSize - 1);
+      _ensureCurrentIdentity(readSession);
       if (followingSession != null) {
         _ensureCurrentReadSession(followingSession);
       }
-      final posts = await _resolvePostsMedia(client, rows);
+      final posts = await _resolvePostsMedia(client, rows, session: readSession);
+      _ensureCurrentIdentity(readSession);
       if (followingSession != null) {
         _ensureCurrentReadSession(followingSession);
       }
@@ -171,7 +172,7 @@ class FeedRepository {
         .order('id', ascending: false)
         .limit(limit);
     _ensureCurrentIdentity(session);
-    final posts = await _resolvePostsMedia(client, rows);
+    final posts = await _resolvePostsMedia(client, rows, session: session);
     _ensureCurrentIdentity(session);
     return posts;
   }
@@ -181,6 +182,7 @@ class FeedRepository {
   Future<List<FeedPost>> fetchDynamicPage({required int offset}) async {
     if (!AppConfig.supabaseConfigured) return [];
     final client = Supabase.instance.client;
+    final session = AuthService.instance.sessionSnapshot;
     final rows = await client
         .from('posts')
         .select(_postColumns)
@@ -189,7 +191,8 @@ class FeedRepository {
         .order('created_at', ascending: false)
         .order('id', ascending: false)
         .range(offset, offset + _pageSize - 1);
-    return _resolvePostsMedia(client, rows);
+    _ensureCurrentIdentity(session);
+    return _resolvePostsMedia(client, rows, session: session);
   }
 
   Future<void> removeNearbyLocation(String postId, {required String expectedUserId}) async {
@@ -210,6 +213,7 @@ class FeedRepository {
   }) async {
     if (!AppConfig.supabaseConfigured) return [];
     final client = Supabase.instance.client;
+    final session = AuthService.instance.sessionSnapshot;
     final result = await client.rpc('fetch_nearby_post_ids', params: {
       'p_latitude': latitude,
       'p_longitude': longitude,
@@ -217,6 +221,7 @@ class FeedRepository {
       'p_result_limit': _pageSize,
       'p_result_offset': offset,
     });
+    _ensureCurrentIdentity(session);
     final ids = (result as List)
         .map((row) => row['post_id'] as String)
         .toList(growable: false);
@@ -227,23 +232,27 @@ class FeedRepository {
         .eq('visibility', 'public')
         .neq('content_type', 'product')
         .inFilter('id', ids);
+    _ensureCurrentIdentity(session);
     final byId = <String, Map<String, dynamic>>{
       for (final row in rows) row['id'] as String: Map<String, dynamic>.from(row),
     };
     final orderedRows = ids.map((id) => byId[id]).whereType<Map<String, dynamic>>().toList(growable: false);
-    return _resolvePostsMedia(client, orderedRows);
+    return _resolvePostsMedia(client, orderedRows, session: session);
   }
 
   Future<FeedPost?> fetchPostById(String postId) async {
     if (!AppConfig.supabaseConfigured) return null;
     final client = Supabase.instance.client;
+    final session = AuthService.instance.sessionSnapshot;
     final row = await client
         .from('posts')
         .select(_postColumns)
         .eq('id', postId)
         .maybeSingle();
+    _ensureCurrentIdentity(session);
     if (row == null) return null;
-    final posts = await _resolvePostsMedia(client, [Map<String, dynamic>.from(row)]);
+    final posts = await _resolvePostsMedia(client, [Map<String, dynamic>.from(row)], session: session);
+    _ensureCurrentIdentity(session);
     return posts.isEmpty ? null : posts.first;
   }
 
@@ -251,15 +260,18 @@ class FeedRepository {
   /// client-side increment as the authoritative count.
   Future<PostEngagementCounts?> fetchPostCounts(String postId) async {
     if (!AppConfig.supabaseConfigured) return null;
+    final session = AuthService.instance.sessionSnapshot;
     try {
       final row = await Supabase.instance.client
           .from('posts')
           .select('like_count, comment_count')
           .eq('id', postId)
           .maybeSingle();
+      _ensureCurrentIdentity(session);
       if (row == null) return null;
       return PostEngagementCounts.fromMap(Map<String, dynamic>.from(row));
     } catch (_) {
+      _ensureCurrentIdentity(session);
       // A successful action should not fail because this refresh is unavailable.
       return null;
     }
@@ -346,6 +358,7 @@ class FeedRepository {
     if (!AppConfig.supabaseConfigured) return [];
 
     final client = Supabase.instance.client;
+    final session = AuthService.instance.sessionSnapshot;
     final rows = await client
         .from('posts')
         .select(_postColumns)
@@ -355,8 +368,8 @@ class FeedRepository {
         .order('created_at', ascending: false)
         .order('id', ascending: false)
         .range(offset, offset + _pageSize - 1);
-
-    return _resolvePostsMedia(client, rows);
+    _ensureCurrentIdentity(session);
+    return _resolvePostsMedia(client, rows, session: session);
   }
 
   Future<List<FeedPost>> searchPublicPosts(
@@ -370,6 +383,7 @@ class FeedRepository {
     }
 
     final client = Supabase.instance.client;
+    final session = AuthService.instance.sessionSnapshot;
     final escaped = term
         .replaceAll('\\', '\\\\')
         .replaceAll('%', '\\%')
@@ -391,6 +405,7 @@ class FeedRepository {
           .limit(limit),
     ]);
 
+    _ensureCurrentIdentity(session);
     final byId = <String, Map<String, dynamic>>{};
     for (final rows in resultSets) {
       for (final row in rows) {
@@ -408,7 +423,7 @@ class FeedRepository {
         return (b['id'] as String).compareTo(a['id'] as String);
       });
     final selected = rows.take(limit).toList(growable: false);
-    return _resolvePostsMedia(client, selected);
+    return _resolvePostsMedia(client, selected, session: session);
   }
 
   Future<bool> hasLiked(
@@ -512,6 +527,7 @@ class FeedRepository {
   Future<List<ShortsComment>> fetchShortsComments(String postId) async {
     if (!AppConfig.supabaseConfigured) return [];
 
+    final session = AuthService.instance.sessionSnapshot;
     final rows = await Supabase.instance.client
         .from('comments')
         .select('''
@@ -528,6 +544,7 @@ class FeedRepository {
         ''')
         .eq('post_id', postId)
         .order('created_at', ascending: true);
+    _ensureCurrentIdentity(session);
 
     return rows.map(ShortsComment.fromMap).toList(growable: false);
   }
@@ -571,8 +588,9 @@ class FeedRepository {
 
   Future<List<FeedPost>> _resolvePostsMedia(
     SupabaseClient client,
-    List<Map<String, dynamic>> rows,
-  ) async {
+    List<Map<String, dynamic>> rows, {
+    required AuthSessionSnapshot session,
+  }) async {
     if (rows.isEmpty) return [];
 
     final postIds = rows.map((row) => row['id'] as String).toList();
@@ -582,6 +600,7 @@ class FeedRepository {
         .inFilter('post_id', postIds)
         .order('sort_order', ascending: true)
         .order('id', ascending: true);
+    _ensureCurrentIdentity(session);
 
     final mediaByPost = <String, List<Map<String, dynamic>>>{};
     for (final media in mediaRows) {
@@ -600,6 +619,7 @@ class FeedRepository {
           .from('post_collections')
           .select('post_id, cover_post_id')
           .inFilter('post_id', collectionIds);
+      _ensureCurrentIdentity(session);
       final coverIds = coverRows
           .map((row) => row['cover_post_id'] as String?)
           .whereType<String>()
@@ -610,6 +630,7 @@ class FeedRepository {
             .from('posts')
             .select(_postColumns)
             .inFilter('id', coverIds);
+        _ensureCurrentIdentity(session);
         final coverPostMaps = coverPosts
             .map((row) => Map<String, dynamic>.from(row))
             .toList(growable: false);
@@ -618,7 +639,7 @@ class FeedRepository {
             .toList(growable: false);
         final resolvedImageCovers = imageCoverRows.isEmpty
             ? <FeedPost>[]
-            : await _resolvePostsMedia(client, imageCoverRows);
+            : await _resolvePostsMedia(client, imageCoverRows, session: session);
         final urlByCoverId = <String, String?>{
           for (final post in resolvedImageCovers) post.id: post.mediaUrl,
         };
@@ -628,6 +649,7 @@ class FeedRepository {
           final thumbUrl = await _resolveMediaUrl(
             client,
             row['thumbnail_url'] as String?,
+            session: session,
           );
           urlByCoverId[coverId] = thumbUrl;
         }
@@ -668,7 +690,8 @@ class FeedRepository {
 
       final resolvedByPath = <String, String>{};
       for (final path in paths) {
-        final url = await _resolveMediaUrl(client, path);
+        final url = await _resolveMediaUrl(client, path, session: session);
+        _ensureCurrentIdentity(session);
         if (url != null) resolvedByPath[path] = url;
       }
       final resolvedMediaUrls = paths
@@ -677,8 +700,9 @@ class FeedRepository {
           .toList(growable: false);
 
       final fallback = resolvedMediaUrls.isEmpty
-          ? await _resolveMediaUrl(client, fallbackPath)
+          ? await _resolveMediaUrl(client, fallbackPath, session: session)
           : null;
+      _ensureCurrentIdentity(session);
       final mediaUrls = mergeResolvedMediaUrls(
         resolvedMediaUrls,
         fallback,
@@ -693,7 +717,9 @@ class FeedRepository {
       final thumbnailUrl = await _resolveMediaUrl(
         client,
         row['thumbnail_url'] as String?,
+        session: session,
       );
+      _ensureCurrentIdentity(session);
       return FeedPost.fromMap(
         row,
         resolvedMediaUrl: primaryUrl ?? (mediaUrls.isEmpty ? null : mediaUrls.first),
@@ -705,8 +731,9 @@ class FeedRepository {
 
   Future<String?> _resolveMediaUrl(
     SupabaseClient client,
-    String? path,
-  ) async {
+    String? path, {
+    required AuthSessionSnapshot session,
+  }) async {
     if (path == null || path.trim().isEmpty) return null;
 
     final uri = Uri.tryParse(path);
@@ -717,10 +744,13 @@ class FeedRepository {
     try {
       // The bucket is private. Supabase Storage RLS permits signed reads only
       // when the associated post is public, including for anonymous guests.
-      return await client.storage
+      final url = await client.storage
           .from('post-media')
           .createSignedUrl(path, 60 * 60);
+      _ensureCurrentIdentity(session);
+      return url;
     } catch (_) {
+      _ensureCurrentIdentity(session);
       // Keep the post visible even if its media is unavailable or restricted.
       return null;
     }
