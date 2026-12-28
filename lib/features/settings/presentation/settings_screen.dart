@@ -8,6 +8,9 @@ class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
   Future<void> _confirmSignOut(BuildContext context, bool isZh) async {
+    // The confirmation belongs to the session that opened it. Never let an
+    // old dialog sign out a different account after an identity transition.
+    final signOutSession = AuthService.instance.sessionSnapshot;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -28,6 +31,7 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
+    if (!AuthService.instance.isCurrentSession(signOutSession)) return;
 
     try {
       await AuthService.instance.signOut();

@@ -14,6 +14,7 @@ import '../../../shared/widgets/auth_dialog.dart';
 import '../../home/data/feed_post.dart';
 import '../../home/data/feed_repository.dart';
 import '../data/shorts_comment.dart';
+import '../data/shorts_session_guard.dart';
 import '../data/shorts_share_content.dart';
 import '../../profile/data/watch_history_repository.dart';
 
@@ -254,6 +255,9 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
       _isBookmarked = false;
       _isFollowing = false;
       _interactionBusy = false;
+      // A detail route opened under the previous identity must not leave the
+      // player permanently paused when the route later returns.
+      _detailsOpen = false;
     });
     if (change.currentUserId != null) _loadEngagementState();
   }
@@ -433,45 +437,77 @@ class _ShortVideoPageState extends State<_ShortVideoPage>
     }
   }
 
+  bool _isCurrentShortsContext(
+    AuthSessionSnapshot expectedSession,
+    String expectedPostId,
+  ) {
+    return canApplyShortsAsyncResult(
+      expectedSession: expectedSession,
+      currentSession: AuthService.instance.sessionSnapshot,
+      expectedPostId: expectedPostId,
+      currentPostId: widget.post.id,
+    );
+  }
+
   Future<void> _openComments() async {
+    final session = AuthService.instance.sessionSnapshot;
+    final postId = widget.post.id;
     final created = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
       builder: (_) => _ShortsCommentsSheet(
-        postId: widget.post.id,
+        postId: postId,
         repository: _repository,
       ),
     );
-    if (created == true && mounted) {
-      final counts = await _repository.fetchPostCounts(widget.post.id);
-      if (!mounted) return;
-      setState(() {
-        _commentCount = counts?.commentCount ?? (_commentCount + 1);
-        if (counts != null) _likeCount = counts.likeCount;
-      });
+    if (created != true ||
+        !mounted ||
+        !_isCurrentShortsContext(session, postId)) {
+      return;
     }
+
+    final counts = await _repository.fetchPostCounts(postId);
+    if (!mounted || !_isCurrentShortsContext(session, postId)) return;
+    setState(() {
+      _commentCount = counts?.commentCount ?? (_commentCount + 1);
+      if (counts != null) _likeCount = counts.likeCount;
+    });
   }
 
   Future<void> _openDetails() async {
+    final session = AuthService.instance.sessionSnapshot;
+    final postId = widget.post.id;
     final controller = _controller;
-    final resumeAfterDetails = controller?.value.isPlaying == true && !_userPaused;
     if (controller?.value.isPlaying == true) await controller?.pause();
     if (!mounted) return;
+    if (!_isCurrentShortsContext(session, postId)) {
+      await _syncPlayback();
+      return;
+    }
+
     setState(() => _detailsOpen = true);
-    await context.push('/posts/${widget.post.id}');
+    await context.push('/posts/$postId');
     if (!mounted) return;
+
+    // If the viewer changed while the detail route was open, do not apply its
+    // stale result, but do restore playback for the now-current session.
+    if (!_isCurrentShortsContext(session, postId)) {
+      setState(() => _detailsOpen = false);
+      await _syncPlayback();
+      return;
+    }
+
     setState(() => _detailsOpen = false);
-    final counts = await _repository.fetchPostCounts(widget.post.id);
-    if (!mounted) return;
+    await _syncPlayback();
+
+    final counts = await _repository.fetchPostCounts(postId);
+    if (!mounted || !_isCurrentShortsContext(session, postId)) return;
     if (counts != null) {
       setState(() {
         _likeCount = counts.likeCount;
         _commentCount = counts.commentCount;
       });
-    }
-    if (resumeAfterDetails && widget.isActive && _appIsResumed && !_userPaused) {
-      await controller?.play();
     }
   }
 
