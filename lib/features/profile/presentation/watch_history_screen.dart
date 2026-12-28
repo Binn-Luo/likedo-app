@@ -85,7 +85,8 @@ class _WatchHistoryScreenState extends State<WatchHistoryScreen>
   }
 
   Future<void> _clearHistory() async {
-    final userId = AuthService.instance.currentUser?.id;
+    final confirmationSession = AuthService.instance.sessionSnapshot;
+    final userId = confirmationSession.userId;
     if (userId == null || _clearing || _items.isEmpty) return;
     final zh = AppStrings.of(context).isZh;
     final confirmed = await showDialog<bool>(
@@ -108,8 +109,9 @@ class _WatchHistoryScreenState extends State<WatchHistoryScreen>
       ),
     );
     if (confirmed != true || !mounted) return;
-    final session = AuthService.instance.sessionSnapshot;
-    if (session.userId != userId) return;
+    // The destructive confirmation belongs to the exact session that opened it.
+    // A → B → A is a new session even though the final user ID matches.
+    if (!AuthService.instance.isCurrentSession(confirmationSession)) return;
     setState(() => _clearing = true);
     try {
       await _repository.clearHistory(expectedUserId: userId);
