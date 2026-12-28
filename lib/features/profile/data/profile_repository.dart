@@ -7,6 +7,13 @@ import '../../../core/config/app_config.dart';
 import '../../../core/auth/auth_service.dart';
 
 class ProfileRepository {
+  /// Whether an interrupted upload's Storage object can be removed.
+  /// Never remove the object currently referenced by the profile.
+  static bool shouldRemoveStagedAvatar({
+    required String? activeAvatarUrl,
+    required String candidateUrl,
+  }) => activeAvatarUrl != candidateUrl;
+
   /// Removes relationship flags that belong to the previous viewer session.
   /// Public counters remain safe to display while the next session reloads.
   static Map<String, dynamic> clearViewerRelationship(
@@ -208,7 +215,10 @@ class ProfileRepository {
 
       // A timed-out attach RPC may already have committed. Preserve the
       // referenced object and only clear its stale tracking receipt.
-      if (activeAvatarUrl != publicUrl) {
+      if (shouldRemoveStagedAvatar(
+        activeAvatarUrl: activeAvatarUrl,
+        candidateUrl: publicUrl,
+      )) {
         await storage.remove([objectPath]);
         _ensureCurrentSession(session);
       }
