@@ -16,7 +16,7 @@ create index if not exists profile_avatar_uploads_owner_created_idx
 
 alter table public.profile_avatar_uploads enable row level security;
 revoke all on table public.profile_avatar_uploads from anon, authenticated;
-grant select, insert, update, delete on table public.profile_avatar_uploads to authenticated;
+grant select, insert, delete on table public.profile_avatar_uploads to authenticated;
 
 create policy "users manage own staged avatar uploads"
 on public.profile_avatar_uploads
@@ -24,6 +24,55 @@ for all
 to authenticated
 using (owner_id = (select auth.uid()))
 with check (owner_id = (select auth.uid()));
+
+-- Clients cannot self-certify an upload. This function checks that the
+-- Storage object exists before advancing its owner-scoped receipt.
+create or replace function public.mark_profile_avatar_upload_uploaded(
+  p_upload_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_owner_id uuid := auth.uid();
+  v_object_path text;
+begin
+  if v_owner_id is null then
+    raise exception 'Authentication required';
+  end if;
+
+  select object_path
+    into v_object_path
+  from public.profile_avatar_uploads
+  where id = p_upload_id
+    and owner_id = v_owner_id
+    and upload_state = 'pending'
+  for update;
+
+  if v_object_path is null then
+    raise exception 'Pending avatar upload receipt not found';
+  end if;
+
+  if not exists (
+    select 1
+    from storage.objects
+    where bucket_id = 'avatars'
+      and name = v_object_path
+  ) then
+    raise exception 'Avatar Storage object does not exist';
+  end if;
+
+  update public.profile_avatar_uploads
+  set upload_state = 'uploaded'
+  where id = p_upload_id
+    and owner_id = v_owner_id;
+end;
+$function$;
+
+revoke all on function public.mark_profile_avatar_upload_uploaded(uuid) from public, anon;
+grant execute on function public.mark_profile_avatar_upload_uploaded(uuid) to authenticated;
 
 -- Profile update and upload receipt deletion are atomic. If the client loses
 -- the response, the profile URL still proves that the object is attached.
