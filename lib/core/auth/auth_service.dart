@@ -178,11 +178,16 @@ class AuthService extends ChangeNotifier {
 
   Future<AuthResponse> signUp(String email, String password) async {
     _requireConfiguration();
-    return Supabase.instance.client.auth.signUp(
+    final response = await Supabase.instance.client.auth.signUp(
       email: email,
       password: password,
       emailRedirectTo: AppConfig.authCallback,
     );
+    // When email confirmation is disabled, signUp can return an active
+    // session immediately. Synchronize identity before the caller continues,
+    // rather than relying solely on the auth stream's delivery timing.
+    _syncSessionIdentity();
+    return response;
   }
 
   Future<void> requestPasswordReset(String email) async {
