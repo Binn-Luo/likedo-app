@@ -110,8 +110,8 @@ begin
   end if;
 
   if p_public_url is null
-     or position(v_object_path in p_public_url) = 0
-     or position('/storage/v1/object/public/avatars/' in p_public_url) = 0 then
+     or position('/storage/v1/object/public/avatars/' in p_public_url) = 0
+     or right(p_public_url, length(v_object_path)) <> v_object_path then
     raise exception 'Avatar URL does not match the staged object';
   end if;
 
