@@ -18,7 +18,7 @@ language sql
 stable
 as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-$;
+$$;
 grant usage on schema auth to authenticated;
 grant execute on function auth.uid() to authenticated;
 
