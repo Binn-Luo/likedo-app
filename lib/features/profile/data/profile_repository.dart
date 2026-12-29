@@ -192,10 +192,16 @@ class ProfileRepository {
     final user = _user;
     _ensureExpectedUser(session, user, expectedUserId);
 
+    // Another device may still be uploading for the same account. Give
+    // fresh receipts a grace period before considering them abandoned.
+    final staleBefore = DateTime.now().toUtc().subtract(
+      const Duration(hours: 1),
+    );
     final rows = await _client
         .from('profile_avatar_uploads')
         .select('id, object_path')
-        .eq('owner_id', expectedUserId);
+        .eq('owner_id', expectedUserId)
+        .lt('created_at', staleBefore.toIso8601String());
     _ensureCurrentSession(session);
 
     final profile = await _client
