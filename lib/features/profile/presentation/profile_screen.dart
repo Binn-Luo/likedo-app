@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -37,6 +39,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
   late Future<Map<String, dynamic>> _stats;
   int _worksRefreshEpoch = 0;
   bool _avatarUploading = false;
+  bool _avatarRecoveryStarted = false;
 
   bool get _signedIn => AuthService.instance.isSignedIn;
 
@@ -76,12 +79,26 @@ class _ProfileBodyState extends State<_ProfileBody> {
 
   void _refresh() {
     final userId = AuthService.instance.currentUser?.id;
+    if (userId != null && !_avatarRecoveryStarted) {
+      _avatarRecoveryStarted = true;
+      unawaited(_recoverAvatarUploads(userId));
+    }
     _profile = userId != null
         ? _repo.fetchProfile(expectedUserId: userId)
         : Future.value(null);
     _stats = userId != null
         ? _repo.fetchStats(expectedUserId: userId)
         : Future.value({'likes': 0, 'following': 0, 'followers': 0, 'mutual': 0});
+  }
+
+  Future<void> _recoverAvatarUploads(String userId) async {
+    try {
+      await _repo.recoverPendingAvatarUploads(expectedUserId: userId);
+    } catch (_) {
+      // A transient network/RLS failure must not permanently disable recovery
+      // for this screen session. A later refresh can safely retry.
+      if (mounted) _avatarRecoveryStarted = false;
+    }
   }
 
   Future<void> _edit(Map<String, dynamic> profile) async {

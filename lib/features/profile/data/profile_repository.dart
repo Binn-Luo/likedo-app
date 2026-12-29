@@ -7,6 +7,13 @@ import '../../../core/config/app_config.dart';
 import '../../../core/auth/auth_service.dart';
 
 class ProfileRepository {
+  /// Whether an interrupted upload's Storage object can be removed.
+  /// Never remove the object currently referenced by the profile.
+  static bool shouldRemoveStagedAvatar({
+    required String? activeAvatarUrl,
+    required String candidateUrl,
+  }) => activeAvatarUrl != candidateUrl;
+
   /// Removes relationship flags that belong to the previous viewer session.
   /// Public counters remain safe to display while the next session reloads.
   static Map<String, dynamic> clearViewerRelationship(
@@ -176,6 +183,60 @@ class ProfileRepository {
     }
   }
 
+  /// Removes interrupted uploads only while the owning account is active.
+  /// The current avatar is never deleted, including after a lost RPC response.
+  Future<void> recoverPendingAvatarUploads({
+    required String expectedUserId,
+  }) async {
+    final session = AuthService.instance.sessionSnapshot;
+    final user = _user;
+    _ensureExpectedUser(session, user, expectedUserId);
+
+    // Another device may still be uploading for the same account. Give
+    // fresh receipts a grace period before considering them abandoned.
+    final staleBefore = DateTime.now().toUtc().subtract(
+      const Duration(hours: 1),
+    );
+    final rows = await _client
+        .from('profile_avatar_uploads')
+        .select('id, object_path')
+        .eq('owner_id', expectedUserId)
+        .lt('created_at', staleBefore.toIso8601String());
+    _ensureCurrentSession(session);
+
+    final profile = await _client
+        .from('profiles')
+        .select('avatar_url')
+        .eq('id', expectedUserId)
+        .maybeSingle();
+    _ensureCurrentSession(session);
+    final activeAvatarUrl = profile?['avatar_url'] as String?;
+    final storage = _client.storage.from('avatars');
+
+    for (final row in rows) {
+      _ensureCurrentSession(session);
+      final id = row['id'] as String;
+      final objectPath = row['object_path'] as String;
+      final publicUrl = storage.getPublicUrl(objectPath);
+
+      // A timed-out attach RPC may already have committed. Preserve the
+      // referenced object and only clear its stale tracking receipt.
+      if (shouldRemoveStagedAvatar(
+        activeAvatarUrl: activeAvatarUrl,
+        candidateUrl: publicUrl,
+      )) {
+        await storage.remove([objectPath]);
+        _ensureCurrentSession(session);
+      }
+      await _client
+          .from('profile_avatar_uploads')
+          .delete()
+          .eq('id', id)
+          .eq('owner_id', expectedUserId);
+      _ensureCurrentSession(session);
+    }
+  }
+
   Future<String> uploadAvatar({
     required String expectedUserId,
     required Uint8List bytes,
@@ -205,43 +266,55 @@ class ProfileRepository {
     final suffix = Random.secure().nextInt(1 << 32).toRadixString(16);
     final objectPath =
         '${expectedUserId}/${DateTime.now().microsecondsSinceEpoch}_${suffix}.${normalizedExtension}';
+    final receipt = await _client
+        .from('profile_avatar_uploads')
+        .insert({
+          'owner_id': expectedUserId,
+          'object_path': objectPath,
+          'upload_state': 'pending',
+        })
+        .select('id')
+        .single();
+    _ensureCurrentSession(session);
+    final uploadId = receipt['id'] as String;
     final storage = _client.storage.from('avatars');
-    await storage.uploadBinary(
-      objectPath,
-      bytes,
-      fileOptions: FileOptions(
-        contentType: contentType,
-        cacheControl: '3600',
-        upsert: false,
-      ),
-    );
 
     try {
-      if (!AuthService.instance.isCurrentSession(session)) {
-        throw StateError('The signed-in account changed during avatar upload.');
-      }
+      await storage.uploadBinary(
+        objectPath,
+        bytes,
+        fileOptions: FileOptions(
+          contentType: contentType,
+          cacheControl: '3600',
+          upsert: false,
+        ),
+      );
+      _ensureCurrentSession(session);
+
+      await _client.rpc(
+        'mark_profile_avatar_upload_uploaded',
+        params: {'p_upload_id': uploadId},
+      );
+      _ensureCurrentSession(session);
+
       final publicUrl = storage.getPublicUrl(objectPath);
-      final updated = await _client
-          .from('profiles')
-          .update({'avatar_url': publicUrl})
-          .eq('id', expectedUserId)
-          .select('id')
-          .maybeSingle();
-      if (updated == null) {
-        throw StateError('Avatar update was not applied to the expected account.');
-      }
-      if (!AuthService.instance.isCurrentSession(session)) {
-        throw StateError('The signed-in account changed while saving the avatar.');
-      }
+      await _client.rpc(
+        'attach_profile_avatar_upload',
+        params: {
+          'p_upload_id': uploadId,
+          'p_public_url': publicUrl,
+        },
+      );
+      _ensureCurrentSession(session);
       return publicUrl;
     } catch (_) {
-      // The shared Supabase client may now carry another account's credentials.
-      // Never attempt cleanup after the original upload session has changed.
+      // If the original account is still active, recover with its own credentials.
+      // If it changed, leave the owner-scoped receipt for that account's next visit.
       if (AuthService.instance.isCurrentSession(session)) {
         try {
-          await storage.remove([objectPath]);
+          await recoverPendingAvatarUploads(expectedUserId: expectedUserId);
         } catch (_) {
-          // Keep the original profile error if cleanup is temporarily unavailable.
+          // Keep the original error; the durable receipt remains recoverable.
         }
       }
       rethrow;
