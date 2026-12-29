@@ -81,11 +81,7 @@ class _ProfileBodyState extends State<_ProfileBody> {
     final userId = AuthService.instance.currentUser?.id;
     if (userId != null && !_avatarRecoveryStarted) {
       _avatarRecoveryStarted = true;
-      unawaited(
-        _repo
-            .recoverPendingAvatarUploads(expectedUserId: userId)
-            .catchError((_) {}),
-      );
+      unawaited(_recoverAvatarUploads(userId));
     }
     _profile = userId != null
         ? _repo.fetchProfile(expectedUserId: userId)
@@ -93,6 +89,16 @@ class _ProfileBodyState extends State<_ProfileBody> {
     _stats = userId != null
         ? _repo.fetchStats(expectedUserId: userId)
         : Future.value({'likes': 0, 'following': 0, 'followers': 0, 'mutual': 0});
+  }
+
+  Future<void> _recoverAvatarUploads(String userId) async {
+    try {
+      await _repo.recoverPendingAvatarUploads(expectedUserId: userId);
+    } catch (_) {
+      // A transient network/RLS failure must not permanently disable recovery
+      // for this screen session. A later refresh can safely retry.
+      if (mounted) _avatarRecoveryStarted = false;
+    }
   }
 
   Future<void> _edit(Map<String, dynamic> profile) async {
