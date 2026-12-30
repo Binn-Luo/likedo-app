@@ -32,6 +32,15 @@ begin
  end;
  perform public.test_put_product_media_object(v_owner::text||'/'||v_product::text||'/photo.webp');
  perform public.mark_seller_product_media_uploaded(v_id);
+ perform public.test_delete_product_media_object(v_owner::text||'/'||v_product::text||'/photo.webp');
+ begin
+   perform public.attach_seller_product_media_uploads(v_product,array[v_url],v_url);
+   raise exception 'missing Storage object must not attach';
+ exception when others then
+   if sqlerrm='missing Storage object must not attach' then raise; end if;
+   if sqlerrm not like '%Storage object is missing%' then raise; end if;
+ end;
+ perform public.test_put_product_media_object(v_owner::text||'/'||v_product::text||'/photo.webp');
  begin
    perform public.attach_seller_product_media_uploads(v_other_product,array[v_url],v_url);
    raise exception 'another seller must not attach product media';
