@@ -1,5 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/app_config.dart';
+import '../../../core/auth/auth_service.dart';
 
 /// Tracks the newest catalog request so slower responses cannot overwrite
 /// products from a category the user selected more recently.
@@ -189,8 +190,11 @@ class ShopRepository {
   }
 
   Future<void> addToCart(String productId, {String? variantId}) async {
+    final session = AuthService.instance.sessionSnapshot;
     final user = _client.auth.currentUser;
     if (user == null) throw StateError('Sign in required');
+    _ensureCurrentCartSession(session, user.id);
+
     var query = _client.from('cart_items')
         .select('id,quantity')
         .eq('user_id', user.id)
@@ -199,6 +203,8 @@ class ShopRepository {
         ? query.isFilter('variant_id', null)
         : query.eq('variant_id', variantId);
     final existing = await query.maybeSingle();
+    _ensureCurrentCartSession(session, user.id);
+
     if (existing != null) {
       await _client.from('cart_items').update({
         'quantity': ((existing['quantity'] as int? ?? 1) + 1).clamp(1, 99),
@@ -212,33 +218,51 @@ class ShopRepository {
         'quantity': 1,
       });
     }
+    _ensureCurrentCartSession(session, user.id);
   }
 
   Future<List<ShopCartItem>> fetchCart() async {
+    if (!AppConfig.supabaseConfigured) return [];
+    final session = AuthService.instance.sessionSnapshot;
     final user = _client.auth.currentUser;
-    if (user == null || !AppConfig.supabaseConfigured) return [];
+    if (user == null) return [];
+    _ensureCurrentCartSession(session, user.id);
     final rows = await _client.from('cart_items')
         .select('id,quantity,variant_id,products!inner(id,title,description,currency,price,stock_quantity,status,cover_image_url,image_urls,category:product_categories(name_zh,name_en)),product_variants(id,title,sku,price,stock_quantity,is_active)')
         .eq('user_id', user.id)
         .order('updated_at', ascending: false);
-    return rows.map((row) => ShopCartItem.fromMap(row)).toList(growable: false);
+    _ensureCurrentCartSession(session, user.id);
+    return rows.map(ShopCartItem.fromMap).toList(growable: false);
   }
 
   Future<void> setQuantity(String itemId, int quantity) async {
     if (quantity < 1) return removeFromCart(itemId);
+    final session = AuthService.instance.sessionSnapshot;
     final user = _client.auth.currentUser;
     if (user == null) throw StateError('Sign in required');
+    _ensureCurrentCartSession(session, user.id);
     await _client.from('cart_items').update({
       'quantity': quantity.clamp(1, 99),
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }).eq('id', itemId).eq('user_id', user.id);
+    _ensureCurrentCartSession(session, user.id);
   }
 
   Future<void> removeFromCart(String itemId) async {
+    final session = AuthService.instance.sessionSnapshot;
     final user = _client.auth.currentUser;
     if (user == null) throw StateError('Sign in required');
+    _ensureCurrentCartSession(session, user.id);
     await _client.from('cart_items').delete()
         .eq('id', itemId)
         .eq('user_id', user.id);
+    _ensureCurrentCartSession(session, user.id);
+  }
+
+  void _ensureCurrentCartSession(AuthSessionSnapshot session, String userId) {
+    if (session.userId != userId ||
+        !AuthService.instance.isCurrentSession(session)) {
+      throw StateError('The signed-in account changed. Please retry.');
+    }
   }
 }
