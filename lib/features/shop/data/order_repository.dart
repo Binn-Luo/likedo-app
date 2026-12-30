@@ -42,7 +42,8 @@ class OrderRepository {
       body: {'address_id': addressId, 'idempotency_key': idempotencyKey},
     );
 
-    _ensureCurrent(session);    final payload = response.data;
+    _ensureCurrent(session);
+    final payload = response.data;
     if (response.status < 200 || response.status >= 300) {
       throw StateError(payload is Map ? (payload['error']?.toString() ?? 'CHECKOUT_FAILED') : 'CHECKOUT_FAILED');
     }
@@ -63,7 +64,8 @@ class OrderRepository {
       body: {'order_id': orderId},
     );
 
-    _ensureCurrent(session);    final payload = response.data;
+    _ensureCurrent(session);
+    final payload = response.data;
     if (response.status < 200 || response.status >= 300) {
       throw StateError(payload is Map ? (payload['error']?.toString() ?? 'ORDER_PRICING_FAILED') : 'ORDER_PRICING_FAILED');
     }
@@ -86,7 +88,8 @@ class OrderRepository {
       body: {'order_id': orderId, 'idempotency_key': idempotencyKey},
     );
 
-    _ensureCurrent(session);    final intentPayload = intentResponse.data;
+    _ensureCurrent(session);
+    final intentPayload = intentResponse.data;
     if (intentResponse.status < 200 || intentResponse.status >= 300) {
       throw StateError(intentPayload is Map ? (intentPayload['error']?.toString() ?? 'PAYMENT_INTENT_CREATE_FAILED') : 'PAYMENT_INTENT_CREATE_FAILED');
     }
@@ -107,7 +110,8 @@ class OrderRepository {
       body: {'payment_intent_id': paymentIntentId},
     );
 
-    _ensureCurrent(session);    final providerPayload = providerResponse.data;
+    _ensureCurrent(session);
+    final providerPayload = providerResponse.data;
     if (providerResponse.status < 200 || providerResponse.status >= 300) {
       throw StateError(providerPayload is Map ? (providerPayload['error']?.toString() ?? 'AIRWALLEX_CHECKOUT_FAILED') : 'AIRWALLEX_CHECKOUT_FAILED');
     }
@@ -139,7 +143,8 @@ class OrderRepository {
       },
     );
 
-    _ensureCurrent(session);    final payload = response.data;
+    _ensureCurrent(session);
+    final payload = response.data;
     if (response.status < 200 || response.status >= 300) {
       throw StateError(payload is Map ? (payload['error']?.toString() ?? 'REFUND_REQUEST_FAILED') : 'REFUND_REQUEST_FAILED');
     }
@@ -157,7 +162,8 @@ class OrderRepository {
       body: {'order_id': orderId},
     );
 
-    _ensureCurrent(session);    final payload = response.data;
+    _ensureCurrent(session);
+    final payload = response.data;
     if (response.status < 200 || response.status >= 300) {
       throw StateError(payload is Map ? (payload['error']?.toString() ?? 'CANCELLATION_FAILED') : 'CANCELLATION_FAILED');
     }
