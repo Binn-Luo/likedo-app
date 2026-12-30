@@ -3,6 +3,9 @@ class CartMutationGuard {
   int _generation = 0;
   final Map<String, int> _active = <String, int>{};
 
+  /// Whether any cart mutation is currently in progress.
+  bool get hasActiveMutations => _active.isNotEmpty;
+
   /// Starts a mutation for [itemId], or returns null if one is already active.
   int? begin(String itemId) {
     if (_active.containsKey(itemId)) return null;
