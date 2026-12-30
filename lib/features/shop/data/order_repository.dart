@@ -103,7 +103,6 @@ class OrderRepository {
     );
     final paymentIntentId = localIntent['payment_intent_id'] as String;
 
-    final session = _requireSession();
     _ensureCurrent(session);
     final providerResponse = await _client.functions.invoke(
       'airwallex-payment-intent-create',
