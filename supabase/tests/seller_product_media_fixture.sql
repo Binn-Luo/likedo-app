@@ -34,3 +34,8 @@ create or replace function public.test_put_product_media_object(p_path text)
 returns void language sql security definer set search_path = ''
 as $$ insert into storage.objects(bucket_id,name) values('product-media',p_path) $$;
 grant execute on function public.test_put_product_media_object(text) to authenticated;
+
+create or replace function public.test_delete_product_media_object(p_path text)
+returns void language sql security definer set search_path = ''
+as $$ delete from storage.objects where bucket_id='product-media' and name=p_path $$;
+grant execute on function public.test_delete_product_media_object(text) to authenticated;
