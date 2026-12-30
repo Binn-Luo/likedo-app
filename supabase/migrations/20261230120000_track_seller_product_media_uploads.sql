@@ -94,6 +94,12 @@ begin
     where owner_id = v_owner and product_id = p_product_id and upload_state = 'uploaded'
     for update
   loop
+    if not exists (
+      select 1 from storage.objects
+      where bucket_id = 'product-media' and name = v_receipt.object_path
+    ) then
+      raise exception 'Staged product media Storage object is missing';
+    end if;
     v_public_url := '/storage/v1/object/public/product-media/' || v_receipt.object_path;
     if not exists (
       select 1 from unnest(coalesce(p_image_urls, '{}'::text[]) || array[coalesce(p_cover_image_url, '')]) as item(url)
