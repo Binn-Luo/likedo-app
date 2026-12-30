@@ -13,6 +13,14 @@ begin
  if has_table_privilege('authenticated','public.seller_product_media_uploads','UPDATE') then
    raise exception 'client must not self-certify product media upload';
  end if;
+ begin
+   insert into public.seller_product_media_uploads(owner_id,product_id,object_path)
+   values(v_owner,v_other_product,v_owner::text||'/'||v_other_product::text||'/foreign.webp');
+   raise exception 'seller must not stage media against another seller product';
+ exception when others then
+   if sqlerrm='seller must not stage media against another seller product' then raise; end if;
+   if sqlerrm not like '%row-level security%' then raise; end if;
+ end;
  insert into public.seller_product_media_uploads(owner_id,product_id,object_path)
  values(v_owner,v_product,v_owner::text||'/'||v_product::text||'/photo.webp') returning id into v_id;
  begin
