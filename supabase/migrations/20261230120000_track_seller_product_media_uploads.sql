@@ -91,7 +91,8 @@ begin
     v_public_url := '/storage/v1/object/public/product-media/' || v_receipt.object_path;
     if not exists (
       select 1 from unnest(coalesce(p_image_urls, '{}'::text[]) || array[coalesce(p_cover_image_url, '')]) as item(url)
-      where item.url like '%' || v_public_url
+      where position('/storage/v1/object/public/product-media/' in item.url) > 0
+        and right(item.url, length(v_receipt.object_path)) = v_receipt.object_path
     ) then
       raise exception 'Staged product media must be referenced by the product';
     end if;
