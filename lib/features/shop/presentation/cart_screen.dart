@@ -124,6 +124,7 @@ class _CartScreenState extends State<CartScreen> {
           ifAbsent: () => item.unitPrice * item.quantity);
     }
     final hasUnavailableItems = _items.any((item) => item.variantUnavailable || item.quantity > item.stockQuantity);
+    final hasActiveMutations = _mutationGuard.hasActiveMutations;
     return Scaffold(
       appBar: AppBar(title: Text(s.isZh ? '购物车' : 'Shopping cart'), actions: [
         TextButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AddressesScreen())), icon: const Icon(Icons.location_on_outlined), label: Text(s.isZh ? '地址' : 'Addresses')),
@@ -176,7 +177,9 @@ class _CartScreenState extends State<CartScreen> {
               child: Text(s.isZh ? '部分商品或规格缺货，请调整数量或移除后再结算。' : 'Some items are unavailable or exceed stock. Adjust quantities or remove them before checkout.', style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
           SizedBox(width: double.infinity, child: FilledButton(
-            onPressed: hasUnavailableItems ? null : () => context.push('/shop/checkout'),
+            onPressed: hasUnavailableItems || hasActiveMutations
+                ? null
+                : () => context.push('/shop/checkout'),
             child: Text(s.isZh ? '继续结算' : 'Continue to checkout'),
           )),
         ]),
