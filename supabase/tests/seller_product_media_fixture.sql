@@ -27,3 +27,10 @@ insert into public.profiles values
 insert into public.products(id,seller_id) values
  ('10000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000001'),
  ('10000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000002');
+
+-- Simulates the trusted Storage service writing an object. Test clients never
+-- receive direct INSERT privileges on storage.objects.
+create or replace function public.test_put_product_media_object(p_path text)
+returns void language sql security definer set search_path = ''
+as $$ insert into storage.objects(bucket_id,name) values('product-media',p_path) $$;
+grant execute on function public.test_put_product_media_object(text) to authenticated;
