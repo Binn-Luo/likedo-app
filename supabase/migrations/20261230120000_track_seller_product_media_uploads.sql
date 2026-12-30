@@ -2,7 +2,7 @@
 create table if not exists public.seller_product_media_uploads (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references public.profiles(id) on delete cascade,
-  product_id uuid not null,
+  product_id uuid not null references public.products(id) on delete cascade,
   object_path text not null unique,
   upload_state text not null default 'pending'
     check (upload_state in ('pending','uploaded')),
@@ -24,7 +24,13 @@ grant select, insert, delete on table public.seller_product_media_uploads to aut
 create policy "sellers manage own staged product media"
 on public.seller_product_media_uploads for all to authenticated
 using (owner_id = (select auth.uid()))
-with check (owner_id = (select auth.uid()));
+with check (
+  owner_id = (select auth.uid())
+  and exists (
+    select 1 from public.products p
+    where p.id = product_id and p.seller_id = (select auth.uid())
+  )
+);
 
 drop policy if exists "sellers delete own product media" on storage.objects;
 create policy "sellers delete own product media"
