@@ -46,6 +46,8 @@ class SellerProductRepository {
     final user = _client.auth.currentUser;
     if (user == null) return [];
     _ensureCurrentSession(session, user.id);
+    await recoverPendingProductMediaUploads(expectedUserId: user.id);
+    _ensureCurrentSession(session, user.id);
     final rows = await _client.from('products')
       .select('id,title,description,currency,price,stock_quantity,status,cover_image_url,category_id,image_urls')
       .eq('seller_id', user.id)
@@ -99,19 +101,34 @@ class SellerProductRepository {
         final bytes = await file.readAsBytes();
         _ensureCurrentSession(session, user.id);
         final path = '${user.id}/${productId}/${const Uuid().v4()}.$extension';
+        final receipt = await _client.from('seller_product_media_uploads')
+            .insert({
+              'owner_id': user.id,
+              'product_id': productId,
+              'object_path': path,
+              'upload_state': 'pending',
+            })
+            .select('id').single();
+        _ensureCurrentSession(session, user.id);
+        final uploadId = receipt['id'] as String;
         await _client.storage.from('product-media').uploadBinary(
           path, bytes,
           fileOptions: FileOptions(contentType: mimeType, upsert: false),
         );
         uploadedPaths.add(path);
         _ensureCurrentSession(session, user.id);
+        await _client.rpc(
+          'mark_seller_product_media_uploaded',
+          params: {'p_upload_id': uploadId},
+        );
+        _ensureCurrentSession(session, user.id);
         urls.add(_client.storage.from('product-media').getPublicUrl(path));
       }
       _ensureCurrentSession(session, user.id);
       return urls;
     } catch (_) {
-      // Never attempt cleanup with a later account's credentials. Owner-scoped
-      // recovery for abandoned product-media objects remains a separate task.
+      // Never attempt cleanup with a later account's credentials. The durable
+      // owner-scoped receipt is cleaned on the seller's next recovery pass.
       if (uploadedPaths.isNotEmpty &&
           AuthService.instance.isCurrentSession(session)) {
         try { await _client.storage.from('product-media').remove(uploadedPaths); } catch (_) {}
@@ -125,12 +142,59 @@ class SellerProductRepository {
     final user = _client.auth.currentUser;
     if (user == null) throw StateError('Sign in required');
     _ensureCurrentSession(session, user.id);
-    await _client.from('products').update({
-      'image_urls': imageUrls,
-      if (coverImageUrl != null) 'cover_image_url': coverImageUrl,
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    }).eq('id', productId).eq('seller_id', user.id);
+    await _client.rpc(
+      'attach_seller_product_media_uploads',
+      params: {
+        'p_product_id': productId,
+        'p_image_urls': imageUrls,
+        'p_cover_image_url': coverImageUrl,
+      },
+    );
     _ensureCurrentSession(session, user.id);
+  }
+
+  /// Cleans stale staged product images only while their owning seller is active.
+  /// A one-hour grace period protects uploads still in progress on another device.
+  Future<void> recoverPendingProductMediaUploads({
+    required String expectedUserId,
+  }) async {
+    final session = AuthService.instance.sessionSnapshot;
+    final user = _client.auth.currentUser;
+    if (user == null) throw StateError('Sign in required');
+    _ensureCurrentSession(session, expectedUserId);
+    if (user.id != expectedUserId) throw StateError('PRODUCT_MEDIA_OWNER_MISMATCH');
+    final staleBefore = DateTime.now().toUtc().subtract(const Duration(hours: 1));
+    final receipts = await _client.from('seller_product_media_uploads')
+        .select('id,product_id,object_path')
+        .eq('owner_id', expectedUserId)
+        .lt('created_at', staleBefore.toIso8601String());
+    _ensureCurrentSession(session, expectedUserId);
+    if (receipts.isEmpty) return;
+    final productIds = receipts.map((row) => row['product_id'] as String).toSet().toList();
+    final products = await _client.from('products')
+        .select('id,cover_image_url,image_urls')
+        .eq('seller_id', expectedUserId)
+        .inFilter('id', productIds);
+    _ensureCurrentSession(session, expectedUserId);
+    final attached = <String>{};
+    for (final product in products) {
+      if (product['cover_image_url'] is String) attached.add(product['cover_image_url'] as String);
+      attached.addAll((product['image_urls'] as List<dynamic>? ?? const []).whereType<String>());
+    }
+    final storage = _client.storage.from('product-media');
+    for (final receipt in receipts) {
+      _ensureCurrentSession(session, expectedUserId);
+      final id = receipt['id'] as String;
+      final path = receipt['object_path'] as String;
+      final publicUrl = storage.getPublicUrl(path);
+      if (!attached.contains(publicUrl)) {
+        await storage.remove([path]);
+        _ensureCurrentSession(session, expectedUserId);
+      }
+      await _client.from('seller_product_media_uploads').delete()
+          .eq('id', id).eq('owner_id', expectedUserId);
+      _ensureCurrentSession(session, expectedUserId);
+    }
   }
 
   Future<List<SellerProductVariant>> fetchVariants(String productId) async {
