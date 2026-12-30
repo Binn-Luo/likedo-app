@@ -22,7 +22,7 @@ begin
    if sqlerrm='pending upload must not attach' then raise; end if;
    if sqlerrm not like '%still pending%' then raise; end if;
  end;
- insert into storage.objects values('product-media',v_owner::text||'/'||v_product::text||'/photo.webp');
+ perform public.test_put_product_media_object(v_owner::text||'/'||v_product::text||'/photo.webp');
  perform public.mark_seller_product_media_uploaded(v_id);
  begin
    perform public.attach_seller_product_media_uploads(v_other_product,array[v_url],v_url);
