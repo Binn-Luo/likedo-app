@@ -127,8 +127,8 @@ class SellerProductRepository {
       _ensureCurrentSession(session, user.id);
       return urls;
     } catch (_) {
-      // Never attempt cleanup with a later account's credentials. Owner-scoped
-      // recovery for abandoned product-media objects remains a separate task.
+      // Never attempt cleanup with a later account's credentials. The durable
+      // owner-scoped receipt is cleaned on the seller's next recovery pass.
       if (uploadedPaths.isNotEmpty &&
           AuthService.instance.isCurrentSession(session)) {
         try { await _client.storage.from('product-media').remove(uploadedPaths); } catch (_) {}
