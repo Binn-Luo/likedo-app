@@ -88,7 +88,15 @@ adb logcat -c || echo "::warning::Could not clear Android log buffer; filtering 
 adb shell am force-stop com.example.likedo
 adb shell am start -n com.example.likedo/.MainActivity
 sleep 25
-adb shell pidof com.example.likedo >/dev/null || { echo "LikeDo process is not running after launch."; exit 1; }
+if ! adb shell pidof com.example.likedo >/dev/null; then
+  echo "LikeDo process is not running after launch; collecting crash diagnostics."
+  adb shell dumpsys activity activities > test-output/launch-activities.txt || true
+  adb shell dumpsys package com.example.likedo > test-output/launch-package.txt || true
+  adb logcat -d -t 8000 > test-output/launch-logcat-full.txt || true
+  adb logcat -d -t 8000 -s AndroidRuntime:E flutter:I flutter:E ActivityTaskManager:E > test-output/launch-logcat-filtered.txt || true
+  grep -n -E "FATAL EXCEPTION|Process: com.example.likedo|Fatal signal|SIGABRT|Unable to start" test-output/launch-logcat-full.txt > test-output/launch-crash-summary.txt || true
+  exit 1
+fi
 
 captured=0
 for attempt in 1 2 3; do
