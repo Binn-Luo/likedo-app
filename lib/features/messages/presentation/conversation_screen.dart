@@ -24,6 +24,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final _scroll = ScrollController();
   List<ChatMessage> _messages = [];
   RealtimeChannel? _channel;
+  Future<void> _channelCleanup = Future<void>.value();
+  int _channelGeneration = 0;
   bool _loading = true;
   bool _sending = false;
   String? _error;
@@ -50,11 +52,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (accountChanged) {
       _loadGeneration++;
       _activeUserId = currentUserId;
-      final channel = _channel;
-      _channel = null;
-      if (channel != null && AuthService.instance.isConfigured) {
-        unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
-      }
+      _removeConversationChannel();
       // Never display one account's private conversation data to another account.
       _composer.clear();
       _sending = false;
@@ -78,13 +76,22 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   void _subscribe() {
     if (!AuthService.instance.isConfigured || !AuthService.instance.isSignedIn || _channel != null) return;
-    _channel = Supabase.instance.client.channel('conversation:${widget.conversationId}')
+    final session = AuthService.instance.sessionSnapshot;
+    final generation = ++_channelGeneration;
+    unawaited(_attachChannel(session, generation));
+  }
+
+  Future<void> _attachChannel(AuthSessionSnapshot session, int generation) async {
+    await _channelCleanup;
+    if (!mounted || generation != _channelGeneration ||
+        !AuthService.instance.isCurrentSession(session) || _channel != null) return;
+    final channel = Supabase.instance.client.channel('conversation:${widget.conversationId}:${session.revision}')
       .onPostgresChanges(
         event: PostgresChangeEvent.insert,
         schema: 'public',
         table: 'messages',
         filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'conversation_id', value: widget.conversationId),
-        callback: (_) => _load(markRead: true),
+        callback: (_) { if (AuthService.instance.isCurrentSession(session)) _load(markRead: true); },
       )
       .onPostgresChanges(
         event: PostgresChangeEvent.update,
@@ -96,7 +103,19 @@ class _ConversationScreenState extends State<ConversationScreen> {
           value: widget.conversationId,
         ),
         callback: (_) => _load(markRead: false),
-      ).subscribe();
+      );
+    _channel = channel;
+    channel.subscribe();
+  }
+
+  void _removeConversationChannel() {
+    final channel = _channel;
+    _channel = null;
+    _channelGeneration++;
+    if (channel == null || !AuthService.instance.isConfigured) return;
+    _channelCleanup = _channelCleanup.then((_) async {
+      await Supabase.instance.client.removeChannel(channel);
+    }).catchError((_) {});
   }
 
   Future<void> _load({bool markRead = false}) async {
@@ -156,8 +175,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     AuthService.instance.removeListener(_handleAuthChanged);
     _composer.dispose();
     _scroll.dispose();
-    final channel = _channel;
-    if (channel != null && AuthService.instance.isConfigured) unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
+    _removeConversationChannel();
     super.dispose();
   }
 
