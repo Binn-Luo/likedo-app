@@ -129,6 +129,8 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   String? _activeUserId;
   int _loadGeneration = 0;
   RealtimeChannel? _channel;
+  Future<void> _channelCleanup = Future<void>.value();
+  int _channelGeneration = 0;
 
   @override
   void initState() {
@@ -153,31 +155,41 @@ class _ConversationsTabState extends State<_ConversationsTab> {
   }
 
   void _subscribeToMessages() {
-    final userId = AuthService.instance.currentUser?.id;
-    if (!AuthService.instance.isConfigured ||
-        userId == null ||
-        _channel != null) return;
-    _channel = Supabase.instance.client
-        .channel('conversation-list:$userId')
+    final session = AuthService.instance.sessionSnapshot;
+    final userId = session.userId;
+    if (!AuthService.instance.isConfigured || userId == null || _channel != null) return;
+    final generation = ++_channelGeneration;
+    unawaited(_attachMessageChannel(session, userId, generation));
+  }
+
+  Future<void> _attachMessageChannel(AuthSessionSnapshot session, String userId, int generation) async {
+    await _channelCleanup;
+    if (!mounted || generation != _channelGeneration ||
+        !AuthService.instance.isCurrentSession(session) || _channel != null) return;
+    final channel = Supabase.instance.client
+        .channel('conversation-list:$userId:${session.revision}')
         .onPostgresChanges(
           event: PostgresChangeEvent.insert,
           schema: 'public',
           table: 'messages',
           callback: (_) {
-            if (mounted && AuthService.instance.currentUser?.id == userId) {
+            if (mounted && AuthService.instance.isCurrentSession(session)) {
               _load();
             }
           },
-        )
-        .subscribe();
+        );
+    _channel = channel;
+    channel.subscribe();
   }
 
   void _removeMessageSubscription() {
     final channel = _channel;
     _channel = null;
-    if (channel != null && AuthService.instance.isConfigured) {
-      unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
-    }
+    _channelGeneration++;
+    if (channel == null || !AuthService.instance.isConfigured) return;
+    _channelCleanup = _channelCleanup.then((_) async {
+      await Supabase.instance.client.removeChannel(channel);
+    }).catchError((_) {});
   }
 
   void _handleTabReselected() {
