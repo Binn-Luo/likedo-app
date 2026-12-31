@@ -102,7 +102,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
           column: 'conversation_id',
           value: widget.conversationId,
         ),
-        callback: (_) => _load(markRead: false),
+        callback: (_) {
+          if (AuthService.instance.isCurrentSession(session)) _load(markRead: false);
+        },
       );
     _channel = channel;
     channel.subscribe();
