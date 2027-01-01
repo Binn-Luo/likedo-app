@@ -23,7 +23,10 @@ class AuthService extends ChangeNotifier {
     if (AppConfig.supabaseConfigured) {
       _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
         (state) {
-          _sessionRevision++;
+          if (state.event == AuthChangeEvent.signedIn ||
+              state.event == AuthChangeEvent.signedOut) {
+            _sessionRevision++;
+          }
           if (state.event == AuthChangeEvent.passwordRecovery) {
             _passwordRecoveryPending = true;
           } else if (state.event == AuthChangeEvent.signedOut) {
@@ -56,9 +59,11 @@ class AuthService extends ChangeNotifier {
   /// Captures the current authenticated identity and its auth-event revision.
   /// A later auth event invalidates this snapshot even if the user ID returns
   /// to the same value (for example, A → B → A).
-  AuthSessionSnapshot? get sessionSnapshot {
+  AuthSessionSnapshot get sessionSnapshot {
     final userId = currentUser?.id;
-    if (userId == null) return null;
+    if (userId == null) {
+      throw StateError('An authenticated session is required.');
+    }
     return AuthSessionSnapshot(userId: userId, revision: _sessionRevision);
   }
 
