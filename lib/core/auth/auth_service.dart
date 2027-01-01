@@ -5,11 +5,25 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
 
+/// Immutable identity token used to reject asynchronous work from an old
+/// authentication session, including rapid A → B → A account switches.
+@immutable
+class AuthSessionSnapshot {
+  const AuthSessionSnapshot({
+    required this.userId,
+    required this.revision,
+  });
+
+  final String userId;
+  final int revision;
+}
+
 class AuthService extends ChangeNotifier {
   AuthService._() {
     if (AppConfig.supabaseConfigured) {
       _authSubscription = Supabase.instance.client.auth.onAuthStateChange.listen(
         (state) {
+          _sessionRevision++;
           if (state.event == AuthChangeEvent.passwordRecovery) {
             _passwordRecoveryPending = true;
           } else if (state.event == AuthChangeEvent.signedOut) {
@@ -28,6 +42,7 @@ class AuthService extends ChangeNotifier {
 
   StreamSubscription<AuthState>? _authSubscription;
   bool _passwordRecoveryPending = false;
+  int _sessionRevision = 0;
 
   bool get isPasswordRecoveryPending => _passwordRecoveryPending;
 
@@ -37,6 +52,20 @@ class AuthService extends ChangeNotifier {
       isConfigured ? Supabase.instance.client.auth.currentUser : null;
 
   bool get isSignedIn => currentUser != null;
+
+  /// Captures the current authenticated identity and its auth-event revision.
+  /// A later auth event invalidates this snapshot even if the user ID returns
+  /// to the same value (for example, A → B → A).
+  AuthSessionSnapshot? get sessionSnapshot {
+    final userId = currentUser?.id;
+    if (userId == null) return null;
+    return AuthSessionSnapshot(userId: userId, revision: _sessionRevision);
+  }
+
+  bool isCurrentSession(AuthSessionSnapshot snapshot) {
+    return snapshot.revision == _sessionRevision &&
+        currentUser?.id == snapshot.userId;
+  }
 
   Future<void> signInWithPassword(String email, String password) async {
     _requireConfiguration();
