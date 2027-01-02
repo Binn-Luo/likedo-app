@@ -31,6 +31,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
   int _unreadGeneration = 0;
   RealtimeChannel? _notificationChannel;
   AuthSessionSnapshot? _notificationSession;
+  Future<void> _notificationCleanup = Future<void>.value();
+  int _notificationGeneration = 0;
 
   @override
   void initState() {
@@ -74,6 +76,20 @@ class _MessagesScreenState extends State<MessagesScreen> {
     if (!AuthService.instance.isConfigured || _notificationChannel != null) return;
     final session = AuthService.instance.sessionSnapshot;
     if (session.userId != userId) return;
+    final generation = ++_notificationGeneration;
+    unawaited(_attachNotificationChannel(session, userId, generation));
+  }
+
+  Future<void> _attachNotificationChannel(
+    AuthSessionSnapshot session,
+    String userId,
+    int generation,
+  ) async {
+    await _notificationCleanup;
+    if (!mounted ||
+        generation != _notificationGeneration ||
+        !AuthService.instance.isCurrentSession(session) ||
+        _notificationChannel != null) return;
     _notificationSession = session;
     void refresh() {
       if (!mounted || !AuthService.instance.isCurrentSession(session)) return;
@@ -81,8 +97,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
       TabRefreshController.refresh(3);
     }
 
-    _notificationChannel = Supabase.instance.client
-        .channel('notification-badges:$userId')
+    final channel = Supabase.instance.client
+        .channel('notification-badges:$userId:${session.revision}')
         .onPostgresChanges(
           event: PostgresChangeEvent.insert,
           schema: 'public',
@@ -104,17 +120,20 @@ class _MessagesScreenState extends State<MessagesScreen> {
             value: userId,
           ),
           callback: (_) => refresh(),
-        )
-        .subscribe();
+        );
+    _notificationChannel = channel;
+    channel.subscribe();
   }
 
   void _removeNotificationSubscription() {
     final channel = _notificationChannel;
     _notificationChannel = null;
     _notificationSession = null;
-    if (channel != null && AuthService.instance.isConfigured) {
-      unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
-    }
+    _notificationGeneration++;
+    if (channel == null || !AuthService.instance.isConfigured) return;
+    _notificationCleanup = _notificationCleanup.then((_) async {
+      await Supabase.instance.client.removeChannel(channel);
+    }).catchError((_) {});
   }
 
   Future<void> _loadUnreadCounts() async {
@@ -345,6 +364,8 @@ class _ConversationsTabState extends State<_ConversationsTab> with AuthSessionAw
   String? _activeUserId;
   int _loadGeneration = 0;
   RealtimeChannel? _channel;
+  Future<void> _channelCleanup = Future<void>.value();
+  int _channelGeneration = 0;
 
   @override
   void initState() {
@@ -369,30 +390,43 @@ class _ConversationsTabState extends State<_ConversationsTab> with AuthSessionAw
   void _subscribeToMessages() {
     final session = AuthService.instance.sessionSnapshot;
     final userId = session.userId;
-    if (!AuthService.instance.isConfigured ||
-        userId == null ||
+    if (!AuthService.instance.isConfigured || userId == null || _channel != null) return;
+    final generation = ++_channelGeneration;
+    unawaited(_attachMessageChannel(session, userId, generation));
+  }
+
+  Future<void> _attachMessageChannel(
+    AuthSessionSnapshot session,
+    String userId,
+    int generation,
+  ) async {
+    await _channelCleanup;
+    if (!mounted ||
+        generation != _channelGeneration ||
+        !isCurrentAuthSession(session) ||
         _channel != null) return;
-    _channel = Supabase.instance.client
-        .channel('conversation-list:$userId')
+    final channel = Supabase.instance.client
+        .channel('conversation-list:$userId:${session.revision}')
         .onPostgresChanges(
           event: PostgresChangeEvent.insert,
           schema: 'public',
           table: 'messages',
           callback: (_) {
-            if (mounted && isCurrentAuthSession(session)) {
-              _load();
-            }
+            if (mounted && isCurrentAuthSession(session)) _load();
           },
-        )
-        .subscribe();
+        );
+    _channel = channel;
+    channel.subscribe();
   }
 
   void _removeMessageSubscription() {
     final channel = _channel;
     _channel = null;
-    if (channel != null && AuthService.instance.isConfigured) {
-      unawaited(Supabase.instance.client.removeChannel(channel).then<void>((_) {}));
-    }
+    _channelGeneration++;
+    if (channel == null || !AuthService.instance.isConfigured) return;
+    _channelCleanup = _channelCleanup.then((_) async {
+      await Supabase.instance.client.removeChannel(channel);
+    }).catchError((_) {});
   }
 
   void _handleTabReselected() {
