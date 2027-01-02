@@ -17,6 +17,9 @@ create table storage.objects(
 create table public.post_drafts(
   id uuid primary key,
   author_id uuid not null,
+  media_object_path text,
+  media_mime_type text,
+  media_size_bytes bigint,
   created_at timestamptz not null default now()
 );
 create table public.post_draft_media(
@@ -37,9 +40,9 @@ grant usage on schema public to authenticated;
 grant select,insert,update,delete on public.post_drafts to authenticated;
 grant select,insert,update,delete on public.post_draft_media to authenticated;
 
-insert into public.post_drafts(id,author_id) values
+insert into public.post_drafts(id,author_id,media_object_path,media_mime_type,media_size_bytes) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111'),
- ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111'),
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111','11111111-1111-4111-8111-111111111111/missing.jpg','image/jpeg',2048),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','11111111-1111-4111-8111-111111111111'),
  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','22222222-2222-4222-8222-222222222222');
 insert into public.post_draft_media(id,draft_id,author_id,object_path,upload_state,created_at) values
