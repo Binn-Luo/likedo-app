@@ -31,11 +31,11 @@ do $$ begin
 end $$;
 
 reset role;
-do $ begin
+do $$ begin
   if not exists(select 1 from public.post_draft_media where id='d1000000-0000-4000-8000-000000000004' and upload_state='pending') then
     raise exception 'account_a_modified_account_b_upload';
   end if;
-end $;
+end $$;
 set role authenticated;
 select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
 do $$ declare v_recovered integer; v_discarded integer; begin
