@@ -41,10 +41,10 @@ grant select,insert,update,delete on public.post_drafts to authenticated;
 grant select,insert,update,delete on public.post_draft_media to authenticated;
 
 insert into public.post_drafts(id,author_id,media_object_path,media_mime_type,media_size_bytes) values
- ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111',null,null,null),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111','11111111-1111-4111-8111-111111111111/missing.jpg','image/jpeg',2048),
- ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','11111111-1111-4111-8111-111111111111'),
- ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','22222222-2222-4222-8222-222222222222');
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','11111111-1111-4111-8111-111111111111',null,null,null),
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','22222222-2222-4222-8222-222222222222',null,null,null);
 insert into public.post_draft_media(id,draft_id,author_id,object_path,upload_state,created_at) values
  ('a1000000-0000-4000-8000-000000000001','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','11111111-1111-4111-8111-111111111111/recovered.jpg','pending',now()-interval '2 hours'),
  ('b1000000-0000-4000-8000-000000000002','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111','11111111-1111-4111-8111-111111111111/missing.jpg','pending',now()-interval '2 hours'),
