@@ -64,5 +64,4 @@ insert into public.post_draft_media(id,draft_id,author_id,object_path,upload_sta
  ('d1000000-0000-4000-8000-000000000004','dddddddd-dddd-4ddd-8ddd-dddddddddddd','22222222-2222-4222-8222-222222222222','22222222-2222-4222-8222-222222222222/other.jpg','pending',now()-interval '2 hours');
 insert into storage.objects(bucket_id,name) values
  ('post-media','11111111-1111-4111-8111-111111111111/recovered.jpg'),
- ('post-media','11111111-1111-4111-8111-111111111111/recent.jpg'),
  ('post-media','22222222-2222-4222-8222-222222222222/other.jpg');
