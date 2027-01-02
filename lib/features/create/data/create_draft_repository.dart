@@ -119,6 +119,10 @@ class CreateDraftRepository {
     final session = AuthService.instance.sessionSnapshot;
     final userId = session.userId;
     if (userId == null) throw StateError('Sign in to manage drafts.');
+    // Reconcile uploads that may have completed just before process death,
+    // and discard stale pending receipts only after the server-side grace period.
+    await _client.rpc('recover_post_draft_media_uploads');
+    _ensureSameUser(session);
     final rows = await _client
         .from('post_drafts')
         .select('*, media:post_draft_media(object_path, mime_type, file_size_bytes, sort_order, is_primary, upload_state)')
