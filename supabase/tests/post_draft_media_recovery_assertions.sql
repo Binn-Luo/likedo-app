@@ -1,10 +1,19 @@
 \set ON_ERROR_STOP on
 set role authenticated;
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',false);
+select auth.uid() as authenticated_test_user;
+select count(*) as recoverable_storage_rows
+from public.post_draft_media dm
+join public.post_drafts d on d.id=dm.draft_id
+where dm.author_id=auth.uid() and d.author_id=auth.uid()
+  and dm.upload_state='pending'
+  and split_part(dm.object_path,'/',1)=auth.uid()::text
+  and exists(select 1 from storage.objects o where o.bucket_id='post-media' and o.name=dm.object_path);
 create temporary table recovery_result(recovered integer, discarded integer);
 insert into recovery_result
 select recovered_uploads, discarded_uploads
 from public.recover_post_draft_media_uploads();
+select * from recovery_result;
 
 do $$ begin
   if (select recovered from recovery_result) <> 1 then
