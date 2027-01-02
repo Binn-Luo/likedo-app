@@ -19,6 +19,9 @@ do $$ begin
   if exists(select 1 from public.post_draft_media where id='b1000000-0000-4000-8000-000000000002') then
     raise exception 'stale_missing_receipt_not_removed';
   end if;
+  if exists(select 1 from public.post_drafts where id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' and (media_object_path is not null or media_mime_type is not null or media_size_bytes is not null)) then
+    raise exception 'stale_legacy_media_pointer_was_not_cleared';
+  end if;
   if not exists(select 1 from public.post_draft_media where id='c1000000-0000-4000-8000-000000000003' and upload_state='pending') then
     raise exception 'one_hour_grace_period_not_respected';
   end if;
