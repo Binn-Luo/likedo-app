@@ -28,17 +28,20 @@ do $$ begin
   if not exists(select 1 from public.post_draft_media where id='c1000000-0000-4000-8000-000000000003' and upload_state='pending') then
     raise exception 'one_hour_grace_period_not_respected';
   end if;
+  if not exists(select 1 from public.post_draft_media where id='d1000000-0000-4000-8000-000000000004' and upload_state='pending') then
+    raise exception 'account_a_modified_account_b_upload';
+  end if;
 end $$;
 
 select set_config('request.jwt.claim.sub','22222222-2222-4222-8222-222222222222',false);
 do $$ declare v_recovered integer; v_discarded integer; begin
   select recovered_uploads,discarded_uploads into v_recovered,v_discarded
   from public.recover_post_draft_media_uploads();
-  if v_recovered <> 0 or v_discarded <> 0 then
-    raise exception 'recovery_crossed_account_boundary';
+  if v_recovered <> 1 or v_discarded <> 0 then
+    raise exception 'account_b_did_not_recover_own_completed_upload';
   end if;
-  if not exists(select 1 from public.post_draft_media where id='d1000000-0000-4000-8000-000000000004' and upload_state='pending') then
-    raise exception 'other_accounts_pending_upload_was_modified';
+  if not exists(select 1 from public.post_draft_media where id='d1000000-0000-4000-8000-000000000004' and upload_state='uploaded') then
+    raise exception 'account_b_own_upload_not_recovered';
   end if;
 end $$;
 reset role;
