@@ -14,6 +14,18 @@ create table storage.objects(
   name text not null,
   primary key(bucket_id,name)
 );
+create or replace function public.test_count_recoverable_post_draft_media()
+returns integer language sql security definer set search_path = ''
+as $
+  select count(*)::integer
+  from public.post_draft_media dm
+  join public.post_drafts d on d.id=dm.draft_id
+  where dm.author_id=auth.uid() and d.author_id=auth.uid()
+    and dm.upload_state='pending'
+    and pg_catalog.split_part(dm.object_path,'/',1)=auth.uid()::text
+    and exists(select 1 from storage.objects o where o.bucket_id='post-media' and o.name=dm.object_path)
+$;
+grant execute on function public.test_count_recoverable_post_draft_media() to authenticated;
 create table public.post_drafts(
   id uuid primary key,
   author_id uuid not null,
